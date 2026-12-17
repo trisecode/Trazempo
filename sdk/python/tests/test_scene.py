@@ -42,6 +42,17 @@ class SceneTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
 
+    def test_seconds_normalize_once_and_preserve_old_joint_keys(self):
+        scene = wave()
+        scene.duration = 4
+        scene.set_keyframes('rotation', [(0, 0, 'ease_in'), (2, 180, 'hold'), (4, 360, 'linear')])
+        for duration in (4, 8):
+            scene.duration = duration
+            path = scene.save(self.root / str(duration), pose=self.pose)
+            saved = json.loads((path / 'scene.json').read_text())
+            self.assertEqual(saved, dict(SCENE, duration=duration, motion={
+                'rotation': [[0, 0, 'ease_in'], [0.5, 180, 'hold'], [1, 360, 'linear']]}))
+
     def load(self, directory):
         loaded = subprocess.run([self.pose, "load", directory], capture_output=True)
         self.assertEqual((loaded.returncode, loaded.stderr), (0, b""))

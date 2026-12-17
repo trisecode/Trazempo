@@ -98,3 +98,7 @@ The reusable `trazempo-pose` crate loads the JSON with `Project::load`. `Project
 `scene.json` can include a `motion` object. Each optional channel (`x`, `y`, `rotation`, `scale`, `opacity`, `shoulder`, `elbow`, `wrist`) holds `[normalized_time, value, outgoing_curve]` keys. Curves are `linear`, `hold`, `ease_in`, `ease_out`, `ease_in_out` or `{"bezier":[x1,y1,x2,y2]}`. Times increase strictly in [0,1]. A joint channel replaces that joint's base rotation before local corrections. Translation is relative to the drawing, angles are unwrapped degrees, scale is uniform and opacity is in [0,1].
 
 `edits.json` still accepts joint edits. For a body offset, use e.g. `{"character":"scout","action":"jump","property":"x","delta":[[0,0],[0.5,10],[1,0]]}`. Body properties are `x`, `y`, `rotation`, `scale` and `opacity`. Corrections interpolate linearly and follow normalized time. Use `Project::sample` for the composed animation; the legacy `pose load` SVG validates the project but previews only its v0.1 tracks.
+
+### Author in seconds
+
+`scene.set_keyframes('rotation', [(0, 0, 'ease_in_out'), (2, 360, 'hold')])` converts seconds to normalized time at authoring. Changing `scene.duration` afterwards stretches all channels, including legacy `set_rotation` keys and manual edits. Run `PYTHONPATH=sdk/python python3 -B examples/jump.py --pose target/debug/pose target/scout-v02` after rebuilding `pose`. The new folder contains `jump-4s` and `jump-8s` with identical corrections.

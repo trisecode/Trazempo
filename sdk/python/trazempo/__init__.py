@@ -32,6 +32,20 @@ class Scene:
     duration: float = 2.0
     _rotation: dict[str, list[tuple[float, float]]] = field(default_factory=dict, init=False)
 
+    _motion: dict[str, list] = field(default_factory=dict, init=False)
+
+    def set_keyframes(self, channel: str, keys: Iterable[tuple[float, float, object]]) -> None:
+        """Replace a track of (seconds, value, outgoing curve) at the current duration.
+
+        Retiming after authoring stretches the track. Joint channels override
+        normalized set_rotation keys without baking in manual adjustments.
+        """
+        if channel not in (*_JOINTS, 'x', 'y', 'rotation', 'scale', 'opacity'):
+            raise ValueError(f'unknown channel: {channel!r}')
+        if not 0.001 <= self.duration <= 3600:
+            raise ValueError('duration must be in [0.001, 3600] seconds')
+        self._motion[channel] = [(t / self.duration, value, curve) for t, value, curve in keys]
+
     def set_rotation(self, joint: str, keys: Iterable[tuple[float, float]]) -> None:
         """Set a joint's (normalized time, degrees) keys in authored order."""
         if joint not in _JOINTS:
@@ -60,6 +74,8 @@ class Scene:
             "duration": self.duration,
             "rotation": [self._rotation.get(joint, []) for joint in _JOINTS],
         }
+        if self._motion:
+            scene['motion'] = self._motion
         files = {"scene.json": _encode_json(scene)}
         if edits is not None:
             files[_EDITS] = _encode_json(edits)
