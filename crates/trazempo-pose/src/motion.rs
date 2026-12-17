@@ -3,6 +3,11 @@ use crate::{Action, Adjustment, Joint, JointPose, Point, Pose, Rig, timeline::Ch
 
 type Track = Option<Channel<f64>>;
 #[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(
+    feature = "persistence",
+    derive(serde::Deserialize, serde::Serialize),
+    serde(deny_unknown_fields)
+)]
 pub struct Motion {
     pub x: Track,
     pub y: Track,

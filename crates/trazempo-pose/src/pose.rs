@@ -74,7 +74,7 @@ impl Adjustment<'_> {
     }
 }
 
-fn interpolate(track: Track<'_>, progress: f64) -> f64 {
+pub(crate) fn interpolate(track: Track<'_>, progress: f64) -> f64 {
     let next = track.partition_point(|&(time, _)| time <= progress);
     if next == 0 {
         return track.first().map_or(0.0, |&(_, angle)| angle);

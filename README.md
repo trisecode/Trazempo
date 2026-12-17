@@ -92,3 +92,9 @@ rustc --edition 2024 -D warnings prototypes/pose.rs -o "$tmp/pose"
 Tracks contain `[normalized_time, degrees]` pairs with strictly increasing times from 0 to 1 inclusive. Empty tracks contribute no rotation. Numbers must be finite: duration is 0.001–3600 seconds, coordinates are within ±10000, and angles within ±3600°. IDs use 1–64 ASCII letters, digits, hyphens, or underscores. Each file is limited to 1 MiB, with at most 32 edits and 256 keys per track. Bad input exits with an error on stderr and no SVG on stdout.
 
 The reusable `trazempo-pose` crate loads the JSON with `Project::load`. `Project::rig`, `Project::action`, and `Project::adjustments` borrow the loaded data; pass those views, a time in seconds, and `Project::duration()` to `Action::evaluate` to seek without playing earlier frames. The CLI and Python SDK both use the fixed greeting artwork in `prototypes/pose.rs`; there is no editor.
+
+## Character motion (v0.2)
+
+`scene.json` can include a `motion` object. Each optional channel (`x`, `y`, `rotation`, `scale`, `opacity`, `shoulder`, `elbow`, `wrist`) holds `[normalized_time, value, outgoing_curve]` keys. Curves are `linear`, `hold`, `ease_in`, `ease_out`, `ease_in_out` or `{"bezier":[x1,y1,x2,y2]}`. Times increase strictly in [0,1]. A joint channel replaces that joint's base rotation before local corrections. Translation is relative to the drawing, angles are unwrapped degrees, scale is uniform and opacity is in [0,1].
+
+`edits.json` still accepts joint edits. For a body offset, use e.g. `{"character":"scout","action":"jump","property":"x","delta":[[0,0],[0.5,10],[1,0]]}`. Body properties are `x`, `y`, `rotation`, `scale` and `opacity`. Corrections interpolate linearly and follow normalized time. Use `Project::sample` for the composed animation; the legacy `pose load` SVG validates the project but previews only its v0.1 tracks.

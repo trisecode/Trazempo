@@ -1,5 +1,10 @@
 //! Stateless channels in normalized time. The left key owns each segment.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "persistence",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum Curve {
     Linear,
     Hold,
@@ -47,6 +52,7 @@ impl Curve {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "persistence", derive(serde::Serialize, serde::Deserialize))]
 pub struct Key<T>(pub f64, pub T, pub Curve);
 
 pub trait Value: Copy {
@@ -71,7 +77,21 @@ impl<const N: usize> Value for [f64; N] {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "persistence", derive(serde::Serialize), serde(transparent))]
 pub struct Channel<T>(Vec<Key<T>>);
+
+#[cfg(feature = "persistence")]
+impl<'de> serde::Deserialize<'de> for Channel<f64> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let keys = Vec::<Key<f64>>::deserialize(d)?;
+        Self::new(keys).map_err(serde::de::Error::custom)
+    }
+}
+impl<T> Channel<T> {
+    pub fn keys(&self) -> &[Key<T>] {
+        &self.0
+    }
+}
 impl<T: Value> Channel<T> {
     pub fn new(keys: Vec<Key<T>>) -> Result<Self, &'static str> {
         if keys.is_empty()

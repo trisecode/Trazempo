@@ -1,4 +1,8 @@
-use crate::{Action, Adjustment, Joint, Point, Rig, Track};
+use crate::{
+    Action, Adjustment, Joint, Point, Rig, Track,
+    motion::{CharacterFrame, Motion},
+    timeline::Curve,
+};
 use serde::de::{
     DeserializeOwned, IntoDeserializer, MapAccess, Visitor, value::MapAccessDeserializer,
 };
@@ -65,16 +69,44 @@ struct Scene {
     pivots: [Point; 3],
     duration: f64,
     rotation: [Vec<(f64, f64)>; 3],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    motion: Option<Motion>,
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Edit {
+struct JointEdit {
     character: String,
     action: String,
     #[serde(deserialize_with = "deserialize_joint_name")]
     joint: Joint,
     rotation: Vec<(f64, f64)>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Property {
+    X,
+    Y,
+    Rotation,
+    Scale,
+    Opacity,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct BodyEdit {
+    character: String,
+    action: String,
+    property: Property,
+    delta: Vec<(f64, f64)>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(untagged)]
+enum Edit {
+    Joint(JointEdit),
+    Body(BodyEdit),
 }
 
 fn deserialize_joint_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Joint, D::Error> {
@@ -120,14 +152,17 @@ impl Project {
             pivots: rig.pivots,
             duration,
             rotation: action.rotation.map(<[_]>::to_vec),
+            motion: None,
         };
         let edits = adjustments
             .iter()
-            .map(|edit| Edit {
-                character: edit.character.into(),
-                action: edit.action.into(),
-                joint: edit.joint,
-                rotation: edit.rotation.to_vec(),
+            .map(|edit| {
+                Edit::Joint(JointEdit {
+                    character: edit.character.into(),
+                    action: edit.action.into(),
+                    joint: edit.joint,
+                    rotation: edit.rotation.to_vec(),
+                })
             })
             .collect();
         Self::validated(scene, edits)
@@ -188,6 +223,10 @@ impl Project {
     pub fn adjustments(&self) -> Vec<Adjustment<'_>> {
         self.edits
             .iter()
+            .filter_map(|edit| match edit {
+                Edit::Joint(j) => Some(j),
+                Edit::Body(_) => None,
+            })
             .map(|edit| Adjustment {
                 character: &edit.character,
                 action: &edit.action,
@@ -195,6 +234,58 @@ impl Project {
                 rotation: &edit.rotation,
             })
             .collect()
+    }
+
+    /// Rebuild a new version with the editor's joint history, preserving body tracks.
+    pub fn with_adjustments(&self, adjustments: &[Adjustment<'_>]) -> Result<Self, ProjectError> {
+        let mut copy = Self::new(&self.rig(), &self.action(), self.duration(), adjustments)?;
+        copy.scene.motion = self.scene.motion.clone();
+        copy.edits.extend(self.edits.iter().filter_map(|e| match e {
+            Edit::Body(b) => Some(Edit::Body(b.clone())),
+            _ => None,
+        }));
+        Self::validated(copy.scene, copy.edits)
+    }
+    pub fn has_motion(&self) -> bool {
+        self.scene.motion.is_some() || self.edits.iter().any(|e| matches!(e, Edit::Body(_)))
+    }
+    pub fn sample(&self, seconds: f64) -> CharacterFrame {
+        self.sample_with(seconds, &self.adjustments(), true)
+    }
+    pub fn sample_with(
+        &self,
+        seconds: f64,
+        edits: &[Adjustment<'_>],
+        body_edits: bool,
+    ) -> CharacterFrame {
+        let base = Motion::default();
+        let mut frame = self.scene.motion.as_ref().unwrap_or(&base).evaluate(
+            &self.rig(),
+            &self.action(),
+            seconds,
+            self.duration(),
+            edits,
+        );
+        if body_edits {
+            let t = (seconds / self.duration()).clamp(0., 1.);
+            for edit in &self.edits {
+                let Edit::Body(e) = edit else { continue };
+                if e.character != self.scene.character || e.action != self.scene.action {
+                    continue;
+                }
+                let delta = crate::pose::interpolate(&e.delta, t);
+                match e.property {
+                    Property::X => frame.translation.0 += delta,
+                    Property::Y => frame.translation.1 += delta,
+                    Property::Rotation => frame.degrees += delta,
+                    Property::Scale => frame.scale += delta,
+                    Property::Opacity => frame.opacity += delta,
+                }
+            }
+            frame.opacity = frame.opacity.clamp(0., 1.);
+            frame.scale = frame.scale.max(0.);
+        }
+        frame
     }
 
     fn validated(scene: Scene, edits: Vec<Edit>) -> Result<Self, ProjectError> {
@@ -223,11 +314,34 @@ impl Project {
                 "at most {MAX_EDITS} edits are allowed"
             )));
         }
+        if let Some(m) = &scene.motion {
+            for ch in [
+                &m.x,
+                &m.y,
+                &m.rotation,
+                &m.scale,
+                &m.opacity,
+                &m.shoulder,
+                &m.elbow,
+                &m.wrist,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if ch.keys().len()>MAX_KEYS || ch.keys().iter().any(|k| !in_range(k.1,10000.) || matches!(k.2,Curve::Bezier([_,a,_,b]) if !in_range(a,10.) || !in_range(b,10.))) {
+                    return Err(ProjectError::invalid("motion keys exceed supported limits"));
+                }
+            }
+        }
         for edit in &edits {
-            if !valid_id(&edit.character) || !valid_id(&edit.action) {
+            let (character, action, track) = match edit {
+                Edit::Joint(e) => (&e.character, &e.action, &e.rotation),
+                Edit::Body(e) => (&e.character, &e.action, &e.delta),
+            };
+            if !valid_id(character) || !valid_id(action) {
                 return Err(ProjectError::invalid("invalid edit identity"));
             }
-            validate_track(&edit.rotation, "edit")?;
+            validate_track(track, "edit")?;
         }
         Ok(Self { scene, edits })
     }
