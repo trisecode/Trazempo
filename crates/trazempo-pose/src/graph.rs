@@ -1,5 +1,10 @@
-//! Read-only scene graph persistence, independent of legacy `Project` files.
+//! Read-only scene graph persistence and sampling, independent of legacy `Project` files.
 
+mod animation;
+
+pub use animation::{NodeMotion, SampledNode, Transform};
+
+use crate::Point;
 use serde::{
     Deserialize, Deserializer,
     de::{MapAccess, Visitor, value::MapAccessDeserializer},
@@ -54,14 +59,22 @@ pub struct Canvas {
     pub height: u32,
 }
 
-#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Node {
     id: String,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     parent: Option<String>,
     order: i32,
+    #[serde(default, deserialize_with = "animation::deserialize_pivot")]
+    pivot: Option<Point>,
+    #[serde(default, deserialize_with = "animation::present")]
+    motion: Option<Object<NodeMotion>>,
 }
+
+// The pivot decoder and Channel's constructor reject NaN, and these fields
+// cannot be mutated through Node's public API.
+impl Eq for Node {}
 
 impl Node {
     pub fn id(&self) -> &str {
@@ -73,6 +86,13 @@ impl Node {
     }
     pub fn order(&self) -> i32 {
         self.order
+    }
+    /// The point in node-local pixels about which rotation and scale act.
+    pub fn pivot(&self) -> Point {
+        self.pivot.unwrap_or(Point(0., 0.))
+    }
+    pub fn motion(&self) -> Option<&NodeMotion> {
+        self.motion.as_ref().map(|Object(motion)| motion)
     }
 }
 
@@ -93,7 +113,14 @@ pub struct Graph {
     duration: f64,
     fps: u32,
     nodes: Vec<Node>, // Sorted by stable ID, independently of drawing order.
-    draw_order: Vec<usize>,
+    draw_order: Vec<DrawEntry>,
+}
+
+#[derive(Debug)]
+struct DrawEntry {
+    index: usize,          // Index into the ID-sorted nodes.
+    parent: Option<usize>, // Index into draw order, before this entry.
+    depth: usize,
 }
 
 impl Graph {
@@ -159,7 +186,10 @@ impl Graph {
                 pair[0].id
             )));
         }
-        let draw_order = draw_indices(&nodes)?;
+        let draw_order = draw_entries(&nodes)?;
+        for node in &nodes {
+            animation::validate(node)?;
+        }
         Ok(Self {
             canvas,
             duration,
@@ -188,7 +218,7 @@ impl Graph {
     /// Visit each node before its descendants; roots and siblings are ordered
     /// by ascending `(order, id)`. Each subtree is contiguous.
     pub fn draw_order(&self) -> impl ExactSizeIterator<Item = &Node> + '_ {
-        self.draw_order.iter().map(|&i| &self.nodes[i])
+        self.draw_order.iter().map(|entry| &self.nodes[entry.index])
     }
 }
 
@@ -203,7 +233,7 @@ fn node_index(nodes: &[Node], id: &str) -> Option<usize> {
     nodes.binary_search_by(|node| node.id().cmp(id)).ok()
 }
 
-fn draw_indices(nodes: &[Node]) -> Result<Vec<usize>, GraphError> {
+fn draw_entries(nodes: &[Node]) -> Result<Vec<DrawEntry>, GraphError> {
     // A virtual parent holds all roots, so roots and children sort the same way.
     let root = nodes.len();
     let mut children = vec![Vec::new(); root + 1];
@@ -224,11 +254,24 @@ fn draw_indices(nodes: &[Node]) -> Result<Vec<usize>, GraphError> {
         siblings.sort_unstable_by_key(|&i| (nodes[i].order, i));
     }
     let mut order = Vec::with_capacity(nodes.len());
-    let mut pending = std::mem::take(&mut children[root]);
-    pending.reverse();
-    while let Some(index) = pending.pop() {
-        order.push(index);
-        pending.extend(children[index].iter().rev().copied());
+    let mut pending: Vec<_> = children[root]
+        .iter()
+        .rev()
+        .map(|&index| DrawEntry {
+            index,
+            parent: None,
+            depth: 0,
+        })
+        .collect();
+    while let Some(entry) = pending.pop() {
+        let parent = Some(order.len());
+        let depth = entry.depth + 1;
+        pending.extend(children[entry.index].iter().rev().map(|&index| DrawEntry {
+            index,
+            parent,
+            depth,
+        }));
+        order.push(entry);
     }
     // Every node has at most one parent, so a root cannot reach a cycle.
     // After ruling out dangling links, unvisited nodes imply a parent cycle.
@@ -240,6 +283,7 @@ fn draw_indices(nodes: &[Node]) -> Result<Vec<usize>, GraphError> {
 
 // Serde's struct derive also accepts positional arrays. Require an object
 // at each record boundary while keeping duplicate-field detection on the stream.
+#[derive(Debug, PartialEq)]
 struct Object<T>(T);
 
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
