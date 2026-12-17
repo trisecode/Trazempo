@@ -13,8 +13,8 @@ S8. “Exportar y verificar el corto de prueba” — “4 s, 24 fps, 96 PNG y M
 
 ## Tasks
 T1 · S1 · done · inline · f867e68 (2 characterization tests passed)
-T2 · S2 · running · inline · pending
-T3 · S3 · pending · inline · pending
+T2 · S2 · done · inline · 4231445 (8 passed)
+T3 · S3 · running · inline · pending
 T4 · S4 · pending · inline · pending
 T5 · S5 · pending · integration · pending
 T6 · S6 · pending · integration · pending

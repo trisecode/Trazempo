@@ -3,6 +3,11 @@
 pub enum Curve {
     Linear,
     Hold,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+    /// [x1, y1, x2, y2] with monotonic time and optional value overshoot.
+    Bezier([f64; 4]),
 }
 
 impl Curve {
@@ -10,6 +15,33 @@ impl Curve {
         match self {
             Self::Linear => t,
             Self::Hold => 0.,
+            Self::EaseIn => t * t,
+            Self::EaseOut => t * (2. - t),
+            Self::EaseInOut => t * t * (3. - 2. * t),
+            Self::Bezier([x1, y1, x2, y2]) => {
+                if t == 0. || t == 1. {
+                    return t;
+                }
+                let cubic = |u: f64, a: f64, b: f64| {
+                    let v = 1. - u;
+                    3. * v * u * (v * a + u * b) + u * u * u
+                };
+                // Bisection stays defined even at a horizontal time tangent.
+                let (mut lo, mut hi) = (0., 1.);
+                for _ in 0..52 {
+                    let mid = (lo + hi) * 0.5;
+                    let x = cubic(mid, x1, x2);
+                    if x == t {
+                        return cubic(mid, y1, y2);
+                    }
+                    if x < t {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                cubic((lo + hi) * 0.5, y1, y2)
+            }
         }
     }
 }
@@ -49,6 +81,17 @@ impl<T: Value> Channel<T> {
             || keys.windows(2).any(|w| w[0].0 >= w[1].0)
         {
             return Err("expected finite keys with strictly increasing times in [0, 1]");
+        }
+        for key in &keys {
+            if let Curve::Bezier([x1, y1, x2, y2]) = key.2 {
+                if !(0.0..=1.0).contains(&x1)
+                    || !(0.0..=1.0).contains(&x2)
+                    || !y1.is_finite()
+                    || !y2.is_finite()
+                {
+                    return Err("expected finite Bezier controls with time handles in [0, 1]");
+                }
+            }
         }
         Ok(Self(keys))
     }

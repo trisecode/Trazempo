@@ -28,3 +28,30 @@ fn vector_components_share_timing() {
     .unwrap();
     assert_eq!(track.sample(0.25), [5., 5.]);
 }
+
+#[test]
+fn easings_and_cubic_solve_time_before_value() {
+    for (curve, t, expected) in [
+        (Curve::EaseIn, 0.5, 0.25),
+        (Curve::EaseOut, 0.5, 0.75),
+        (Curve::EaseInOut, 0.25, 0.15625),
+        (Curve::Bezier([0., 0., 0., 1.]), 0.125, 0.5),
+    ] {
+        let ch = Channel::new(vec![Key(0., 0., curve), Key(1., 1., Curve::Linear)]).unwrap();
+        assert_eq!(ch.sample(0.), 0.);
+        assert!((ch.sample(t) - expected).abs() < 1e-10);
+        assert_eq!(ch.sample(1.), 1.);
+    }
+}
+#[test]
+fn rejects_invalid_time_handles() {
+    for handles in [[-1., 0., 0., 1.], [0., 0., 2., 1.], [0., 0., f64::NAN, 1.]] {
+        assert!(
+            Channel::new(vec![
+                Key(0., 0., Curve::Bezier(handles)),
+                Key(1., 1., Curve::Linear)
+            ])
+            .is_err()
+        );
+    }
+}
