@@ -167,6 +167,10 @@ Use `Graph::load(dir: &Path)` for `graph.json` and its optional sidecar, or `Gra
 | `Graph::canvas() -> Canvas` | Read `width` and `height` (`u32`). |
 | `Graph::duration() -> f64`, `Graph::fps() -> u32` | Read timing metadata in seconds and frames per second. |
 | `Graph::node(id: &str) -> Option<&Node>` | Resolve a stable ID, e.g. a parent reference or a correction target. |
+| `Graph::edit_motion(id: &str) -> Option<&NodeMotion>` | Read manual delta tracks, including those for missing IDs. |
+| `Graph::with_adjustment_key(id: &str, property: AdjustmentProperty, time: f64, delta: f64) -> Result<Graph, GraphError>` | Make an in-memory graph with one added or replaced manual key. |
+| `Graph::adjustment_bytes() -> Option<&[u8]>` | Borrow the exact validated v3 sidecar bytes; `None` means no sidecar. |
+| `Graph::with_adjustments(bytes: Option<&[u8]>) -> Result<Graph, GraphError>` | Preview or restore a validated sidecar snapshot; `None` uses only generated motion. |
 | `Graph::warnings() -> impl Iterator<Item = String> + '_` | Read orphan-edit diagnostics without the `warning: ` prefix. Loading and sampling do not print. |
 | `Graph::draw_order() -> impl ExactSizeIterator<Item = &Node>` | Walk parents before children, in drawing order. |
 | `Graph::sample(seconds: f64) -> Result<Vec<SampledNode<'_>>, GraphError>` | Read each node, its depth, and its local and world `Transform` and opacity. |
@@ -178,6 +182,23 @@ Use `Graph::load(dir: &Path)` for `graph.json` and its optional sidecar, or `Gra
 | `GraphStage::render(seconds: f64) -> RenderResult<&[u8]>` | Sample and rasterize over transparent black into tightly packed, top-down, premultiplied RGBA8. Author an opaque root shape for a solid backdrop. |
 
 The stage limits simultaneously active opacity layers to 256 MiB of worst-case RGBA storage, separate from the base canvas. Viewer/export routing, including where to display the loader's warnings, is separate. Legacy `Project` and Scout drawing remain unchanged.
+
+### Preview a manual adjustment in memory
+
+Choose `graph::AdjustmentProperty::{X, Y, Rotation, Scale, Opacity}`. Use the same seconds as playback, then divide by `graph.duration()`: at 24 fps in a four-second scene, frame 48 is `0.5`. Pass the desired local property minus its sampled **authored** value (or the channel default), not the difference from the already adjusted pose. The sampler still applies the existing pivot and scale/opacity clamps.
+
+```rust
+let seconds = f64::from(frame) / f64::from(graph.fps());
+let candidate = graph.with_adjustment_key(
+    "hand", trazempo_pose::graph::AdjustmentProperty::Rotation,
+    seconds / graph.duration(), -12.0,
+)?;
+let pose = candidate.sample(seconds)?;
+```
+
+An exact time match replaces only the delta and keeps the outgoing curve, including Bézier controls. New keys use a linear outgoing curve. The target must exist, but other manual keys and orphan tracks are preserved. The candidate is validated with the existing sidecar rules; rejection leaves the original graph untouched. These APIs do not read or write files.
+
+Use the candidate as the graph for sampling, rendering, and manual timeline lanes. Keep the pre-gesture graph or copy its optional `adjustment_bytes()` for cancellation and undo; store the committed candidate's bytes for redo or a later save. A loaded or restored snapshot retains its exact input bytes; a key edit creates newly encoded bytes. The caller owns gesture grouping and disk publication.
 
 ### Preview the stickman fixture
 

@@ -1,5 +1,5 @@
 use super::{Graph, GraphError, MAX_FILE_BYTES, MAX_NODES, NodeMotion, Object, VERSION, valid_id};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -7,28 +7,28 @@ use std::{
     path::Path,
 };
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct EditFile {
+struct EditFile<N> {
     version: u32,
-    nodes: Vec<Object<EditNode>>,
+    nodes: Vec<N>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct EditNode {
-    id: String,
-    deltas: Object<NodeMotion>,
+struct EditNode<I, D> {
+    id: I,
+    deltas: D,
 }
 
-pub(super) fn load(dir: &Path) -> Result<BTreeMap<String, NodeMotion>, GraphError> {
+pub(super) fn read(dir: &Path) -> Result<Option<Vec<u8>>, GraphError> {
     let path = dir.join("graph-edits.json");
     let file = match File::open(&path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             // A dangling symlink is not an absent sidecar.
             return match path.symlink_metadata() {
-                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
                 _ => Err(GraphError::EditsRead(error)),
             };
         }
@@ -38,11 +38,16 @@ pub(super) fn load(dir: &Path) -> Result<BTreeMap<String, NodeMotion>, GraphErro
     file.take(MAX_FILE_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(GraphError::EditsRead)?;
+    Ok(Some(bytes))
+}
+
+pub(super) fn parse(bytes: &[u8]) -> Result<BTreeMap<String, NodeMotion>, GraphError> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(GraphError::Invalid("graph-edits.json exceeds 1 MiB".into()));
     }
-    let Object(EditFile { version, nodes }) =
-        serde_json::from_slice(&bytes).map_err(GraphError::EditsJson)?;
+    type Row = Object<EditNode<String, Object<NodeMotion>>>;
+    let Object(EditFile::<Row> { version, nodes }) =
+        serde_json::from_slice(bytes).map_err(GraphError::EditsJson)?;
     if version != VERSION {
         return Err(GraphError::Invalid(format!(
             "unsupported graph-edits version {version} (expected {VERSION})"
@@ -79,8 +84,20 @@ pub(super) fn load(dir: &Path) -> Result<BTreeMap<String, NodeMotion>, GraphErro
     Ok(edits)
 }
 
+pub(super) fn encode<D: Serialize>(nodes: BTreeMap<&str, D>) -> Result<Vec<u8>, GraphError> {
+    let nodes = nodes
+        .into_iter()
+        .map(|(id, deltas)| EditNode { id, deltas })
+        .collect();
+    let file = EditFile {
+        version: VERSION,
+        nodes,
+    };
+    serde_json::to_vec(&file).map_err(GraphError::EditsJson)
+}
+
 impl Graph {
-    /// Read-only, validated adjustment channels loaded from the sidecar.
+    /// Read-only, validated adjustment channels for this graph.
     pub fn edit_motion(&self, id: &str) -> Option<&NodeMotion> {
         self.edits.get(id)
     }

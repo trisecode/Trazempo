@@ -1,10 +1,12 @@
-//! Read-only scene graph persistence and sampling, independent of legacy `Project` files.
+//! Scene graph loading, in-memory adjustments and sampling, independent of legacy `Project` files.
 
+mod adjustments;
 mod animation;
 mod edits;
 mod font;
 mod shapes;
 
+pub use adjustments::AdjustmentProperty;
 pub use animation::{NodeMotion, SampledNode, Transform};
 pub use shapes::{Geometry, PathCommand, Shape, Stroke, TextAlign};
 
@@ -21,6 +23,7 @@ use std::{
     io::{self, Read},
     marker::PhantomData,
     path::Path,
+    sync::Arc,
 };
 
 const FILE_NAME: &str = "graph.json";
@@ -126,12 +129,13 @@ pub struct Graph {
     canvas: Canvas,
     duration: f64,
     fps: u32,
-    nodes: Vec<Node>, // Sorted by stable ID, independently of drawing order.
+    nodes: Arc<[Node]>, // Sorted by stable ID, independently of drawing order.
     draw_order: Vec<DrawEntry>,
     edits: BTreeMap<String, NodeMotion>,
+    adjustment_bytes: Option<Vec<u8>>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct DrawEntry {
     index: usize,          // Index into the ID-sorted nodes.
     parent: Option<usize>, // Index into draw order, before this entry.
@@ -147,9 +151,11 @@ impl Graph {
         file.take(MAX_FILE_BYTES as u64 + 1)
             .read_to_end(&mut bytes)
             .map_err(GraphError::Read)?;
-        let mut graph = Self::parse(&bytes)?;
-        graph.edits = edits::load(dir)?;
-        Ok(graph)
+        let graph = Self::parse(&bytes)?;
+        match edits::read(dir)? {
+            Some(bytes) => graph.with_adjustments(Some(&bytes)),
+            None => Ok(graph),
+        }
     }
 
     /// Parse a complete version-3 JSON document and validate its metadata and forest.
@@ -212,9 +218,10 @@ impl Graph {
             canvas,
             duration,
             fps,
-            nodes,
+            nodes: nodes.into(),
             draw_order,
             edits: BTreeMap::new(),
+            adjustment_bytes: None,
         })
     }
 
