@@ -1,4 +1,5 @@
 //! Snapshot the opened graph and publish validated copies without replacing a directory.
+use super::{Workspace, history};
 use std::{
     ffi::{CString, OsStr, c_char, c_uint},
     fs::{self, File},
@@ -16,6 +17,7 @@ pub struct OpenedProject {
     source: PathBuf,
     scene: Vec<u8>,
     graph: Graph,
+    history: Option<Vec<u8>>,
 }
 
 impl OpenedProject {
@@ -41,10 +43,12 @@ impl OpenedProject {
                         .is_err_and(|e| e.kind() == io::ErrorKind::NotFound) => {}
             Err(error) => return Err(GraphError::EditsRead(error)),
         }
+        let history = history::read(&source.join(history::FILE));
         Ok(Self {
             source,
             scene,
             graph,
+            history,
         })
     }
 
@@ -52,7 +56,33 @@ impl OpenedProject {
         &self.graph
     }
 
-    pub fn save_copy(&self, edits: Option<&[u8]>) -> RenderResult<PathBuf> {
+    pub fn workspace(&self) -> RenderResult<Workspace<'_>> {
+        let mut workspace = Workspace::new(&self.graph)?;
+        workspace.edits.history = self
+            .history
+            .as_deref()
+            .and_then(|bytes| history::Stacks::decode(bytes, &self.scene, &self.graph))
+            .unwrap_or_default();
+        Ok(workspace)
+    }
+
+    pub fn save_copy(&self, workspace: &Workspace<'_>) -> RenderResult<PathBuf> {
+        if !std::ptr::eq(workspace.graph, &self.graph) {
+            return Err("Cannot save a workspace from another project.".into());
+        }
+        let current = workspace.committed_graph();
+        let history = workspace
+            .edits
+            .history
+            .encode(&self.scene, &self.graph, current);
+        self.publish_copy(current.adjustment_bytes(), history.as_deref())
+    }
+
+    pub(crate) fn publish_copy(
+        &self,
+        edits: Option<&[u8]>,
+        history: Option<&[u8]>,
+    ) -> RenderResult<PathBuf> {
         let parent = self
             .source
             .parent()
@@ -69,6 +99,9 @@ impl OpenedProject {
             fs::write(staged.join(EDITS), bytes)?;
         }
         Graph::load(&staged)?;
+        if let Some(bytes) = history {
+            fs::write(staged.join(history::FILE), bytes)?;
+        }
 
         let from = c_path(&staged)?;
         for version in 1..=999 {

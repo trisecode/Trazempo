@@ -106,15 +106,19 @@ Pause on the frame to edit and select a visible, unlocked layer. For the owl, sc
 
 In the Inspector, type a local **X** or **Y** (parent-space pixels), **Rotation** (clockwise degrees), **Scale** (uniform multiplier), or **Opacity** (0–1), then press **Return**. Unlike world values, these do not include a parent’s transform or opacity. Invalid input shows an explanation and restores the previous value.
 
-Release a drag to create an adjustment key at the playhead. One drag is one undoable action, including both channels of a diagonal move. Press **Esc** before releasing to cancel. **Undo** and **Redo** step through the window’s completed actions. The editor replaces an existing key at the same time without changing its curve; otherwise it adds a linear key. Like existing graph adjustment tracks, a lone key holds its delta throughout the clip. Closing the editor discards adjustments not saved to a copy; `graph-frames` always uses the files on disk.
+Release a drag to create an adjustment key at the playhead. One drag is one undoable action, including both channels of a diagonal move. Press **Esc** before releasing to cancel. **Undo** and **Redo** step through completed actions. The editor replaces an existing key at the same time without changing its curve; otherwise it adds a linear key. Like existing graph adjustment tracks, a lone key holds its delta throughout the clip. Closing the editor discards adjustments not saved to a copy; `graph-frames` always uses the files on disk.
 
 ### Compare and save a copy
 
 Click **Compare: Edited** to show **Original**, the generated motion without any manual adjustments. The playhead and history do not change. Inspector fields, transform handles, and Undo / Redo are unavailable in Original; click **Compare: Original** to return to Edited. Playback and scrubbing work in either view.
 
-Click **Save Copy** to save the opened `graph.json` and the current committed adjustments, even while comparing Original. The editor reports the full saved path or an error. It creates a new sibling named `PROJECT-edited`, then `PROJECT-edited-2` and so on when names are taken; it never changes the original or replaces an existing destination. Reopen the reported directory with `trazempo-editor` to see the saved poses.
+Click **Save Copy** to save the opened `graph.json` and the current committed adjustments, even while comparing Original. The editor reports the full saved path or an error. It creates a new sibling named `PROJECT-edited`, then `PROJECT-edited-2` and so on when names are taken; it never changes the original or replaces an existing destination. Reopen the reported directory with `trazempo-editor` to see the saved poses and resume undoing or redoing completed actions.
 
 To carry the adjustments onto a regenerated SDK scene, save it to a new path with `scene.save(destination, validator=validator, edits_from=saved_copy)`. Adjustments follow stable IDs and normalized time, so reordering layers or changing duration does not detach or shift them relative to the clip. If an edit target is absent, the editor shows **Warning: Missing IDs** (click for details) and retains the adjustment for a future graph with that ID.
+
+Copies optionally contain `editor-history.bin`, private to the editor. It stores at most the nearest 32 undo and 32 redo actions, and is omitted if that history would exceed 4 MiB. Older projects open without history. The editor ignores history if the exact graph or adjustment bytes (including an absent sidecar) do not match, or if the history is unreadable, unsupported, or corrupt. This never changes the saved pose. The checksum detects accidental damage, not deliberate tampering. History does not follow SDK regeneration; neither engine nor export reads it.
+
+Controller integration: use `OpenedProject::workspace()` to restore history and `OpenedProject::save_copy(&workspace)` to save that project's committed pose and history. Both use the existing validated graph snapshots; edits that go through the existing commit transaction automatically participate. No drag draft, playhead, selection, or comparison state is saved.
 
 ## Offscreen renderer comparison
 

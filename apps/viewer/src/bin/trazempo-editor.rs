@@ -16,8 +16,8 @@ fn main() -> ExitCode {
              Click the canvas or layer tree to select. Use H and L to hide or lock layers in the editor.\n\
              Drag the timeline ruler to seek, or use Back 1, Play / Pause, and Next 1.\n\
              While paused, drag the canvas handles or enter local values in the Inspector.\n\
-             Press Esc to cancel a drag. Use Undo / Redo to step through in-memory adjustments.\n\
-             Use Compare to view the generated-only pose, and Save Copy to save edits in a new sibling."
+             Press Esc to cancel a drag. Use Undo / Redo to step through adjustment history.\n\
+             Use Compare to view the generated-only pose, and Save Copy to save edits and recent history in a new sibling."
         ),
         [project] if !project.as_encoded_bytes().starts_with(b"-") => {
             let path = Path::new(project);

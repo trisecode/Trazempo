@@ -270,7 +270,7 @@ fn refresh_raster(ui: &Controls, ws: &mut Workspace) -> RenderResult<()> {
 
 pub fn run(project: &OpenedProject, path: &Path) -> RenderResult<()> {
     let graph = project.graph();
-    let mut workspace = Workspace::new(graph)?;
+    let mut workspace = project.workspace()?;
     let name = path
         .file_name()
         .unwrap_or(path.as_os_str())

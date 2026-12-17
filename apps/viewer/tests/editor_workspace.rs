@@ -248,12 +248,10 @@ fn save_copy_keeps_opened_bytes_and_committed_pose_across_collisions_and_reopen(
     fs::write(&graph_path, SCENE).unwrap();
     fs::write(&sidecar, &edits).unwrap();
     let opened = OpenedProject::open(&source).unwrap();
-    let mut ws = Workspace::new(opened.graph()).unwrap();
+    let mut ws = opened.workspace().unwrap();
     let warning = "graph edit targets missing node 'missing'";
     assert_eq!(opened.graph().warnings().collect::<Vec<_>>(), [warning]);
-    let first = opened
-        .save_copy(ws.committed_graph().adjustment_bytes())
-        .unwrap();
+    let first = opened.save_copy(&ws).unwrap();
     assert_eq!(
         first,
         fs::canonicalize(&source)
@@ -264,6 +262,7 @@ fn save_copy_keeps_opened_bytes_and_committed_pose_across_collisions_and_reopen(
         fs::read(first.join("graph-edits.json")).unwrap(),
         edits.as_bytes()
     );
+    assert_eq!(fs::read_dir(&first).unwrap().count(), 2);
 
     let occupied = source.with_file_name("owl-edited-2");
     fs::create_dir(&occupied).unwrap();
@@ -279,9 +278,7 @@ fn save_copy_keeps_opened_bytes_and_committed_pose_across_collisions_and_reopen(
     assert!(ws.edit_value(Property::X, "3").unwrap());
     let committed = ws.committed_graph().adjustment_bytes().unwrap().to_vec();
     ws.toggle_comparison().unwrap();
-    let saved = opened
-        .save_copy(ws.committed_graph().adjustment_bytes())
-        .unwrap();
+    let saved = opened.save_copy(&ws).unwrap();
     assert_eq!(saved, first.with_file_name("owl-edited-4"));
     assert_eq!(
         fs::read(saved.join("graph.json")).unwrap(),
@@ -292,7 +289,10 @@ fn save_copy_keeps_opened_bytes_and_committed_pose_across_collisions_and_reopen(
     assert_eq!(fs::read(&sidecar).unwrap(), edits.as_bytes());
     assert_eq!(fs::read_dir(&source).unwrap().count(), 2);
     assert_eq!(
-        opened.save_copy(Some(b"invalid")).unwrap_err().to_string(),
+        opened
+            .publish_copy(Some(b"invalid"), None)
+            .unwrap_err()
+            .to_string(),
         "invalid JSON in graph-edits.json"
     );
     assert!(!source.with_file_name("owl-edited-5").exists());
@@ -317,12 +317,18 @@ fn save_copy_keeps_opened_bytes_and_committed_pose_across_collisions_and_reopen(
             .sample(0.5),
         7.
     );
-    let mut again = Workspace::new(reopened.graph()).unwrap();
+    let mut again = reopened.workspace().unwrap();
     again.select_row(2);
     again.seek_frame(48);
     assert_eq!(again.local_values().unwrap()[..2], [3., 2.]);
     assert_eq!(again.preview.frame_count(), 96);
-    assert_eq!(again.history_availability(), (false, false));
+    assert_eq!(again.history_availability(), (true, false));
+    assert!(again.undo().unwrap());
+    assert_eq!(again.local_values().unwrap()[..2], [4., 2.]);
+    assert_eq!(
+        again.committed_graph().adjustment_bytes(),
+        Some(edits.as_bytes())
+    );
     let new_graph = trazempo_pose::graph::Graph::parse(regenerated.as_bytes())
         .unwrap()
         .with_adjustments(Some(&committed))
@@ -346,8 +352,8 @@ fn cli_help_and_rejections_do_not_start_appkit() {
             format!(
                 "{usage}\nOpen a v3 graph project on macOS. Use −, +, or Fit to frame the canvas.\nClick the canvas or layer tree to select. Use H and L to hide or lock layers in the editor.\nDrag the timeline ruler to seek, or use Back 1, Play / Pause, and Next 1.\n\
                  While paused, drag the canvas handles or enter local values in the Inspector.\n\
-                 Press Esc to cancel a drag. Use Undo / Redo to step through in-memory adjustments.\n\
-                 Use Compare to view the generated-only pose, and Save Copy to save edits in a new sibling.\n"
+                 Press Esc to cancel a drag. Use Undo / Redo to step through adjustment history.\n\
+                 Use Compare to view the generated-only pose, and Save Copy to save edits and recent history in a new sibling.\n"
             )
             .as_bytes()
         );

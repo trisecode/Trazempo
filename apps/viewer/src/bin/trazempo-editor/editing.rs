@@ -1,6 +1,7 @@
 //! Validated snapshot transactions for the v3 graph workspace.
 use super::{
     ViewTransform, Workspace,
+    history::Stacks,
     properties::{PROPERTIES, Property, value_at, with_value},
 };
 use trazempo_pose::{
@@ -17,8 +18,7 @@ pub use gesture::{Handle, Handles};
 #[derive(Default)]
 pub(super) struct Edits {
     committed: Option<Graph>,
-    undo: Vec<Option<Graph>>,
-    redo: Vec<Option<Graph>>,
+    pub(super) history: Stacks,
     drag: Option<Drag>,
 }
 
@@ -42,8 +42,8 @@ impl Edits {
     }
 
     fn commit(&mut self, graph: Graph) {
-        self.undo.push(self.committed.replace(graph));
-        self.redo.clear();
+        self.history.undo.push(self.committed.replace(graph));
+        self.history.redo.clear();
     }
 }
 
@@ -186,7 +186,8 @@ impl Workspace<'_> {
     }
 
     pub fn history_availability(&self) -> (bool, bool) {
-        (!self.edits.undo.is_empty(), !self.edits.redo.is_empty())
+        let history = &self.edits.history;
+        (!history.undo.is_empty(), !history.redo.is_empty())
     }
 
     pub fn undo(&mut self) -> RenderResult<bool> {
@@ -204,9 +205,9 @@ impl Workspace<'_> {
         }
         let edits = &mut self.edits;
         let (from, to) = if redo {
-            (&mut edits.redo, &mut edits.undo)
+            (&mut edits.history.redo, &mut edits.history.undo)
         } else {
-            (&mut edits.undo, &mut edits.redo)
+            (&mut edits.history.undo, &mut edits.history.redo)
         };
         let Some(snapshot) = from.last() else {
             return Ok(false);

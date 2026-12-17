@@ -193,7 +193,7 @@ impl Input {
                     return;
                 }
                 EditAction::SaveCopy => {
-                    match project.save_copy(ws.committed_graph().adjustment_bytes()) {
+                    match project.save_copy(ws) {
                         Ok(path) => alert("Copy saved", &path.display().to_string()),
                         Err(error) => alert("Could not save a copy", &error.to_string()),
                     }
