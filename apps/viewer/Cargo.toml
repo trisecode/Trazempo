@@ -11,6 +11,13 @@ trazempo-pose = { path = "../../crates/trazempo-pose" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std", "objc2-core-foundation", "NSApplication", "NSBitmapImageRep", "NSCell",
+    "NSColor", "NSControl", "NSEvent", "NSGraphics", "NSImage", "NSImageRep",
+    "NSImageView", "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication",
+    "NSText", "NSTextField", "NSView", "NSWindow",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSRunLoop"] }
 objc2-metal = "0.3.2"
 pollster = "0.4"
 # This feature set matches the published macOS binary cache. GL is not used.

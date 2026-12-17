@@ -1,8 +1,44 @@
-# Compare the Trazempo Scout on Metal
+# Inspect Trazempo animation on macOS
 
-Skia used less time and process peak RSS than Vello for this small offscreen wave on an Apple M5. Both rendered the same corrected poses on Metal. This is a latency comparison **with CPU readback**, not a desktop backend decision or a GPU-throughput claim.
+`trazempo-viewer PROJECT` opens a native, read-only Scout viewport. Pass the project directory containing `scene.json` and optional `edits.json`, not the Python source or the generated SVG. The viewer shows the saved corrections; it does not write changes or re-run the Python script.
 
-## Reproduce on a Mac
+## Open a project
+
+From the repository root on a Metal-capable Mac with Rust/Cargo and Xcode command-line tools:
+
+```sh
+cargo build --locked --manifest-path apps/viewer/Cargo.toml --bin trazempo-viewer
+apps/viewer/target/debug/trazempo-viewer /path/to/project
+apps/viewer/target/debug/trazempo-viewer --help
+```
+
+The first build downloads Rust dependencies from crates.io and a native Skia archive from GitHub Releases. On Apple silicon, the locked Skia version uses [this 0.159.0 archive](https://github.com/rust-skia/skia-binaries/releases/download/0.159.0/skia-binaries-3efd44b091e3bab76a56-aarch64-apple-darwin-ganesh-gl-jpegd-jpege-metal-pdf.tar.gz). Allow GitHub's release-asset redirect too. If the download fails, restore access and retry; rust-skia may otherwise fall back to a much slower Skia source build. No manual Skia install is needed when the archive is reachable.
+
+The viewer opens paused at frame 0. The title shows the current and final frame indices, and the shortcuts stay visible below the canvas.
+
+| Key | Action |
+| --- | --- |
+| **Space** | Play or pause. Playback stops at the end; press again to play from frame 0. |
+| **← / →** | Pause and move back or forward one frame at 24 fps. Steps stop at the first and last poses. |
+| **R** | Return to frame 0 and pause. |
+
+### Try the corrected wave
+
+With Python 3.9+, generate the demo and open it using the binary built above. Pause at frame 24 of the two-second wave to inspect the peak wrist correction.
+
+```sh
+scratch=$(mktemp -d)
+CARGO_TARGET_DIR="$scratch/target" cargo build --locked --bin pose
+PYTHONPATH=sdk/python PYTHONDONTWRITEBYTECODE=1 \
+  python3 examples/wave.py --pose "$scratch/target/debug/pose" "$scratch/wave"
+apps/viewer/target/debug/trazempo-viewer "$scratch/wave/wave-2s"
+```
+
+## Offscreen renderer comparison
+
+Skia used less time and process peak RSS than Vello for this small offscreen wave on an Apple M5. Both rendered the same corrected poses on Metal. This is a latency comparison **with CPU readback**, not a GPU-throughput claim.
+
+### Reproduce the benchmark on a Mac
 
 Run from the repository root with a Metal-capable Mac, Rust/Cargo, Xcode command-line tools, and Python 3.9+. The viewer is a standalone Cargo workspace: its lockfile and graphics dependencies do not affect the root pose CLI or Python SDK. The first build needs access to crates.io and the rust-skia GitHub binary cache. Tested on Apple silicon with Rust 1.100.1, Vello 0.12.1 / wgpu 30.0.2, and skia-safe 0.159.0 (Ganesh). The Skia features match a published prebuilt archive; GL is enabled for that archive, but neither renderer uses it. Non-macOS and software fallback are not supported by this benchmark.
 
@@ -46,9 +82,9 @@ Apple M5 (Mac17,3, 24 GiB), macOS 27.2.1 (26B131), Python SDK `examples/wave.py`
 - Each timed frame encodes/draws, submits, and waits for CPU-visible RGBA8. Vello uses area antialiasing and copies its mapped staging rows into a reusable packed buffer; Skia uses Ganesh path antialiasing and synchronous `read_pixels` into a reusable packed buffer. Both compare opaque top-down pixels, but AA behavior and readback costs need not match.
 - Each timing run uses a fresh process and only one GPU backend. RSS includes initialization and host resources. It is not GPU memory usage. Neither path presents a window, measures GPU timestamps, or pipelines in-flight frames; the numbers apply only to this scene, size, and machine.
 
-## Reuse in the desktop viewport
+## Implementation and checks
 
-`Wave::load` and `Wave::sample(seconds)` reuse the engine's project loader, evaluator, matching adjustments, and world transforms. Keep one `Skia` or `Vello` renderer at the desired `Canvas` pixel size; call `render(&frame)` for top-down, tightly packed RGBA8 until the next render or resize. The panel letterboxes to fit a nonsquare canvas. The desktop layer can control the clock, stepping, sizing, and presentation without reimplementing Scout geometry or pose math. No window or editing is included here.
+The desktop viewport uses the same `Wave::load`, pose evaluation, Scout artwork, and Skia Metal renderer as the benchmark. AppKit presents the rendered pixels; it doesn't recompute the pose or stretch the Scout to fill a nonsquare window. The viewport rerenders for the display's backing scale after a resize.
 
 ```sh
 cargo fmt --manifest-path apps/viewer/Cargo.toml -- --check
