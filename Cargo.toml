@@ -1,0 +1,23 @@
+[workspace]
+members = ["crates/trazempo-pose"]
+resolver = "3"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
+
+[package]
+name = "trazempo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "pose"
+path = "prototypes/pose.rs"
+
+[dependencies]
+trazempo-pose = { path = "crates/trazempo-pose" }
+
+[dev-dependencies]
+serde_json.workspace = true

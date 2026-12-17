@@ -1,147 +1,14 @@
-//! Trazempo's first pose prototype. Build and run without Cargo or dependencies:
-//!
-//! ```sh
-//! tmp=$(mktemp -d)
-//! rustc --edition 2024 --test prototypes/pose.rs -o "$tmp/tests" && "$tmp/tests"
-//! rustc --edition 2024 -D warnings prototypes/pose.rs -o "$tmp/pose"
-//! "$tmp/pose" > "$tmp/trazempo.svg"
-//! ```
-//!
-//! Open the SVG in a browser to see the original, corrected, and slower wave.
+//! Built-in greeting artwork and the save/load example CLI.
 
-pub mod pose {
-    /// Pivots are in SVG coordinates (positive y points down).
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    pub struct Point(pub f64, pub f64);
-
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Joint {
-        Shoulder,
-        Elbow,
-        Wrist,
-    }
-    pub const JOINTS: [Joint; 3] = [Joint::Shoulder, Joint::Elbow, Joint::Wrist];
-
-    pub struct Rig {
-        pub character: &'static str,
-        /// Ordered by JOINTS, each relative to its parent (shoulder to scene).
-        pub pivots: [Point; 3],
-    }
-
-    /// (Normalized time, degrees) pairs, with finite angles and strictly
-    /// increasing times in [0, 1]. An empty track is neutral.
-    pub type Track<'a> = &'a [(f64, f64)];
-
-    pub struct Action<'a> {
-        pub id: &'static str,
-        pub rotation: [Track<'a>; 3],
-    }
-
-    pub struct Adjustment<'a> {
-        pub character: &'static str,
-        pub action: &'static str,
-        pub joint: Joint,
-        pub rotation: Track<'a>,
-    }
-
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    pub struct JointPose {
-        pub pivot: Point,
-        pub degrees: f64,
-    }
-
-    #[derive(Debug, PartialEq)]
-    pub struct Pose([JointPose; 3]);
-
-    impl Pose {
-        pub fn local(&self, joint: Joint) -> JointPose {
-            self.0[joint as usize]
-        }
-
-        /// Compose parent rotation before translating to the child's pivot.
-        pub fn world(&self, joint: Joint) -> JointPose {
-            let mut world = self.local(Joint::Shoulder);
-            for local in self.0.iter().take(joint as usize + 1).skip(1) {
-                let (sin, cos) = world.degrees.to_radians().sin_cos();
-                let Point(x, y) = local.pivot;
-                world.pivot.0 += cos * x - sin * y;
-                world.pivot.1 += sin * x + cos * y;
-                world.degrees += local.degrees;
-            }
-            world
-        }
-    }
-
-    impl Adjustment<'_> {
-        fn applies_to(&self, rig: &Rig, action: &Action<'_>) -> bool {
-            self.character == rig.character && self.action == action.id
-        }
-    }
-
-    fn interpolate(track: Track<'_>, progress: f64) -> f64 {
-        let next = track.partition_point(|&(time, _)| time <= progress);
-        if next == 0 {
-            return track.first().map_or(0.0, |&(_, angle)| angle);
-        }
-        let (start, from) = track[next - 1];
-        let Some(&(end, to)) = track.get(next) else {
-            return from;
-        };
-        let fraction = (progress - start) / (end - start);
-        from * (1.0 - fraction) + to * fraction
-    }
-
-    impl Action<'_> {
-        /// Evaluate independently of previous samples. Times are in seconds;
-        /// elapsed must be finite and duration finite and positive. Outside the
-        /// action interval the end poses are held. Angles are linear in authored
-        /// degrees, not wrapped to the shortest arc.
-        pub fn evaluate(
-            &self,
-            rig: &Rig,
-            elapsed: f64,
-            duration: f64,
-            adjustments: &[Adjustment<'_>],
-        ) -> Pose {
-            assert!(elapsed.is_finite() && duration.is_finite() && duration > 0.0);
-            let progress = (elapsed / duration).clamp(0.0, 1.0);
-            Pose(JOINTS.map(|joint| {
-                let index = joint as usize;
-                let adjustment: f64 = adjustments
-                    .iter()
-                    .filter(|edit| edit.joint == joint && edit.applies_to(rig, self))
-                    .map(|edit| interpolate(edit.rotation, progress))
-                    .sum();
-                JointPose {
-                    pivot: rig.pivots[index],
-                    degrees: interpolate(self.rotation[index], progress) + adjustment,
-                }
-            }))
-        }
-
-        /// Every breakpoint in the composed pose, including both endpoints.
-        /// Between consecutive breakpoints all local rotations are linear.
-        pub fn key_times(&self, rig: &Rig, adjustments: &[Adjustment<'_>]) -> Vec<f64> {
-            let tracks = self.rotation.into_iter().chain(
-                adjustments
-                    .iter()
-                    .filter(|edit| edit.applies_to(rig, self))
-                    .map(|edit| edit.rotation),
-            );
-            let mut times = vec![0.0, 1.0];
-            times.extend(tracks.flatten().map(|&(time, _)| time));
-            times.sort_by(f64::total_cmp);
-            times.dedup();
-            times
-        }
-    }
-}
+use std::path::Path;
+use std::process::ExitCode;
+use trazempo_pose::Project;
 
 mod demo {
-    use super::pose::*;
     use std::fmt::Write;
+    use trazempo_pose::*;
 
-    const ROBOT: Rig = Rig {
+    const ROBOT: Rig<'_> = Rig {
         character: "trazempo-scout",
         pivots: [Point(192.0, 171.0), Point(0.0, -45.0), Point(0.0, -35.0)],
     };
@@ -178,10 +45,10 @@ mod demo {
         rotation: &[(0.375, 0.0), (0.5, 30.0), (0.625, 0.0)],
     };
 
-    const HEADER: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 430" role="img" aria-labelledby="title description" xml:lang="en">
+    const HEADER_START: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 430" role="img" aria-labelledby="title description" xml:lang="en">
   <title id="title">Trazempo — Greeting wave</title>
-  <desc id="description">Three views of a robot waving: original motion, a wrist correction, and the same correction in a slower wave.</desc>
-  <defs>
+"##;
+    const HEADER: &str = r##"  <defs>
     <linearGradient id="chassis" x2="0%" y2="100%">
       <stop offset="0" stop-color="#edf6f3"/><stop offset="1" stop-color="#91b6c1"/>
     </linearGradient>
@@ -230,15 +97,22 @@ mod demo {
             .join(";")
     }
 
-    fn panel(
-        svg: &mut String,
-        index: usize,
-        label: &str,
-        caption: &str,
-        accent: &str,
-        duration: u32,
-        edits: &[Adjustment<'_>],
-    ) {
+    struct Panel<'a> {
+        label: &'static str,
+        caption: &'static str,
+        accent: &'static str,
+        duration: f64,
+        edits: &'a [Adjustment<'a>],
+    }
+
+    fn panel(svg: &mut String, index: usize, panel: Panel<'_>, rig: &Rig<'_>, action: &Action<'_>) {
+        let Panel {
+            label,
+            caption,
+            accent,
+            duration,
+            edits,
+        } = panel;
         let x = 30 + 345 * index;
         writeln!(svg, r##"    <g transform="translate({x} 72)" color="{accent}">
       <rect width="330" height="324" rx="20" fill="#192a40" stroke="#36516b"/>
@@ -252,11 +126,12 @@ mod demo {
 
         // Sample the evaluator at the union of the base and adjustment knots.
         // SMIL then reproduces the same linear local rotations between samples.
-        let times = WAVE.key_times(&ROBOT, edits);
-        let duration_secs = f64::from(duration);
+        let times = action.key_times(rig, edits);
         let frames: Vec<_> = times
             .iter()
-            .map(|&t| WAVE.evaluate(&ROBOT, t * duration_secs, duration_secs, edits))
+            // A unit duration samples the normalized knots exactly, regardless
+            // of the seconds used for SVG playback.
+            .map(|&t| action.evaluate(rig, t, 1.0, edits))
             .collect();
         let key_times = number_list(times.into_iter());
         for (joint, art) in JOINTS.into_iter().zip(LINKS) {
@@ -275,149 +150,107 @@ mod demo {
         svg.push_str("    </g>\n");
     }
 
-    pub fn svg() -> String {
-        let mut svg = String::from(HEADER);
-        panel(
-            &mut svg,
-            0,
-            "Original",
-            "Programmed motion",
-            "#8ff5e2",
-            2,
-            &[],
-        );
-        panel(
-            &mut svg,
-            1,
-            "Corrected",
-            "+30° wrist accent at midpoint",
-            "#ffcb87",
-            2,
-            &[WRIST_EDIT],
-        );
-        panel(
-            &mut svg,
-            2,
-            "Retimed",
-            "Same wrist accent, half speed",
-            "#b9caff",
-            4,
-            &[WRIST_EDIT],
-        );
+    pub fn greeting() -> Project {
+        Project::new(&ROBOT, &WAVE, 2.0, &[WRIST_EDIT]).expect("valid built-in greeting")
+    }
+
+    pub fn svg(project: &Project) -> String {
+        let rig = project.rig();
+        let action = project.action();
+        let duration = project.duration();
+        let edits: Vec<_> = project
+            .adjustments()
+            .into_iter()
+            .filter(|edit| edit.applies_to(&rig, &action) && !edit.rotation.is_empty())
+            .collect();
+        let (description, corrected, retimed) = match edits.as_slice() {
+            [edit] if *edit == WRIST_EDIT => (
+                "Three views of a robot waving: original motion, a wrist correction, and the same correction in a slower wave.",
+                "+30° wrist accent at midpoint",
+                "Same wrist accent, half speed",
+            ),
+            [] => (
+                "Three views of a robot waving: original motion, the same motion without edits, and a slower wave.",
+                "No matching edits",
+                "Same base motion, half speed",
+            ),
+            _ => (
+                "Three views of a robot waving: original motion, adjusted motion, and a slower adjusted wave.",
+                "Saved adjustments applied",
+                "Same adjustments, half speed",
+            ),
+        };
+        let mut svg = String::from(HEADER_START);
+        writeln!(svg, r#"  <desc id="description">{description}</desc>"#).unwrap();
+        svg.push_str(HEADER);
+        let panels = [
+            Panel {
+                label: "Original",
+                caption: "Programmed motion",
+                accent: "#8ff5e2",
+                duration,
+                edits: &[],
+            },
+            Panel {
+                label: "Corrected",
+                caption: corrected,
+                accent: "#ffcb87",
+                duration,
+                edits: &edits,
+            },
+            Panel {
+                label: "Retimed",
+                caption: retimed,
+                accent: "#b9caff",
+                duration: duration * 2.0,
+                edits: &edits,
+            },
+        ];
+        for (index, spec) in panels.into_iter().enumerate() {
+            panel(&mut svg, index, spec, &rig, &action);
+        }
         svg.push_str("  </g>\n</svg>\n");
         svg
     }
 }
 
-fn main() {
-    print!("{}", demo::svg());
+const HELP: &str = "\
+Usage: pose [save DIR | load DIR | --help]\n\n\
+No arguments  Print the built-in greeting SVG.\n\
+save DIR      Save scene.json and edits.json in a new directory.\n\
+load DIR      Print the saved greeting SVG; missing edits.json means no edits.\n";
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    match args.as_slice() {
+        [] => print!("{}", demo::svg(&demo::greeting())),
+        [flag] if flag == "--help" => print!("{HELP}"),
+        [command, dir] if command == "save" => demo::greeting().save(Path::new(dir))?,
+        [command, dir] if command == "load" => {
+            print!("{}", demo::svg(&Project::load(Path::new(dir))?))
+        }
+        _ => return Err("expected save DIR, load DIR, or --help".into()),
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{demo, pose::*};
-    use Joint::{Elbow, Shoulder, Wrist};
-
-    const RIG: Rig = Rig {
-        character: "test-robot",
-        pivots: [Point(8.0, 12.0), Point(0.0, -4.0), Point(0.0, -3.0)],
-    };
-    const WAVE: Action<'_> = Action {
-        id: "test-wave",
-        rotation: [
-            &[(0.0, 0.0), (1.0, 180.0)],
-            &[(0.0, -90.0), (1.0, 90.0)],
-            &[(0.0, -30.0), (1.0, 30.0)],
-        ],
-    };
-    const EDIT: Adjustment<'_> = Adjustment {
-        character: "test-robot",
-        action: "test-wave",
-        joint: Wrist,
-        rotation: &[(0.0, 0.0), (0.5, 30.0), (1.0, 0.0)],
-    };
-
-    #[test]
-    fn interpolates_at_arbitrary_times_without_playback_state() {
-        let first = WAVE.evaluate(&RIG, 0.5, 2.0, &[]);
-        assert_eq!(
-            JOINTS.map(|joint| first.local(joint).degrees),
-            [45.0, -45.0, -15.0]
-        );
-        assert_eq!(
-            WAVE.evaluate(&RIG, 2.0, 2.0, &[]).local(Shoulder).degrees,
-            180.0
-        );
-        assert_eq!(WAVE.evaluate(&RIG, 0.5, 2.0, &[]), first);
-    }
-
-    #[test]
-    fn world_pivots_follow_parent_translation_and_rotation() {
-        let frame = WAVE.evaluate(&RIG, 0.5, 2.0, &[]);
-        assert_eq!(JOINTS.map(|joint| frame.local(joint).pivot), RIG.pivots);
-        let diagonal = 8.0_f64.sqrt();
-        for (joint, x, y, angle) in [
-            (Elbow, 8.0 + diagonal, 12.0 - diagonal, 0.0),
-            (Wrist, 8.0 + diagonal, 9.0 - diagonal, -15.0),
-            (Shoulder, 8.0, 12.0, 45.0),
-        ] {
-            let world = frame.world(joint);
-            assert!((world.pivot.0 - x).abs() < 1e-12, "{joint:?} x: {world:?}");
-            assert!((world.pivot.1 - y).abs() < 1e-12, "{joint:?} y: {world:?}");
-            assert_eq!(world.degrees, angle, "{joint:?}");
-        }
-    }
-
-    #[test]
-    fn adjustment_is_retimed_in_normalized_time_and_removable() {
-        let base = WAVE.evaluate(&RIG, 1.0, 2.0, &[]);
-        let corrected = WAVE.evaluate(&RIG, 1.0, 2.0, &[EDIT]);
-        assert_eq!(
-            corrected.local(Wrist).degrees - base.local(Wrist).degrees,
-            30.0
-        );
-        assert_eq!(corrected, WAVE.evaluate(&RIG, 2.0, 4.0, &[EDIT]));
-        assert_eq!(WAVE.evaluate(&RIG, 2.0, 4.0, &[]), base);
-        assert_eq!(corrected.world(Wrist).pivot, base.world(Wrist).pivot);
-        for joint in [Shoulder, Elbow] {
-            assert_eq!(corrected.local(joint), base.local(joint));
-        }
-        let quarter = WAVE.evaluate(&RIG, 0.5, 2.0, &[EDIT]);
-        assert_eq!(
-            quarter.local(Wrist).degrees - WAVE.evaluate(&RIG, 0.5, 2.0, &[]).local(Wrist).degrees,
-            15.0
-        );
-    }
-
-    #[test]
-    fn adjustment_requires_matching_character_and_action_and_targets_its_joint() {
-        let other_rig = Rig {
-            character: "another-robot",
-            ..RIG
-        };
-        let other_action = Action {
-            id: "another-action",
-            ..WAVE
-        };
-        let base = WAVE.evaluate(&RIG, 1.0, 2.0, &[]);
-        assert_eq!(WAVE.evaluate(&other_rig, 1.0, 2.0, &[EDIT]), base);
-        assert_eq!(other_action.evaluate(&RIG, 1.0, 2.0, &[EDIT]), base);
-        let moved = WAVE.evaluate(
-            &RIG,
-            1.0,
-            2.0,
-            &[Adjustment {
-                joint: Elbow,
-                ..EDIT
-            }],
-        );
-        assert_eq!(moved.local(Elbow).degrees - base.local(Elbow).degrees, 30.0);
-        assert_eq!(moved.local(Wrist), base.local(Wrist));
-    }
+    use super::demo;
 
     #[test]
     fn svg_names_all_three_panels() {
-        let svg = demo::svg();
+        let svg = demo::svg(&demo::greeting());
         for label in ["Trazempo", "Original", "Corrected", "Retimed"] {
             assert!(svg.contains(label), "missing {label} label");
         }
@@ -427,7 +260,7 @@ mod tests {
 
     #[test]
     fn svg_has_three_animated_joints_per_panel_with_the_expected_timing() {
-        let svg = demo::svg();
+        let svg = demo::svg(&demo::greeting());
         let animations: Vec<_> = svg
             .lines()
             .filter(|line| line.contains("<animateTransform "))
