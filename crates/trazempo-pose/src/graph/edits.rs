@@ -171,15 +171,23 @@ fn encode(value: &impl Serialize) -> Result<Vec<u8>, GraphError> {
 
 fn splice(bytes: &[u8], span: Range<usize>, replacement: &[u8]) -> Result<Vec<u8>, GraphError> {
     let size = bytes.len() - span.len() + replacement.len();
+    // Only reclaim outer whitespace when needed. No track bytes are padding.
+    let (prefix, suffix) = (&bytes[..span.start], &bytes[span.end..]);
+    let (prefix, suffix) = if size > MAX_FILE_BYTES {
+        (prefix.trim_ascii_start(), suffix.trim_ascii_end())
+    } else {
+        (prefix, suffix)
+    };
+    let size = prefix.len() + replacement.len() + suffix.len();
     if size > MAX_FILE_BYTES {
         return Err(GraphError::Invalid(
             "1 MiB limit. Delete unused keys and retry.".into(),
         ));
     }
     let mut candidate = Vec::with_capacity(size);
-    candidate.extend_from_slice(&bytes[..span.start]);
+    candidate.extend_from_slice(prefix);
     candidate.extend_from_slice(replacement);
-    candidate.extend_from_slice(&bytes[span.end..]);
+    candidate.extend_from_slice(suffix);
     Ok(candidate)
 }
 

@@ -52,8 +52,27 @@ fn replacement_uses_only_the_delta_bytes_at_the_sidecar_limit() {
             .keys()[0],
         Key(0.5, 2., Curve::Bezier([0., 0., 1., 1.]))
     );
-    assert_eq!(edited.sample(2.).unwrap()[0].local_transform.tx, 2.);
-    assert_eq!(graph.sample(2.).unwrap()[0].local_transform.tx, 1.);
+    // Adjustment key times are normalized; sample takes seconds.
+    let midpoint_seconds = graph.duration() * 0.5;
+    assert_eq!(midpoint_seconds, 2.0);
+    assert_eq!(
+        edited.sample(midpoint_seconds).unwrap()[0]
+            .local_transform
+            .tx,
+        2.
+    );
+    assert_eq!(
+        graph.sample(midpoint_seconds).unwrap()[0]
+            .local_transform
+            .tx,
+        1.
+    );
+    assert_eq!(
+        edited.sample(graph.duration()).unwrap()[0]
+            .local_transform
+            .tx,
+        0.
+    );
     assert!(edited.warnings().count() > 100);
 }
 
@@ -75,5 +94,45 @@ fn deleting_a_compact_key_always_frees_space_for_recovery() {
         .unwrap();
     let expected = edits.replace(r#"[0.5,0,"hold"],"#, "");
     assert!(edited.adjustment_bytes() == Some(expected.as_bytes()));
+    assert!(graph.adjustment_bytes() == Some(edits.as_bytes()));
+}
+
+#[test]
+fn add_and_curve_use_outer_padding_before_rejecting_growth() {
+    let mut edits = String::from(
+        r#"{"version":3,"nodes":[{"id":"wing","deltas":{"x":[[0,0,"hold"]],"y":[[0,1,"hold"]]}}]}"#,
+    );
+    edits.extend(std::iter::repeat_n(' ', LIMIT - edits.len()));
+    let graph = Graph::parse(SCENE)
+        .unwrap()
+        .with_adjustments(Some(edits.as_bytes()))
+        .unwrap();
+    let added = graph
+        .with_inserted_adjustment_key("wing", Property::X, 0.5, 3.)
+        .unwrap();
+    let curved = added
+        .with_adjustment_curve("wing", Property::X, 0., Curve::Bezier([0., 0., 1., 1.]))
+        .unwrap();
+    assert_eq!(
+        curved
+            .edit_motion("wing")
+            .unwrap()
+            .x
+            .as_ref()
+            .unwrap()
+            .keys()[0]
+            .2,
+        Curve::Bezier([0., 0., 1., 1.])
+    );
+    assert_eq!(curved.sample(2.).unwrap()[0].local_transform.tx, 3.);
+    for g in [&added, &curved] {
+        let bytes = g.adjustment_bytes().unwrap();
+        assert!(bytes.len() <= LIMIT);
+        assert!(
+            std::str::from_utf8(bytes)
+                .unwrap()
+                .contains(r#""y":[[0,1,"hold"]]"#)
+        );
+    }
     assert!(graph.adjustment_bytes() == Some(edits.as_bytes()));
 }

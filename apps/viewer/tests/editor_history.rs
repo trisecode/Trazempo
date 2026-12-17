@@ -105,7 +105,11 @@ fn overflow_rejection_preserves_pose_history_and_disk_and_explains_recovery() {
     let mut edits = String::from(
         r#"{"version":3,"nodes":[{"id":"wing","deltas":{"x":[[0,1,"hold"]],"y":[[0,0,"hold"]]}},{"id":"orphan","deltas":{"x":[[0,0,"hold"]]}}]}"#,
     );
-    edits.extend(std::iter::repeat_n(' ', 1024 * 1024 - edits.len()));
+    // Fill the unrelated orphan track, not reclaimable document padding.
+    let orphan_value = edits.rfind("0,\"hold\"").unwrap();
+    let remaining = 1024 * 1024 - edits.len();
+    edits.insert_str(orphan_value + 1, &format!(".{}", "0".repeat(remaining - 1)));
+    assert_eq!(edits.len(), 1024 * 1024);
     let source = scratch.project("full", Some(&edits));
     let opened = OpenedProject::open(&source).unwrap();
     let mut ws = opened.workspace().unwrap();
