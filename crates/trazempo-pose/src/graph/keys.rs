@@ -55,12 +55,21 @@ pub(super) enum KeyEdit {
     SetCurve(f64, Curve),
 }
 
+pub(super) enum Change {
+    Unchanged,
+    Delta(usize),
+    Delete(usize),
+    Track,
+}
+
 impl KeyEdit {
-    /// Apply to a candidate track. False leaves the exact source snapshot in place.
-    pub(super) fn apply(self, keys: &mut Vec<Key<f64>>) -> Result<bool, GraphError> {
+    pub(super) fn apply(self, keys: &mut Vec<Key<f64>>) -> Result<Change, GraphError> {
         match self {
             Self::Upsert(time, delta) => match key_slot(keys, time) {
-                Ok(index) => keys[index].1 = delta,
+                Ok(index) => {
+                    keys[index].1 = delta;
+                    return Ok(Change::Delta(index));
+                }
                 Err(index) => keys.insert(index, Key(time, delta, Curve::Linear)),
             },
             Self::Insert(time, delta) => {
@@ -70,21 +79,23 @@ impl KeyEdit {
             Self::Move(from, to) => {
                 let index = existing_slot(keys, from)?;
                 if from == to {
-                    return Ok(false);
+                    return Ok(Change::Unchanged);
                 }
                 let Key(_, delta, curve) = keys.remove(index);
                 let index = vacant_slot(keys, to)?;
                 keys.insert(index, Key(to, delta, curve));
             }
             Self::Delete(time) => {
-                keys.remove(existing_slot(keys, time)?);
+                let index = existing_slot(keys, time)?;
+                keys.remove(index);
+                return Ok(Change::Delete(index));
             }
             Self::SetCurve(time, curve) => {
                 let index = existing_slot(keys, time)?;
                 keys[index].2 = curve;
             }
         }
-        Ok(true)
+        Ok(Change::Track)
     }
 }
 

@@ -116,6 +116,8 @@ With playback paused in **Edited**, select an unlocked layer and click **Manual 
 
 Type a whole destination frame in **Frame #** and click **Move** to keep the selected key’s delta and outgoing curve, or click **Delete**. Only the chosen property changes. Add and Move report an error if another manual key occupies the destination; use the Inspector if you intend to change an existing key’s value. Select **Linear**, **Hold**, **Ease In**, **Ease Out**, **Ease In-Out**, or **Cubic Bézier**, then click **Apply Curve**. Bézier takes `x1, y1, x2, y2` in that order: x controls time (0–1) and y controls the interpolation weight (−10–10). The outgoing curve belongs to the left key of a segment; after the final key its delta holds. Every completed change is one Undo / Redo step. **Hide Keys** restores the full-width ruler.
 
+Manual edits leave all other property tracks intact, including tracks for missing layers. If an edit would exceed the 1 MiB sidecar limit, the editor rejects it without changing the pose, undo/redo history, or files. Delete unused manual keys, then retry.
+
 For the owl, select `wing--1`, choose **Rotation**, and add keys at frames **36** and **60 before editing the pose**. At **48**, enter **70** in the Inspector’s local Rotation field and press Return. In the manual key menu select frame **36** and apply **Ease In-Out**, then do the same for frame **48**. Scrub the three frames and compare Edited / Original: the boundary poses should match and the wing should differ at 48. Save a copy and reopen it to check the same poses, curves, and history.
 
 ### Compare and save a copy

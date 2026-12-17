@@ -100,6 +100,62 @@ fn copies_keep_both_directions_and_the_absent_adjustment_snapshot() {
 }
 
 #[test]
+fn overflow_rejection_preserves_pose_history_and_disk_and_explains_recovery() {
+    let scratch = Scratch::new();
+    let mut edits = String::from(
+        r#"{"version":3,"nodes":[{"id":"wing","deltas":{"x":[[0,1,"hold"]],"y":[[0,0,"hold"]]}},{"id":"orphan","deltas":{"x":[[0,0,"hold"]]}}]}"#,
+    );
+    edits.extend(std::iter::repeat_n(' ', 1024 * 1024 - edits.len()));
+    let source = scratch.project("full", Some(&edits));
+    let opened = OpenedProject::open(&source).unwrap();
+    let mut ws = opened.workspace().unwrap();
+    ws.select_row(0);
+    let reject = |ws: &mut Workspace| {
+        assert_eq!(
+            ws.edit_value(Property::X, "10000").unwrap_err().to_string(),
+            "1 MiB limit. Delete unused keys and retry."
+        );
+    };
+    reject(&mut ws);
+    assert!(ws.edit_value(Property::X, "2").unwrap());
+    assert!(ws.edit_value(Property::Y, "1").unwrap());
+    assert!(ws.undo().unwrap());
+    let snapshot = opened.save_copy(&ws).unwrap();
+    let before = ["graph.json", "graph-edits.json", HISTORY]
+        .map(|file| (file, fs::read(snapshot.join(file)).unwrap()));
+    let saved = OpenedProject::open(&snapshot).unwrap();
+    let mut ws = saved.workspace().unwrap();
+    ws.select_row(0);
+    let mut pixels = [0; 8 * 4 * 4];
+    ws.copy_frame(&mut pixels).unwrap();
+    let pose = ws.local_values();
+    assert_eq!(x(&ws), 2.);
+    assert_eq!(ws.history_availability(), (true, true));
+    reject(&mut ws);
+    assert_eq!(ws.local_values(), pose);
+    assert_eq!(ws.history_availability(), (true, true));
+    let mut after_pixels = [0; 8 * 4 * 4];
+    ws.copy_frame(&mut after_pixels).unwrap();
+    assert_eq!(after_pixels, pixels);
+    assert_eq!(fs::read_dir(&scratch.0).unwrap().count(), 2);
+    let copy = saved.save_copy(&ws).unwrap();
+    for (file, bytes) in before {
+        assert_eq!(fs::read(snapshot.join(file)).unwrap(), bytes);
+        assert_eq!(fs::read(copy.join(file)).unwrap(), bytes);
+    }
+    assert_eq!(
+        fs::read(source.join("graph-edits.json")).unwrap(),
+        edits.as_bytes()
+    );
+    assert!(
+        ws.edit_key(Property::Y, KeyEdit::Delete { time: 0. })
+            .unwrap()
+    );
+    assert!(ws.edit_value(Property::X, "10000").unwrap());
+    assert_eq!(x(&ws), 10000.);
+}
+
+#[test]
 fn invalid_history_never_changes_the_authoritative_pose() {
     let scratch = Scratch::new();
     let source = scratch.project("wing", Some(EDITS));
@@ -285,7 +341,7 @@ fn manual_key_add_samples_the_pose_and_move_uses_exact_time() {
 #[test]
 fn manual_key_curves_and_deleting_only_y_survive_save_and_reopen() {
     let scratch = Scratch::new();
-    let edits = r#"{"version":3,"nodes":[{"id":"wing","deltas":{"x":[[0,0,"linear"],[0.5,8,"hold"]],"y":[[0.255,2,"hold"]]}}]}"#;
+    let edits = r#"{"version":3,"nodes":[{"id":"wing","deltas":{"x":[[0,0,"linear"],[0.5,8,"hold"]],"y":[[0.255,2,"hold"]]}},{"id":"orphan","deltas":{"x":[[0,0,"hold"]]}}]}"#;
     let source = scratch.project("keys", Some(edits));
     let opened = OpenedProject::open(&source).unwrap();
     let mut ws = opened.workspace().unwrap();
@@ -341,6 +397,13 @@ fn manual_key_curves_and_deleting_only_y_survive_save_and_reopen() {
     );
     assert!(ws.manual_keys(Property::Y).is_empty());
     let copy = opened.save_copy(&ws).unwrap();
+    let sidecar = fs::read_to_string(copy.join("graph-edits.json")).unwrap();
+    assert_eq!(
+        sidecar,
+        std::str::from_utf8(&before_delete)
+            .unwrap()
+            .replace(r#","y":[[0.255,2,"hold"]]"#, "")
+    );
     let reopened = OpenedProject::open(&copy).unwrap();
     let sample = reopened.graph().sample(0.5).unwrap()[0].local_transform;
     assert_eq!(sample.tx, expected);

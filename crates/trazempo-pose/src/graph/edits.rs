@@ -1,11 +1,20 @@
-use super::{Graph, GraphError, MAX_FILE_BYTES, MAX_NODES, NodeMotion, Object, VERSION, valid_id};
+use super::{
+    Graph, GraphError, MAX_FILE_BYTES, MAX_NODES, NodeMotion, Object, VERSION, keys::Change,
+    valid_id,
+};
+use crate::timeline::Channel;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     fs::File,
     io::{self, Read},
+    ops::Range,
     path::Path,
 };
+
+#[path = "adjustments/source.rs"]
+mod source;
+use source::{Entries, invalid_span};
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -84,16 +93,94 @@ pub(super) fn parse(bytes: &[u8]) -> Result<BTreeMap<String, NodeMotion>, GraphE
     Ok(edits)
 }
 
-pub(super) fn encode<D: Serialize>(nodes: BTreeMap<&str, D>) -> Result<Vec<u8>, GraphError> {
-    let nodes = nodes
-        .into_iter()
-        .map(|(id, deltas)| EditNode { id, deltas })
-        .collect();
-    let file = EditFile {
-        version: VERSION,
-        nodes,
+pub(super) fn update(
+    bytes: Option<&[u8]>,
+    id: &str,
+    property: &str,
+    channel: Option<&Channel<f64>>,
+    change: Change,
+) -> Result<Vec<u8>, GraphError> {
+    let new_node = || {
+        Ok(EditNode {
+            id,
+            deltas: BTreeMap::from([(property, channel.ok_or_else(invalid_span)?)]),
+        })
     };
-    serde_json::to_vec(&file).map_err(GraphError::EditsJson)
+    let Some(bytes) = bytes else {
+        return encode(&EditFile {
+            version: VERSION,
+            nodes: vec![new_node()?],
+        });
+    };
+    let root = Entries::read(bytes, 0, b'{')?;
+    let nodes_field = root.field("nodes").ok_or_else(invalid_span)?;
+    let nodes = Entries::read(bytes, root.items[nodes_field].value.start, b'[')?;
+    for (index, row) in nodes.items.iter().enumerate() {
+        let fields = Entries::read(bytes, row.value.start, b'{')?;
+        let id_field = fields.field("id").ok_or_else(invalid_span)?;
+        let row_id: String = serde_json::from_slice(&bytes[fields.items[id_field].value.clone()])
+            .map_err(GraphError::EditsJson)?;
+        if row_id != id {
+            continue;
+        }
+        let deltas_field = fields.field("deltas").ok_or_else(invalid_span)?;
+        let deltas = Entries::read(bytes, fields.items[deltas_field].value.start, b'{')?;
+        let (span, replacement) = match (deltas.field(property), channel) {
+            (Some(track), Some(channel)) => {
+                let span = deltas.items[track].value.clone();
+                if let Change::Delete(index) = change {
+                    // Recovery must free space even when every other key is compact.
+                    let keys = Entries::read(bytes, span.start, b'[')?;
+                    keys.items.get(index).ok_or_else(invalid_span)?;
+                    (keys.remove(index), Vec::new())
+                } else if let Change::Delta(index) = change {
+                    let keys = Entries::read(bytes, span.start, b'[')?;
+                    let key = keys.items.get(index).ok_or_else(invalid_span)?;
+                    let fields = Entries::read(bytes, key.value.start, b'[')?;
+                    let delta = &fields.items.get(1).ok_or_else(invalid_span)?.value;
+                    let mut value = encode(&channel.keys()[index].1)?;
+                    // A whole-number delta fits wherever its compact integer token fit.
+                    // Keep negative zero as a float so its sign round-trips.
+                    if value.ends_with(b".0") && value != b"-0.0" {
+                        value.truncate(value.len() - 2);
+                    }
+                    (delta.clone(), value)
+                } else {
+                    (span, encode(channel)?)
+                }
+            }
+            (None, Some(channel)) => {
+                let mut entry = encode(&property)?;
+                entry.push(b':');
+                entry.extend(encode(channel)?);
+                deltas.append(entry)
+            }
+            (Some(_), None) if deltas.items.len() == 1 => (nodes.remove(index), Vec::new()),
+            (Some(track), None) => (deltas.remove(track), Vec::new()),
+            (None, None) => return Err(invalid_span()),
+        };
+        return splice(bytes, span, &replacement);
+    }
+    let (span, replacement) = nodes.append(encode(&new_node()?)?);
+    splice(bytes, span, &replacement)
+}
+
+fn encode(value: &impl Serialize) -> Result<Vec<u8>, GraphError> {
+    serde_json::to_vec(value).map_err(GraphError::EditsJson)
+}
+
+fn splice(bytes: &[u8], span: Range<usize>, replacement: &[u8]) -> Result<Vec<u8>, GraphError> {
+    let size = bytes.len() - span.len() + replacement.len();
+    if size > MAX_FILE_BYTES {
+        return Err(GraphError::Invalid(
+            "1 MiB limit. Delete unused keys and retry.".into(),
+        ));
+    }
+    let mut candidate = Vec::with_capacity(size);
+    candidate.extend_from_slice(&bytes[..span.start]);
+    candidate.extend_from_slice(replacement);
+    candidate.extend_from_slice(&bytes[span.end..]);
+    Ok(candidate)
 }
 
 impl Graph {

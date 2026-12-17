@@ -1,6 +1,9 @@
-use super::{Graph, GraphError, edits, keys::KeyEdit};
+use super::{
+    Graph, GraphError, edits,
+    keys::{Change, KeyEdit},
+};
 use crate::timeline::Channel;
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 
 /// A property with an additive manual adjustment track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,48 +60,24 @@ impl Graph {
                 "graph edit targets missing node '{id}'"
             )));
         }
-        let property = match property {
-            AdjustmentProperty::X => "x",
-            AdjustmentProperty::Y => "y",
-            AdjustmentProperty::Rotation => "rotation",
-            AdjustmentProperty::Scale => "scale",
-            AdjustmentProperty::Opacity => "opacity",
+        let motion = self.edit_motion(id);
+        let (field, channel) = match property {
+            AdjustmentProperty::X => ("x", motion.and_then(|m| m.x.as_ref())),
+            AdjustmentProperty::Y => ("y", motion.and_then(|m| m.y.as_ref())),
+            AdjustmentProperty::Rotation => ("rotation", motion.and_then(|m| m.rotation.as_ref())),
+            AdjustmentProperty::Scale => ("scale", motion.and_then(|m| m.scale.as_ref())),
+            AdjustmentProperty::Opacity => ("opacity", motion.and_then(|m| m.opacity.as_ref())),
         };
-        let mut nodes: BTreeMap<_, _> = self
-            .edits
-            .iter()
-            .map(|(id, motion)| {
-                let channels = [
-                    ("x", &motion.x),
-                    ("y", &motion.y),
-                    ("rotation", &motion.rotation),
-                    ("scale", &motion.scale),
-                    ("opacity", &motion.opacity),
-                ];
-                let deltas: BTreeMap<_, _> = channels
-                    .into_iter()
-                    .filter_map(|(field, channel)| channel.as_ref().map(|c| (field, c)))
-                    .collect();
-                (id.as_str(), deltas)
-            })
-            .collect();
-        let deltas = nodes.entry(id).or_default();
-        let mut keys = deltas
-            .get(property)
-            .map_or_else(Vec::new, |channel| channel.keys().to_vec());
-        if !edit.apply(&mut keys)? {
+        let mut keys = channel.map_or_else(Vec::new, |channel| channel.keys().to_vec());
+        let change = edit.apply(&mut keys)?;
+        if let Change::Unchanged = change {
             return self.with_adjustments(self.adjustment_bytes());
         }
-        let channel;
-        if keys.is_empty() {
-            deltas.remove(property);
-            if deltas.is_empty() {
-                nodes.remove(id);
-            }
-        } else {
-            channel = Channel::new(keys).map_err(|message| GraphError::Invalid(message.into()))?;
-            deltas.insert(property, &channel);
-        }
-        self.with_adjustments(Some(&edits::encode(nodes)?))
+        let channel = (!keys.is_empty())
+            .then(|| Channel::new(keys))
+            .transpose()
+            .map_err(|message| GraphError::Invalid(message.into()))?;
+        let bytes = edits::update(self.adjustment_bytes(), id, field, channel.as_ref(), change)?;
+        self.with_adjustments(Some(&bytes))
     }
 }

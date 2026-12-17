@@ -196,7 +196,7 @@ let candidate = graph.with_adjustment_key(
 let pose = candidate.sample(seconds)?;
 ```
 
-An exact time match replaces only the delta and keeps the outgoing curve, including Bézier controls. New keys use a linear outgoing curve. The target must exist, but other manual keys and orphan tracks are preserved. The candidate is validated with the existing sidecar rules; rejection leaves the original graph untouched. These APIs do not read or write files.
+An exact time match replaces only the delta token and keeps the outgoing curve, including Bézier controls. New keys use a linear outgoing curve. The target must exist. Key edits leave other tracks byte for byte, including orphan tracks. The candidate is validated with the existing sidecar rules; a candidate over 1 MiB is rejected without altering the original graph. These APIs do not read or write files.
 
 For explicit timeline edits, use these methods on `Graph`; each returns `Result<Graph, GraphError>` and leaves the receiver and files unchanged:
 
