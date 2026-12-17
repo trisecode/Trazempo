@@ -136,6 +136,27 @@ Both outputs appear together in a new sibling of the resolved source: `PROJECT-e
 
 Controller integration: `OpenedProject::start_export(&workspace)` returns an `ExportJob`. Call `progress()` for completed and total frames and `poll()` for the terminal path or error; dropping an active job cancels it and reaps both FFmpeg processes. The editor export tests need both `ffmpeg` and `ffprobe` on `PATH`.
 
+## Measure native editor playback on macOS
+
+Run from the repository root on an otherwise idle Mac. Use the existing Cargo/Skia cache and have `ffmpeg` with `libx264` on `PATH`. Build before timing; don't run the visible and offscreen campaigns together. These commands use the same debug executable for both modes (compare only like build profiles):
+
+```sh
+cargo build --locked --offline --manifest-path apps/viewer/Cargo.toml --example editor-playback
+bench="$PWD/apps/viewer/target/debug/examples/editor-playback"
+scenes="$PWD/exports/trazempo-v04"
+"$bench" offscreen "$scenes"
+```
+
+For **visible** measurement, launch the prebuilt executable directly from the logged-in graphical session (with a screen tool, pass the argv `[$bench, "visible", $scenes]`, expanding both paths). It orders a real 1200 × 760 editor window forward without activating the app or requesting keyboard focus. Leave the window unobstructed, don't interact with it, and verify visibility on screen separately from timing. **Offscreen** constructs the same AppKit workspace but never orders its window on screen. It uses the same native event loop, raster/bitmap updates, timeline, and Export UI; AppKit need not draw a hidden window. Neither mode simulates key-window state. Both dispatch the native Play and optional Export control actions programmatically, not mouse clicks. To check setup without showing windows, run `"$bench" offscreen "$scenes" --smoke` (cartoon, one process per Export setting).
+
+Each full mode runs 30 processes sequentially: cartoon (owl), stickman and chart, with and without real PNG + MP4 Export, five trials in each cell. **Each of the five** trials starts a fresh process for its cold pass, then immediately replays in the same workspace for its warm pass. This is process-cold, not a filesystem or OS cache purge. Export is requested in the same turn as Play for both export passes; if it outlasts playback, the runner waits for it before replaying or exiting. No other scene runs at the same time. All projects and exports are private copies in a fresh `trazempo-playback-*` directory under the system temp directory, printed before work starts. Allow space for 30 PNG/MP4 sets in a full mode. The runner keeps its output on success or error; remove the scratch directory when finished with the evidence.
+
+Output (TSV with headers, except `run.tsv` key/value metadata and `process.log`):
+
+- `summary.tsv` combines `passes.tsv` rows for each completed child, with one row per cold/warm pass. The startup column is child entry to first AppKit window update, only on cold rows; it excludes process loading before `main`. `play_action_ns` times consumption of the native transport action. Wall time runs from Play's schedule origin through the AppKit update that observes playback stop, independently of Export. `first_update_ns` measures the first distinct **completed native bitmap update** after Play; `first_advance_ns` always excludes index 0 for cold/warm comparison. Cold coverage credits index 0 already rendered at mount (no fabricated playback update); warm index 0 is credited only if actually updated. Skips are exact missing indices, and p95 is nearest-rank update cost. These are not display refreshes, confirmed presentations, or FPS. Peak RSS in bytes is the editor process lifetime high-water mark at playback end and pass end; the warm high-water mark includes the preceding cold pass, and FFmpeg processes are excluded. Export duration is editor submission to UI-observed completion (up to a polling interval after the worker); the offset and overlap are also logged. Unavailable/not-applicable cells are empty.
+- Each trial retains `startup.tsv` (monotonic marks from `main`), `updates.tsv` (actual frame indices, timestamps relative to Play, and stage costs for scheduling, raster/copy/invalidation, other editor refresh, Export UI, timeline, and AppKit `updateWindows`), `early-events.tsv` (first 500 ms of AppKit event waits and dispatch, capped at 256 entries per pass), and `process.log`. All timing values use integer nanoseconds. Per-frame costs cover the main loop iteration through `updateWindows`, not asynchronous compositor/display work or the wait between iterations.
+- `run.tsv` records schema, mode, architecture, build debug assertions, and whether it was a smoke run. The runner publishes each completed pass log before the next replay, and the aggregate records finished children. On a graceful failure logs can include updates without a successful pass row; if interrupted hard, the current in-memory pass can be lost while prior passes remain. Keep visible and offscreen output directories separate when interpreting results.
+
 ## Offscreen renderer comparison
 
 Skia used less time and process peak RSS than Vello for this small offscreen wave on an Apple M5. Both rendered the same corrected poses on Metal. This is a latency comparison **with CPU readback**, not a GPU-throughput claim.
