@@ -12,7 +12,7 @@ def jump():
         (0, -130, 'hold'), (0.5, -130, {'bezier': [0.3, 0, 0.65, 1]}), (2.4, 55, 'hold')])
     scene.set_keyframes('y', [
         (0, 37, 'hold'), (0.4, 37, 'ease_in'), (0.65, 45, 'ease_out'),
-        (1.5, -44, 'ease_in'), (2.35, 37, 'ease_out'), (2.55, 33, 'ease_in'), (2.8, 37, 'hold')])
+        (1.5, -22, 'ease_in'), (2.35, 37, 'ease_out'), (2.55, 33, 'ease_in'), (2.8, 37, 'hold')])
     scene.set_keyframes('rotation', [(0.65, 0, 'ease_in_out'), (2.35, 360, 'hold')])
     scene.set_keyframes('scale', [
         (0, 0.84, 'hold'), (0.4, 0.84, 'ease_in'), (0.65, 0.75, 'ease_out'),
