@@ -12,6 +12,8 @@ use trazempo_viewer::RenderResult;
 
 #[path = "gesture.rs"]
 mod gesture;
+#[path = "manual_keys.rs"]
+pub mod manual_keys;
 use gesture::Gesture;
 pub use gesture::{Handle, Handles};
 
