@@ -9,6 +9,41 @@ cargo run --offline -- load greeting > greeting.svg
 
 Open `greeting.svg` in a browser. `save` requires a new directory and never overwrites an existing one. `load` leaves the saved files untouched. With no arguments, `cargo run --offline` still prints the original greeting SVG. Run `cargo run --offline -- --help` for usage. Offline runs require the locked dependencies to be in Cargo's local cache.
 
+## Program and retime a wave in Python
+
+Run [the wave example](examples/wave.py) with Python 3.9+ and an existing `pose` executable. The SDK uses only the standard library and never invokes Cargo or a shell.
+
+```sh
+scratch=$(mktemp -d)
+export CARGO_TARGET_DIR="$scratch/target"
+cargo build --locked --offline --bin pose  # Skip if you already have pose.
+export PYTHONPATH=sdk/python PYTHONDONTWRITEBYTECODE=1
+python3 examples/wave.py --pose "$CARGO_TARGET_DIR/debug/pose" "$scratch/wave"
+```
+
+Open `$scratch/wave/preview.svg` to view the 4-second version. `wave-2s` and `wave-4s` are separate projects. Their `edits.json` files are identical, so the wrist correction adds +30° at 1 second in the first version and 2 seconds in the second.
+
+In your own script, import `Scene` and `render_svg` from `trazempo`. This snippet reuses the scratch directory and binary from above:
+
+```python
+import os
+from pathlib import Path
+from trazempo import Scene, render_svg
+
+build = Path(os.environ["CARGO_TARGET_DIR"])
+pose = build / "debug" / "pose"
+scene = Scene("scout", "wave", [(192, 171), (0, -45), (0, -35)], duration=2)
+scene.set_rotation("shoulder", [(0, 50), (0.5, 20), (1, 50)])
+first = scene.save(build.parent / "script-2s", pose=pose)
+scene.duration = 4
+second = scene.save(build.parent / "script-4s", pose=pose, edits_from=first)
+svg = render_svg(second, pose=pose)  # SVG bytes from `pose load`.
+```
+
+- Set `shoulder`, `elbow`, and `wrist` tracks in any order, using `(normalized_time, degrees)` pairs in increasing time order. Unset tracks stay empty.
+- Pass `edits=[...]` using the edit objects below, or `edits_from=previous_project` to copy only its `edits.json` byte-for-byte. If that file is absent, it stays absent in the new version.
+- Save into a new directory whose parent already exists. `pose load` checks the files in scratch before the SDK creates the destination. If `pose` rejects the project, the SDK raises `PoseError` with the renderer's diagnostic. Encoding errors also stop the save, and neither failure changes previous projects. An existing destination raises `FileExistsError` if validation succeeds.
+
 ## Run without Cargo
 
 The standalone prototype renders the built-in greeting and runs the six original tests. Save and load still require Cargo.
@@ -34,4 +69,4 @@ rustc --edition 2024 -D warnings prototypes/pose.rs -o "$tmp/pose"
 
 Tracks contain `[normalized_time, degrees]` pairs with strictly increasing times from 0 to 1 inclusive. Empty tracks contribute no rotation. Numbers must be finite: duration is 0.001–3600 seconds, coordinates are within ±10000, and angles within ±3600°. IDs use 1–64 ASCII letters, digits, hyphens, or underscores. Each file is limited to 1 MiB, with at most 32 edits and 256 keys per track. Bad input exits with an error on stderr and no SVG on stdout.
 
-The reusable `trazempo-pose` crate loads the JSON with `Project::load`. `Project::rig`, `Project::action`, and `Project::adjustments` borrow the loaded data; pass those views, a time in seconds, and `Project::duration()` to `Action::evaluate` to seek without playing earlier frames. The CLI uses the fixed greeting artwork in `prototypes/pose.rs`; there is no editor or Python integration.
+The reusable `trazempo-pose` crate loads the JSON with `Project::load`. `Project::rig`, `Project::action`, and `Project::adjustments` borrow the loaded data; pass those views, a time in seconds, and `Project::duration()` to `Action::evaluate` to seek without playing earlier frames. The CLI and Python SDK both use the fixed greeting artwork in `prototypes/pose.rs`; there is no editor.
