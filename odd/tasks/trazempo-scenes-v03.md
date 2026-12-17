@@ -17,8 +17,8 @@ T1 · S1 · done · worker · eb1e604 (40 tests; 528 frames matched; review-f120
 T2 · S2 · done · worker · 314d15f (47 tests; review-08f068cee67c964f approved)
 T3 · S3 · done · worker · a7bb0cf (54 tests; review-5f9fb3ffa56fd2b7 approved)
 T4 · S4 · done · worker · 5364394 (54 core, 27 viewer; 4 raster poses inspected)
-T5 · S5 · running · worker · pending
-T6 · S6 · pending · worker · pending
+T5 · S5 · done · worker · a1cecaf (15 Python, 54 Rust; review-7406e8e89373a505 approved)
+T6 · S6 · running · worker · pending
 T7 · S7 · pending · worker · pending
 T8 · S8 · pending · worker · pending
 T9 · S9 · pending · worker · pending

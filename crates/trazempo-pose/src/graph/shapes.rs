@@ -1,4 +1,4 @@
-use super::{Object, animation::present};
+use super::{Object, animation::present, font};
 use crate::Point;
 use serde::{Deserialize, Deserializer};
 
@@ -55,6 +55,37 @@ pub enum Geometry {
         #[serde(deserialize_with = "path_commands")]
         commands: Vec<PathCommand>,
     },
+    Text {
+        text: String,
+        origin: Point,
+        size: f64,
+        align: TextAlign,
+    },
+}
+
+impl Geometry {
+    /// For text from a validated graph, return the positioned contours in
+    /// node-local pixels. Close each contour and fill using the even-odd rule.
+    pub fn text_outlines(&self) -> Option<impl Iterator<Item = impl Iterator<Item = Point>> + '_> {
+        match self {
+            Self::Text {
+                text,
+                origin,
+                size,
+                align,
+            } => Some(font::outlines(text, *origin, *size, *align)),
+            _ => None,
+        }
+    }
+}
+
+/// Horizontal alignment of the measured text advance around its baseline origin.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TextAlign {
+    Left,
+    Center,
+    Right,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -121,6 +152,15 @@ impl TryFrom<Object<ShapeFields>> for Shape {
                 }
             }
             Geometry::Path { commands } => validate_path(commands)?,
+            Geometry::Text {
+                text, origin, size, ..
+            } => {
+                check_points(&[*origin])?;
+                if !valid_size(*size) {
+                    return Err("text size must be in [0.001, 10000]");
+                }
+                font::validate(text)?;
+            }
         }
         Ok(shape)
     }

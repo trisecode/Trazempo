@@ -1,10 +1,11 @@
 //! Read-only scene graph persistence and sampling, independent of legacy `Project` files.
 
 mod animation;
+mod font;
 mod shapes;
 
 pub use animation::{NodeMotion, SampledNode, Transform};
-pub use shapes::{Geometry, PathCommand, Shape, Stroke};
+pub use shapes::{Geometry, PathCommand, Shape, Stroke, TextAlign};
 
 use crate::Point;
 use serde::{

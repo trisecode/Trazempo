@@ -2,7 +2,8 @@
 
 use crate::RenderResult;
 use skia_safe::{
-    AlphaType, Canvas, Color, ColorType, ImageInfo, Matrix, Paint, PaintStyle, PathBuilder, Rect,
+    AlphaType, Canvas, Color, ColorType, ImageInfo, Matrix, Paint, PaintStyle, PathBuilder,
+    PathFillType, Rect,
     paint::{Cap, Join},
     surfaces,
 };
@@ -142,6 +143,23 @@ fn draw_shape(canvas: &Canvas, shape: &Shape) {
                 } else {
                     canvas.draw_rect(rect, &paint);
                 }
+            }
+        }
+        geometry @ Geometry::Text { .. } => {
+            let mut path = PathBuilder::new();
+            path.set_fill_type(PathFillType::EvenOdd);
+            for mut contour in geometry.text_outlines().unwrap() {
+                if let Some(start) = contour.next() {
+                    path.move_to(point(start));
+                    for vertex in contour {
+                        path.line_to(point(vertex));
+                    }
+                    path.close();
+                }
+            }
+            let path = path.detach();
+            for paint in paints {
+                canvas.draw_path(&path, &paint);
             }
         }
         Geometry::Path { commands } => {

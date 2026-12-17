@@ -116,10 +116,27 @@ Finite times outside the scene hold the first or last scene sample. Non-finite s
 | `line` | `from`, `to`: two points. Requires `stroke` and forbids `fill`. |
 | `ellipse`, `rect` | `origin`: top-left point of the bounding rectangle; `size`: `[width, height]`. |
 | `path` | `commands`: 1–256 ordered command objects (see below). |
+| `text` | `text`, `origin`, `size`, `align`: a single line of display text (see below). |
 
 Points are `[x, y]` in node-local pixels: each coordinate is −10,000 to 10,000 inclusive. Sizes and stroke widths are 0.001 to 10,000 inclusive. Except for lines, supply `fill`, `stroke`, or both. Colors are `[red, green, blue, alpha]` with integer channels from 0 to 255. The antialiased raster stage draws the fill first, then a centered stroke with round caps and joins.
 
 Each path subpath starts with `{ "op": "move_to", "to": [x, y] }`, followed by at least one segment. Segment objects have `op` and `to`: `line_to` needs no other fields, `quad_to` also takes `control`, and `cubic_to` takes `control1` and `control2` (all points). `{ "op": "close" }` closes a subpath; start another with `move_to`. Fills use the nonzero winding rule and implicitly close open subpaths; strokes close only on `close`.
+
+### Text
+
+```json
+"shape": {
+  "geometry": { "kind": "text", "text": "ENERGÍA DEL AÑO", "origin": [960, 200], "size": 96, "align": "center" },
+  "fill": [246, 241, 227, 255]
+}
+```
+
+- `origin` is the baseline anchor in local pixels. `size` is the unaccented capital height in local pixels, from 0.001 to 10,000 inclusive. Accents extend above that height, and a few glyphs extend below the baseline.
+- `align` is `left`, `center`, or `right`: the anchor is the start, midpoint, or end of the measured width, respectively. Trazempo Faceta uses integer-width glyphs on a 12-unit capital-height grid. Width is the sum of glyph widths plus 2 units per inter-glyph gap, scaled by `size / 12`. A space is 4 units wide; leading and trailing spaces count. The measurement ignores stroke width. Base letters and their accented equivalents have the same width.
+- Supported glyphs: `A–Z`, `a–z`, `0–9`, ASCII space, `ÁÉÍÓÚÜÑáéíóúüñ`, and `. , : - / + % ! ? ¡ ¿`. Lowercase uses the same capital outlines. Use precomposed Spanish characters (e.g. `Ñ`, not `N` followed by a combining tilde). Use 1–128 Unicode scalar values and at least one non-space glyph. Unsupported characters, including tabs, newlines, and other whitespace, reject the graph; there is no fallback, shaping, or line wrapping. Use separate nodes for multiple lines.
+- Faceta's geometric outlines are original to this project and distributed under the same terms as the project source. They are embedded in `crates/trazempo-pose/src/graph/font.rs`; neither the loader nor the stage consults system fonts. Text uses even-odd fill for letter counters and otherwise follows the same fill, stroke, transform, and subtree opacity rules as other shapes.
+
+In Python, pass the same shape object as a dictionary to `SceneGraph.shape(...)` (or `Template.shape(...)`); see `examples/chart.py`.
 
 ## Rust API
 
@@ -135,12 +152,12 @@ Use `Graph::load(dir: &Path)` for `dir/graph.json`, or `Graph::parse(bytes: &[u8
 | `Graph::sample(seconds: f64) -> Result<Vec<SampledNode<'_>>, GraphError>` | Read each node, its depth, and its local and world `Transform` and opacity. |
 | `Node::id() -> &str`, `Node::parent() -> Option<&str>`, `Node::order() -> i32` | Read identity, parent ID, and sibling order. |
 | `Node::pivot() -> Point`, `Node::motion() -> Option<&NodeMotion>` | Read the effective pivot and any authored `timeline::Channel<f64>` values. |
-| `Node::shape() -> Option<&Shape>` | Read the drawable's `geometry()`, `fill()`, and `stroke()`. |
+| `Node::shape() -> Option<&Shape>` | Read the drawable's `geometry()`, `fill()`, and `stroke()`. For text, `Geometry::text_outlines()` yields the positioned contours. |
 | `Transform::map_point(Point) -> Point` | Apply the affine matrix to one point. |
 | `trazempo_viewer::graph_stage::GraphStage::new(graph: &Graph)` | Create the offscreen Skia CPU stage at the graph's native size. |
 | `GraphStage::render(seconds: f64) -> RenderResult<&[u8]>` | Sample and rasterize over transparent black into tightly packed, top-down, premultiplied RGBA8. Author an opaque root shape for a solid backdrop. |
 
-The stage limits simultaneously active opacity layers to 256 MiB of worst-case RGBA storage, separate from the base canvas. Text, manual corrections, and viewer/export routing are not part of this API. Legacy `Project` and Scout drawing remain separate.
+The stage limits simultaneously active opacity layers to 256 MiB of worst-case RGBA storage, separate from the base canvas. Manual corrections and viewer/export routing are not part of this API. Legacy `Project` and Scout drawing remain separate.
 
 ### Preview the stickman fixture
 
@@ -150,4 +167,18 @@ From the repository root on macOS, opt in to the integration test's four-frame c
 preview=$(mktemp -d)
 TRAZEMPO_STICKMAN_CONTACT_RGBA="$preview/stickman-contact.rgba" cargo test --locked --offline --manifest-path apps/viewer/Cargo.toml --test graph_stage stickman_walks_and_waves_from_authored_data -- --exact
 ffmpeg -f rawvideo -pixel_format rgba -video_size 768x128 -i "$preview/stickman-contact.rgba" -frames:v 1 -update 1 "$preview/stickman-contact.png"
+```
+
+### Preview the animated chart
+
+From the repository root on macOS, author *Energía del año* at 1920×1080, 4 seconds, 24 fps. This opt-in test renders the actual Python-authored graph through `GraphStage`, checks the title and bar reveal, and writes four native-size RGBA frames (0, 21, 40, 95). Paths must be in the system temp directory and the raw output file must not exist yet. The contact sheet arranges those four frames from left to right, then top to bottom.
+
+```sh
+cargo build --offline --locked --example validate_graph
+scratch=$(mktemp -d)
+PYTHONPATH=sdk/python python3 -B examples/chart.py --validator target/debug/examples/validate_graph "$scratch/chart"
+TRAZEMPO_CHART_PROJECT="$scratch/chart" TRAZEMPO_CHART_PREVIEW_RGBA="$scratch/chart.rgba" \
+  cargo test --locked --offline --manifest-path apps/viewer/Cargo.toml --test graph_text previews_authored_chart -- --ignored --exact
+ffmpeg -n -f rawvideo -pixel_format rgba -video_size 1920x1080 -i "$scratch/chart.rgba" \
+  -vf 'scale=960:540,tile=2x2' -frames:v 1 -update 1 "$scratch/chart-contact.png"
 ```
