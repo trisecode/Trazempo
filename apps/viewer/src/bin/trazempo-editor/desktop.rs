@@ -1,6 +1,7 @@
 //! AppKit adapter: native controls and display-only composition of the graph raster.
 use super::workspace::{
     Layout, Rect, ViewTransform, Workspace, Zoom, ZoomAction, editing::project_handles,
+    project::OpenedProject,
 };
 #[path = "editing_ui.rs"]
 mod editing_ui;
@@ -60,6 +61,8 @@ struct Controls {
     inspector: Retained<NSView>,
     editing: EditingUi,
     edit_action: Cell<Option<EditAction>>,
+    compare: Retained<NSControl>,
+    warning: Option<Retained<NSControl>>,
     timeline: Retained<TimelineView>,
     transport: Cell<Option<Transport>>,
     buttons: [Retained<NSControl>; 3],
@@ -97,10 +100,16 @@ define_class!(
             }
         }
 
-        #[unsafe(method(changeHistory:))]
-        fn change_history(&self, sender: &NSControl) {
+        #[unsafe(method(performCommand:))]
+        fn perform_command(&self, sender: &NSControl) {
             if let Some(ui) = self.ivars().get() {
-                ui.edit_action.set(Some(if sender.tag() == 0 { EditAction::Undo } else { EditAction::Redo }));
+                ui.edit_action.set(Some(match sender.tag() {
+                    0 => EditAction::Undo,
+                    1 => EditAction::Redo,
+                    2 => EditAction::Compare,
+                    3 => EditAction::SaveCopy,
+                    _ => EditAction::Warnings,
+                }));
             }
         }
 
@@ -166,6 +175,9 @@ impl EditorView {
             .setFrame(rect([0., 84., layout.layers[2], (h - 44.).max(0.)]));
         ui.inspector.setFrame(rect(layout.inspector));
         ui.timeline.arrange(layout.timeline);
+        if let Some(warning) = &ui.warning {
+            warning.setFrame(rect([layout.inspector[0] + 8., 10., 204., 28.]));
+        }
         let x = layout.inspector[0] - 185.;
         for (i, button) in ui.buttons.iter().enumerate() {
             button.setFrame(rect([
@@ -256,11 +268,12 @@ fn refresh_raster(ui: &Controls, ws: &mut Workspace) -> RenderResult<()> {
     Ok(())
 }
 
-pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
+pub fn run(project: &OpenedProject, path: &Path) -> RenderResult<()> {
+    let graph = project.graph();
     let mut workspace = Workspace::new(graph)?;
-    let name = project
+    let name = path
         .file_name()
-        .unwrap_or(project.as_os_str())
+        .unwrap_or(path.as_os_str())
         .to_string_lossy();
     autoreleasepool(|_| {
         let mtm = MainThreadMarker::new().ok_or("editor must run on the main thread")?;
@@ -330,7 +343,7 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
                 if !input.intercept(&root, &window, &mut workspace, &event, clock.elapsed()) {
                     app.sendEvent(&event);
                 }
-                input.actions(&root, &window, &mut workspace, clock.elapsed());
+                input.actions(&root, &window, &mut workspace, project, clock.elapsed());
                 Ok(())
             })?;
         }
@@ -356,7 +369,34 @@ fn mount_workspace(
     clip.addSubview(&image);
 
     label(&root, "Trazempo", [16., 14., 82., 23.], 16., TEXT);
-    label(&root, "GRAPH WORKSPACE", [108., 17., 150., 16.], 10., MUTED);
+    let command = |title: &str, name, tag, frame| {
+        let control = button(&root, title, name, sel!(performCommand:));
+        control.setTag(tag);
+        control.setFrame(rect(frame));
+        root.addSubview(&control);
+        control
+    };
+    let compare = command(
+        "Compare: Edited",
+        "Switch to generated-only Original",
+        2,
+        [108., 10., 146., 28.],
+    );
+    command(
+        "Save Copy",
+        "Save edited project to a new sibling",
+        3,
+        [262., 10., 104., 28.],
+    );
+    let missing = graph.warnings().count();
+    let warning = (missing > 0).then(|| {
+        command(
+            &format!("Warning: Missing IDs ({missing})"),
+            "Show missing edit targets",
+            4,
+            [0.; 4],
+        )
+    });
     label(&root, "LAYERS", [16., 61., 64., 19.], 11., MINT);
     label(
         &root,
@@ -420,6 +460,8 @@ fn mount_workspace(
         inspector,
         editing,
         edit_action: Cell::new(None),
+        compare,
+        warning,
         timeline,
         transport: Cell::new(None),
         buttons,
@@ -469,6 +511,16 @@ fn label(parent: &NSView, text: &str, frame: Rect, size: f64, rgb: u32) -> Retai
     label.setFrame(rect(frame));
     parent.addSubview(&label);
     label
+}
+
+fn alert(title: &str, detail: &str) {
+    // NSAlert is available at runtime without adding AppKit bindings.
+    unsafe {
+        let alert: Retained<AnyObject> = msg_send![class!(NSAlert), new];
+        let _: () = msg_send![&alert, setMessageText: &*NSString::from_str(title)];
+        let _: () = msg_send![&alert, setInformativeText: &*NSString::from_str(detail)];
+        let _: isize = msg_send![&alert, runModal];
+    }
 }
 
 fn image_view(

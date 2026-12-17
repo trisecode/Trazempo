@@ -1,5 +1,5 @@
 use std::{env, path::Path, process::ExitCode};
-use trazempo_viewer::graph_playback::load_graph;
+use workspace::project::OpenedProject;
 
 #[path = "trazempo-editor/desktop.rs"]
 mod desktop;
@@ -16,11 +16,18 @@ fn main() -> ExitCode {
              Click the canvas or layer tree to select. Use H and L to hide or lock layers in the editor.\n\
              Drag the timeline ruler to seek, or use Back 1, Play / Pause, and Next 1.\n\
              While paused, drag the canvas handles or enter local values in the Inspector.\n\
-             Press Esc to cancel a drag. Use Undo / Redo to step through in-memory adjustments."
+             Press Esc to cancel a drag. Use Undo / Redo to step through in-memory adjustments.\n\
+             Use Compare to view the generated-only pose, and Save Copy to save edits in a new sibling."
         ),
         [project] if !project.as_encoded_bytes().starts_with(b"-") => {
             let path = Path::new(project);
-            if let Err(error) = load_graph(path).and_then(|graph| desktop::run(&graph, path)) {
+            let result = OpenedProject::open(path).and_then(|project| {
+                for warning in project.graph().warnings() {
+                    eprintln!("warning: {warning}");
+                }
+                desktop::run(&project, path)
+            });
+            if let Err(error) = result {
                 eprintln!("error: {error}");
                 return ExitCode::FAILURE;
             }

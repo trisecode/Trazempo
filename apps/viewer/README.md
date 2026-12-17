@@ -94,7 +94,7 @@ Pass a project directory containing `graph.json` and, optionally, `graph-edits.j
 
 Click a painted object to select the frontmost visible, unlocked layer at that pixel. Click empty canvas space to clear it. The Layers pane scrolls to the selected row, the Inspector shows its exact ID, and the canvas outlines its painted bounds. Click a layer or group name directly, or click **Select Parent** in the Inspector to move from a detail (such as the owl’s wing feathers) to its group.
 
-Click **H** beside a layer to hide it or **L** to lock it. Both apply to descendants. Locked layers stay visible but neither they nor their descendants can be selected; clicking through them can select paint behind them. Toggle the original button off to restore availability. These settings last only for the current window: the editor does not save or change the project, and its selections, visibility, and zoom do not affect `graph-frames` output.
+Click **H** beside a layer to hide it or **L** to lock it. Both apply to descendants. Locked layers stay visible but neither they nor their descendants can be selected; clicking through them can select paint behind them. Toggle the original button off to restore availability. These settings last only for the current window and are not included in saved copies. Selection, visibility, and zoom do not affect `graph-frames` output.
 
 Use **Back 1** and **Next 1** to pause and step by one frame. **Play** becomes **Pause** during playback; playback stops on the last exported frame, and playing again from there starts at frame 0. Click or drag the timeline ruler to pause and scrub; dragging past either end holds the first or last frame. The four-second owl scene spans frames **0–95 at 24 fps**.
 
@@ -106,7 +106,15 @@ Pause on the frame to edit and select a visible, unlocked layer. For the owl, sc
 
 In the Inspector, type a local **X** or **Y** (parent-space pixels), **Rotation** (clockwise degrees), **Scale** (uniform multiplier), or **Opacity** (0–1), then press **Return**. Unlike world values, these do not include a parent’s transform or opacity. Invalid input shows an explanation and restores the previous value.
 
-Release a drag to create an adjustment key at the playhead. One drag is one undoable action, including both channels of a diagonal move. Press **Esc** before releasing to cancel. **Undo** and **Redo** step through the window’s completed actions. The editor replaces an existing key at the same time without changing its curve; otherwise it adds a linear key. Like existing graph adjustment tracks, a lone key holds its delta throughout the clip. All of these adjustments are **in memory only**; closing the editor discards them, and `graph-frames` still uses the files on disk.
+Release a drag to create an adjustment key at the playhead. One drag is one undoable action, including both channels of a diagonal move. Press **Esc** before releasing to cancel. **Undo** and **Redo** step through the window’s completed actions. The editor replaces an existing key at the same time without changing its curve; otherwise it adds a linear key. Like existing graph adjustment tracks, a lone key holds its delta throughout the clip. Closing the editor discards adjustments not saved to a copy; `graph-frames` always uses the files on disk.
+
+### Compare and save a copy
+
+Click **Compare: Edited** to show **Original**, the generated motion without any manual adjustments. The playhead and history do not change. Inspector fields, transform handles, and Undo / Redo are unavailable in Original; click **Compare: Original** to return to Edited. Playback and scrubbing work in either view.
+
+Click **Save Copy** to save the opened `graph.json` and the current committed adjustments, even while comparing Original. The editor reports the full saved path or an error. It creates a new sibling named `PROJECT-edited`, then `PROJECT-edited-2` and so on when names are taken; it never changes the original or replaces an existing destination. Reopen the reported directory with `trazempo-editor` to see the saved poses.
+
+To carry the adjustments onto a regenerated SDK scene, save it to a new path with `scene.save(destination, validator=validator, edits_from=saved_copy)`. Adjustments follow stable IDs and normalized time, so reordering layers or changing duration does not detach or shift them relative to the clip. If an edit target is absent, the editor shows **Warning: Missing IDs** (click for details) and retains the adjustment for a future graph with that ID.
 
 ## Offscreen renderer comparison
 

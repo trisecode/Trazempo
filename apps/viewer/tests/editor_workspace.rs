@@ -5,7 +5,9 @@ mod workspace;
 use std::{fs, path::PathBuf, process::Command};
 use trazempo_pose::graph::Canvas;
 use trazempo_viewer::graph_playback::load_graph;
-use workspace::{Layout, Workspace, Zoom, ZoomAction};
+use workspace::{
+    Layout, Workspace, Zoom, ZoomAction, project::OpenedProject, properties::Property,
+};
 
 const LANDSCAPE: Canvas = Canvas {
     width: 8,
@@ -173,6 +175,167 @@ fn workspace_shows_actual_project_and_matches_native_export_pixels() {
 }
 
 #[test]
+fn comparison_shows_only_generated_tracks_without_changing_frame_or_history() {
+    let source = trazempo_pose::graph::Graph::parse(SCENE.as_bytes())
+        .unwrap()
+        .with_adjustments(Some(EDITS.as_bytes()))
+        .unwrap();
+    let mut ws = Workspace::new(&source).unwrap();
+    ws.seek_frame(48);
+    ws.select_row(2);
+    assert!(ws.edit_value(Property::Y, "2").unwrap());
+    assert!(ws.edit_value(Property::X, "2").unwrap());
+    assert!(ws.undo().unwrap());
+    let mut edited = [0; 8 * 4 * 4];
+    ws.copy_frame(&mut edited).unwrap();
+    let edit_bytes = ws.committed_graph().adjustment_bytes().unwrap().to_vec();
+    let view = Zoom::default().transform(LANDSCAPE, (300., 280.));
+    let pivot = ws.handle_pivot().unwrap().unwrap();
+    let controls = workspace::editing::project_handles(&view, pivot).unwrap();
+    let point = controls.center(workspace::editing::Handle::Move);
+    assert!(ws.begin_drag(view, point).unwrap());
+    assert!(ws.drag_to((point.0, point.1 - view.scale)).unwrap());
+    ws.toggle_comparison().unwrap();
+    assert!(ws.is_original());
+    assert!(!ws.finish_drag());
+    assert!(ws.handle_pivot().unwrap().is_none());
+    assert!(!ws.begin_drag(view, point).unwrap());
+    assert_eq!(ws.local_values().unwrap()[..2], [4., 0.]);
+    assert!(ws.lanes().unwrap().iter().all(|l| l.adjusted.is_empty()));
+    for failure in [ws.edit_value(Property::Y, "1"), ws.undo(), ws.redo()] {
+        assert_eq!(
+            failure.unwrap_err().to_string(),
+            "Switch to Edited to make adjustments."
+        );
+    }
+    assert_eq!(
+        ws.committed_graph().adjustment_bytes(),
+        Some(edit_bytes.as_slice())
+    );
+    let mut original = [0; 8 * 4 * 4];
+    ws.copy_frame(&mut original).unwrap();
+    let generated = source.with_adjustments(None).unwrap();
+    let mut expected = Workspace::new(&generated).unwrap();
+    expected.seek_frame(48);
+    let mut generated_pixels = [0; 8 * 4 * 4];
+    expected.copy_frame(&mut generated_pixels).unwrap();
+    assert_eq!(original, generated_pixels);
+    assert_ne!(original, edited);
+    ws.toggle_comparison().unwrap();
+    assert!(!ws.is_original());
+    assert_eq!(
+        (ws.preview.frame(), ws.selected_id()),
+        (48, Some("left-wing"))
+    );
+    assert_eq!(ws.history_availability(), (true, true));
+    assert_eq!(ws.local_values().unwrap()[..2], [4., 2.]);
+    ws.copy_frame(&mut original).unwrap();
+    assert_eq!(original, edited);
+    assert!(ws.redo().unwrap());
+    assert_eq!(ws.local_values().unwrap()[..2], [2., 2.]);
+}
+
+#[test]
+fn save_copy_keeps_opened_bytes_and_committed_pose_across_collisions_and_reopen() {
+    let scratch = Project::new("save-copy", SCENE);
+    let source = scratch.0.join("owl");
+    let graph_path = source.join("graph.json");
+    let sidecar = source.join("graph-edits.json");
+    let edits = EDITS.replace("[0,1,\"hold\"]", "[0,1,\"hold\"],[0.5,2,\"hold\"]");
+    let edits = edits.strip_suffix("]}").unwrap().to_owned()
+        + r#",{"id":"missing","deltas":{"x":[[0.5,7,"hold"]]}}]}"#;
+    fs::create_dir(&source).unwrap();
+    fs::write(&graph_path, SCENE).unwrap();
+    fs::write(&sidecar, &edits).unwrap();
+    let opened = OpenedProject::open(&source).unwrap();
+    let mut ws = Workspace::new(opened.graph()).unwrap();
+    let warning = "graph edit targets missing node 'missing'";
+    assert_eq!(opened.graph().warnings().collect::<Vec<_>>(), [warning]);
+    let first = opened
+        .save_copy(ws.committed_graph().adjustment_bytes())
+        .unwrap();
+    assert_eq!(
+        first,
+        fs::canonicalize(&source)
+            .unwrap()
+            .with_file_name("owl-edited")
+    );
+    assert_eq!(
+        fs::read(first.join("graph-edits.json")).unwrap(),
+        edits.as_bytes()
+    );
+
+    let occupied = source.with_file_name("owl-edited-2");
+    fs::create_dir(&occupied).unwrap();
+    let link = source.with_file_name("owl-edited-3");
+    std::os::unix::fs::symlink(&source, &link).unwrap();
+    // The opened graph, not the version currently on disk, must be saved.
+    let regenerated = SCENE
+        .replace("\"duration\":4", "\"duration\":8")
+        .replace("\"order\":-1", "\"order\":1");
+    fs::write(&graph_path, &regenerated).unwrap();
+    ws.seek_frame(48);
+    ws.select_row(2);
+    assert!(ws.edit_value(Property::X, "3").unwrap());
+    let committed = ws.committed_graph().adjustment_bytes().unwrap().to_vec();
+    ws.toggle_comparison().unwrap();
+    let saved = opened
+        .save_copy(ws.committed_graph().adjustment_bytes())
+        .unwrap();
+    assert_eq!(saved, first.with_file_name("owl-edited-4"));
+    assert_eq!(
+        fs::read(saved.join("graph.json")).unwrap(),
+        SCENE.as_bytes()
+    );
+    assert_eq!(fs::read(saved.join("graph-edits.json")).unwrap(), committed);
+    assert_eq!(fs::read(&graph_path).unwrap(), regenerated.as_bytes());
+    assert_eq!(fs::read(&sidecar).unwrap(), edits.as_bytes());
+    assert_eq!(fs::read_dir(&source).unwrap().count(), 2);
+    assert_eq!(
+        opened.save_copy(Some(b"invalid")).unwrap_err().to_string(),
+        "invalid JSON in graph-edits.json"
+    );
+    assert!(!source.with_file_name("owl-edited-5").exists());
+    assert_eq!(fs::read_dir(&occupied).unwrap().count(), 0);
+    assert_eq!(fs::read_link(&link).unwrap(), source);
+    assert_eq!(
+        fs::read(first.join("graph-edits.json")).unwrap(),
+        edits.as_bytes()
+    );
+    assert_eq!(fs::read_dir(&scratch.0).unwrap().count(), 7); // no staging residue
+
+    let reopened = OpenedProject::open(&saved).unwrap();
+    assert_eq!(reopened.graph().warnings().collect::<Vec<_>>(), [warning]);
+    assert_eq!(
+        reopened
+            .graph()
+            .edit_motion("missing")
+            .unwrap()
+            .x
+            .as_ref()
+            .unwrap()
+            .sample(0.5),
+        7.
+    );
+    let mut again = Workspace::new(reopened.graph()).unwrap();
+    again.select_row(2);
+    again.seek_frame(48);
+    assert_eq!(again.local_values().unwrap()[..2], [3., 2.]);
+    assert_eq!(again.preview.frame_count(), 96);
+    assert_eq!(again.history_availability(), (false, false));
+    let new_graph = trazempo_pose::graph::Graph::parse(regenerated.as_bytes())
+        .unwrap()
+        .with_adjustments(Some(&committed))
+        .unwrap();
+    let mut retimed = Workspace::new(&new_graph).unwrap();
+    assert_eq!(retimed.layers(), [("owl", 0), ("left-wing", 1), ("sky", 0)]);
+    assert_eq!(retimed.preview.frame_count(), 192);
+    retimed.select_row(1);
+    retimed.seek_frame(96);
+    assert_eq!(retimed.local_values().unwrap()[..2], [3., 2.]);
+}
+
+#[test]
 fn cli_help_and_rejections_do_not_start_appkit() {
     let usage = "Usage: trazempo-editor PROJECT\n";
     for flag in ["-h", "--help"] {
@@ -183,7 +346,8 @@ fn cli_help_and_rejections_do_not_start_appkit() {
             format!(
                 "{usage}\nOpen a v3 graph project on macOS. Use −, +, or Fit to frame the canvas.\nClick the canvas or layer tree to select. Use H and L to hide or lock layers in the editor.\nDrag the timeline ruler to seek, or use Back 1, Play / Pause, and Next 1.\n\
                  While paused, drag the canvas handles or enter local values in the Inspector.\n\
-                 Press Esc to cancel a drag. Use Undo / Redo to step through in-memory adjustments.\n"
+                 Press Esc to cancel a drag. Use Undo / Redo to step through in-memory adjustments.\n\
+                 Use Compare to view the generated-only pose, and Save Copy to save edits in a new sibling.\n"
             )
             .as_bytes()
         );

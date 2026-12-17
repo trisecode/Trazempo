@@ -9,6 +9,8 @@ use trazempo_viewer::{
 
 #[path = "editing.rs"]
 pub mod editing;
+#[path = "project.rs"]
+pub mod project;
 #[path = "properties.rs"]
 pub mod properties;
 #[path = "timeline.rs"]
@@ -124,6 +126,7 @@ pub struct Workspace<'a> {
     pub preview: GraphPreview<'a>,
     graph: &'a Graph,
     edits: editing::Edits,
+    original: Option<Graph>,
     scratch: Vec<u8>,
     layers: Vec<Layer<'a>>,
     selected: Option<usize>,
@@ -148,6 +151,7 @@ impl<'a> Workspace<'a> {
             preview: GraphPreview::new(graph)?,
             graph,
             edits: editing::Edits::default(),
+            original: None,
             scratch: Vec::new(),
             layers,
             selected: None,
@@ -155,7 +159,32 @@ impl<'a> Workspace<'a> {
     }
 
     pub fn current_graph(&self) -> &Graph {
-        self.edits.current().unwrap_or(self.graph)
+        self.original
+            .as_ref()
+            .or_else(|| self.edits.current())
+            .unwrap_or(self.graph)
+    }
+
+    pub fn committed_graph(&self) -> &Graph {
+        self.edits.committed().unwrap_or(self.graph)
+    }
+
+    pub fn is_original(&self) -> bool {
+        self.original.is_some()
+    }
+
+    pub fn toggle_comparison(&mut self) -> RenderResult<()> {
+        let original = (!self.is_original())
+            .then(|| self.graph.with_adjustments(None))
+            .transpose()?;
+        let next = original
+            .as_ref()
+            .or_else(|| self.edits.committed())
+            .unwrap_or(self.graph);
+        validate_raster(next, &self.layers, self.preview.frame(), &mut self.scratch)?;
+        self.cancel_drag();
+        self.original = original;
+        Ok(())
     }
 
     pub fn canvas(&self) -> Canvas {

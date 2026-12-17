@@ -17,8 +17,8 @@ T1 · S1 · done · worker · bcc8665 (816 frames, 307 unchanged files, three mi
 T2 · S2 · done · worker · fdd1e45 (4 tests including resize and pixel parity; live owl zoom 38→47→38%, foreground unavailable for live maximize)
 T3 · S3 · done · worker · 138ff93 (45 tests, 816 frames, real owl controller at +40° picked wing-feathers--1 → wing--1; lock/hide verified. Native click, highlight and scroll unverified due to focus.)
 T4 · S4 · done · worker · 9524b4b (8 focused tests, 3 offscreen AppKit checks; live transport 94↔95. Live selection change not reproduced in isolation, cause unknown.)
-T5 · S5 · running · worker · pending
-T6 · S6 · pending · worker · pending
+T5 · S5 · done · worker · d7e8cdf, b369dd5, 84492ac (59 core, 54 viewer; independent verification and review-07a2ad1fbfd714b9 approved; live inspector, offscreen gestures, Esc and history)
+T6 · S6 · running · worker · pending
 T7 · S7 · pending · worker · pending
 T8 · S8 · pending · worker · pending
 T9 · S9 · pending · parent · pending

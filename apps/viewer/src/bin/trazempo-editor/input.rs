@@ -134,6 +134,7 @@ impl Input {
         root: &EditorView,
         window: &NSWindow,
         ws: &mut Workspace,
+        project: &OpenedProject,
         now: Duration,
     ) {
         let ui = root.ivars().get().unwrap();
@@ -169,6 +170,43 @@ impl Input {
                 ),
                 EditAction::Undo => (ws.undo(), "Adjustment undone."),
                 EditAction::Redo => (ws.redo(), "Adjustment redone."),
+                EditAction::Compare => {
+                    let result = ws.toggle_comparison().and_then(|()| refresh_edit(root, ws));
+                    let (title, hint) = if ws.is_original() {
+                        (
+                            ns_string!("Compare: Original"),
+                            ns_string!("Switch to Edited"),
+                        )
+                    } else {
+                        (
+                            ns_string!("Compare: Edited"),
+                            ns_string!("Switch to generated-only Original"),
+                        )
+                    };
+                    unsafe {
+                        let _: () = msg_send![&ui.compare, setTitle: title];
+                        let _: () = msg_send![&ui.compare, setAccessibilityLabel: hint];
+                    }
+                    ui.compare.setToolTip(Some(hint));
+                    ui.editing.context(ws);
+                    report(ui, result);
+                    return;
+                }
+                EditAction::SaveCopy => {
+                    match project.save_copy(ws.committed_graph().adjustment_bytes()) {
+                        Ok(path) => alert("Copy saved", &path.display().to_string()),
+                        Err(error) => alert("Could not save a copy", &error.to_string()),
+                    }
+                    return;
+                }
+                EditAction::Warnings => {
+                    let warnings = project.graph().warnings().collect::<Vec<_>>().join("\n");
+                    alert(
+                        "Missing edit targets",
+                        &format!("These adjustments are retained but not applied:\n\n{warnings}"),
+                    );
+                    return;
+                }
             };
             match result {
                 Ok(true) => {

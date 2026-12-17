@@ -13,6 +13,9 @@ pub(super) enum EditAction {
     Value(Property, String),
     Undo,
     Redo,
+    Compare,
+    SaveCopy,
+    Warnings,
 }
 
 pub(super) struct EditingUi {
@@ -64,7 +67,7 @@ impl EditingUi {
         }
         let history = ["Undo", "Redo"].map(|title| {
             let undo = title == "Undo";
-            let control = button(root, title, title, sel!(changeHistory:));
+            let control = button(root, title, title, sel!(performCommand:));
             control.setTag(isize::from(!undo));
             control.setFrame(rect([if undo { 16. } else { 112. }, 231., 90., 26.]));
             inspector.addSubview(&control);
@@ -88,7 +91,7 @@ impl EditingUi {
 
     pub fn sync(&self, ws: &Workspace) {
         let pose = ws.local_values();
-        let idle = !ws.dragging() && !ws.preview.playing();
+        let idle = !ws.is_original() && !ws.dragging() && !ws.preview.playing();
         for (i, field) in self.fields.iter().enumerate() {
             field.setEnabled(idle && pose.is_some());
             let text = pose.map_or(String::new(), |values| display_number(values[i]));
@@ -112,7 +115,9 @@ impl EditingUi {
     }
 
     pub fn context(&self, ws: &Workspace) {
-        let hint = if ws.preview.playing() {
+        let hint = if ws.is_original() {
+            "Original comparison · Switch to Edited to make adjustments."
+        } else if ws.preview.playing() {
             "Pause playback to edit."
         } else if ws.selected_id().is_none() {
             "Select a layer to edit its pose."
