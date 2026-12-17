@@ -13,8 +13,8 @@ S8. “Exportar PNG y MP4 sin controles ni guías a un destino nuevo. Mostrar pr
 S9. “Sin escribir código: rotar un ala en el cuadro 48, conservar la pose original en 36 y 60, suavizar el movimiento, guardar, reabrir y exportar. Comparar antes y después, verificar los 96 cuadros y medir fluidez y memoria. Repetir una edición en el stickman y otra en el gráfico.”
 
 ## Tasks
-T1 · S1 · running · worker · pending
-T2 · S2 · pending · worker · pending
+T1 · S1 · done · worker · bcc8665 (816 frames, 307 unchanged files, three mismatch probes; review-0d132819b59aec59 approved)
+T2 · S2 · running · worker · pending
 T3 · S3 · pending · worker · pending
 T4 · S4 · pending · worker · pending
 T5 · S5 · pending · worker · pending

@@ -83,6 +83,17 @@ apps/viewer/target/debug/graph-frames /path/to/graph-project | \
     -map 0:v -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart "$out/graph.mp4"
 ```
 
+## Open the v3 graph editor on macOS
+
+```sh
+cargo build --locked --manifest-path apps/viewer/Cargo.toml --bin trazempo-editor
+apps/viewer/target/debug/trazempo-editor /path/to/graph-project
+```
+
+Pass a project directory containing `graph.json` and, optionally, `graph-edits.json`. The editor opens at frame 0 with the layer hierarchy, project properties, and a frame ruler. Use **−**, **+**, and **Fit** above the canvas to inspect the scene. The canvas stays centered as you resize; zoomed content clips at the canvas pane. The zoom percentage is display points per native pixel.
+
+This workspace does not edit or save the project, and its zoom and chrome do not affect `graph-frames` output. Use the existing `graph-viewer` for playback.
+
 ## Offscreen renderer comparison
 
 Skia used less time and process peak RSS than Vello for this small offscreen wave on an Apple M5. Both rendered the same corrected poses on Metal. This is a latency comparison **with CPU readback**, not a GPU-throughput claim.
