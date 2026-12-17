@@ -45,6 +45,27 @@ svg = render_svg(second, pose=pose)  # SVG bytes from `pose load`.
 - Save into a new directory whose parent already exists. The SDK writes and validates the complete project with `pose load` on the destination filesystem, then publishes it in one atomic rename. Encoding, writing, or validation errors leave no partial destination; `PoseError` carries the renderer's diagnostic.
 - A validated save raises `FileExistsError` if the destination already exists, even if it is empty. Publishing requires an atomic no-overwrite rename (macOS, Linux, or Windows); if unavailable, the save fails without publishing.
 
+## Export the Hello Scout short
+
+[The short example](examples/short.py) saves a ten-second Scout wave with a separate wrist correction and exports it at 1920×1080, 24 fps. It needs Python 3.9+, FFmpeg with `libx264` on `PATH`, and the prebuilt `pose` and `scout-frames` binaries. From the repository root:
+
+```sh
+scratch=$(mktemp -d)
+export CARGO_TARGET_DIR="$scratch/target"
+cargo build --locked --offline --bin pose
+cargo build --locked --offline --manifest-path apps/viewer/Cargo.toml --bin scout-frames
+PYTHONPATH=sdk/python python3 -B examples/short.py \
+  --pose "$CARGO_TARGET_DIR/debug/pose" \
+  --renderer "$CARGO_TARGET_DIR/debug/scout-frames" \
+  "$scratch/hello-scout"
+```
+
+If the binaries are already built, skip the build commands and pass their paths instead. The output directory must not exist; the example publishes it only after both exports succeed and never overwrites it. Keep the generated media outside Git.
+
+- `$scratch/hello-scout/project/` contains `scene.json` and the independent `edits.json` wrist correction, which peaks at 7.5 seconds.
+- `$scratch/hello-scout/frames/frame-000.png` through `frame-239.png` are the 240 lossless RGBA frames.
+- `$scratch/hello-scout/hello-scout.mp4` is the ten-second H.264 movie (`yuv420p`).
+
 ## Run without Cargo
 
 The standalone prototype renders the built-in greeting and runs the six original tests. Save and load still require Cargo.
