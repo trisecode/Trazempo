@@ -13,6 +13,10 @@ mod input;
 mod key_controls;
 #[path = "key_panel.rs"]
 mod key_panel;
+// Only the opt-in example constructs or consumes the probe's observations.
+#[allow(dead_code)]
+#[path = "playback_probe.rs"]
+pub(crate) mod playback_probe;
 #[path = "selection_ui.rs"]
 mod selection_ui;
 #[path = "timeline_ui.rs"]
@@ -34,6 +38,7 @@ use objc2_app_kit::{
 use objc2_foundation::{
     NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString, ns_string,
 };
+use playback_probe::{Disabled, Drive, EventSample, Probe, Sample, Stamps};
 use selection_ui::SelectionUi;
 use std::{
     cell::{Cell, OnceCell},
@@ -309,8 +314,19 @@ fn refresh_raster(ui: &Controls, ws: &mut Workspace) -> RenderResult<()> {
 }
 
 pub fn run(project: &OpenedProject, path: &Path) -> RenderResult<()> {
+    run_loop(project, path, &mut Disabled)
+}
+
+pub(crate) fn run_loop<P: Probe>(
+    project: &OpenedProject,
+    path: &Path,
+    probe: &mut P,
+) -> RenderResult<()> {
     let graph = project.graph();
     let mut workspace = project.workspace()?;
+    if P::ENABLED {
+        probe.startup("workspace")?;
+    }
     let name = path
         .file_name()
         .unwrap_or(path.as_os_str())
@@ -318,11 +334,19 @@ pub fn run(project: &OpenedProject, path: &Path) -> RenderResult<()> {
     autoreleasepool(|_| {
         let mtm = MainThreadMarker::new().ok_or("editor must run on the main thread")?;
         let app = NSApplication::sharedApplication(mtm);
-        if !app.setActivationPolicy(NSApplicationActivationPolicy::Regular) {
+        let policy = if P::ENABLED {
+            NSApplicationActivationPolicy::Accessory
+        } else {
+            NSApplicationActivationPolicy::Regular
+        };
+        if !app.setActivationPolicy(policy) {
             return Err("cannot activate the macOS editor".into());
         }
         install_menu(&app, mtm);
         app.finishLaunching();
+        if P::ENABLED {
+            probe.startup("appkit_launch")?;
+        }
         let frame = [0., 0., 1200., 760.];
         let window = unsafe {
             let window = NSWindow::initWithContentRect_styleMask_backing_defer(
@@ -343,7 +367,10 @@ pub fn run(project: &OpenedProject, path: &Path) -> RenderResult<()> {
         let (w, h) = Layout::MIN_SIZE;
         window.setContentMinSize(NSSize::new(w, h));
         window.setTitle(&NSString::from_str(&format!("{name} — Trazempo Editor")));
-        let root = mount_workspace(frame, &mut workspace, graph, &name, mtm)?;
+        let root = mount_workspace(frame, &mut workspace, graph, &name, mtm, probe)?;
+        if P::ENABLED {
+            probe.startup("mount")?;
+        }
         window.setContentView(Some(&root));
         root.arrange();
         window.center();
@@ -351,27 +378,86 @@ pub fn run(project: &OpenedProject, path: &Path) -> RenderResult<()> {
         unsafe {
             let _: () = msg_send![&app, setDelegate: &*root];
         }
-        window.makeKeyAndOrderFront(None);
-        app.activate();
+        let offscreen = P::ENABLED && !probe.visible();
+        if P::ENABLED {
+            if !offscreen {
+                window.orderFrontRegardless();
+            }
+            probe.startup("window_ready")?;
+        } else {
+            window.makeKeyAndOrderFront(None);
+            app.activate();
+        }
         let ui = root.ivars().get().unwrap();
         let clock = Instant::now();
         let mut shown = (0, false);
         let mut input = input::Input::default();
         let mut export = None;
         while !ui.quitting.get()
-            && (window.isVisible() || window.isMiniaturized() || app.isHidden())
+            && (offscreen || window.isVisible() || window.isMiniaturized() || app.isHidden())
         {
-            autoreleasepool(|_| -> RenderResult<()> {
+            let done = autoreleasepool(|_| -> RenderResult<bool> {
+                if P::ENABLED
+                    && (window.isVisible() == offscreen
+                        || window.isMiniaturized()
+                        || app.isHidden())
+                {
+                    return Err("benchmark window is not in the requested visibility state".into());
+                }
                 let now = clock.elapsed();
+                let mut stamps = if P::ENABLED {
+                    Some(Stamps::default())
+                } else {
+                    None
+                };
                 if workspace.preview.playing() && (window.isMiniaturized() || app.isHidden()) {
                     workspace.preview.toggle(now);
                 }
                 workspace.preview.tick(now);
-                input.refresh(&root, &window, &mut workspace, &mut shown);
+                if P::ENABLED {
+                    let stamps = stamps.as_mut().unwrap();
+                    stamps.begin = now;
+                    stamps.tick = clock.elapsed();
+                }
+                input.refresh::<P>(&root, &window, &mut workspace, &mut shown, &mut stamps);
+                let export_requested = P::ENABLED && ui.export.requested.get();
+                if P::ENABLED {
+                    stamps.as_mut().unwrap().refresh = clock.elapsed();
+                }
                 ui.export.update(&mut export, project, &workspace);
+                if P::ENABLED {
+                    stamps.as_mut().unwrap().export = clock.elapsed();
+                }
                 ui.timeline
                     .update(workspace.preview.frame(), workspace.preview.playing());
+                if P::ENABLED {
+                    stamps.as_mut().unwrap().timeline = clock.elapsed();
+                }
                 app.updateWindows();
+                if P::ENABLED {
+                    let mut stamps = stamps.unwrap();
+                    stamps.windows = clock.elapsed();
+                    match probe.observe(Sample {
+                        shown: shown.0,
+                        playing: workspace.preview.playing(),
+                        export_requested,
+                        export_active: export.is_some(),
+                        stamps,
+                    })? {
+                        Drive::Wait => {}
+                        Drive::Finish => return Ok(true),
+                        Drive::Play { export } => {
+                            drive_controls(&app, &root, export)?;
+                            let at = clock.elapsed();
+                            input.actions(&root, &window, &mut workspace, project, at);
+                            if !workspace.preview.playing() {
+                                return Err("native Play action did not start playback".into());
+                            }
+                            probe.play(at, clock.elapsed())?;
+                            return Ok(false);
+                        }
+                    }
+                }
                 let export_wake = export.as_ref().map(|_| now + Duration::from_millis(100));
                 let deadline = workspace
                     .preview
@@ -384,37 +470,94 @@ pub fn run(project: &OpenedProject, path: &Path) -> RenderResult<()> {
                         at.saturating_sub(clock.elapsed()).as_secs_f64(),
                     )
                 });
-                let Some(event) = app.nextEventMatchingMask_untilDate_inMode_dequeue(
+                let wait_begin = if P::ENABLED {
+                    clock.elapsed()
+                } else {
+                    Duration::ZERO
+                };
+                let event = app.nextEventMatchingMask_untilDate_inMode_dequeue(
                     NSEventMask::Any,
                     Some(&until),
                     unsafe { NSDefaultRunLoopMode },
                     true,
-                ) else {
-                    return Ok(());
+                );
+                let wait_end = if P::ENABLED {
+                    clock.elapsed()
+                } else {
+                    Duration::ZERO
                 };
-                if !input.intercept(&root, &window, &mut workspace, &event, clock.elapsed()) {
-                    app.sendEvent(&event);
+                if let Some(event) = event.as_ref() {
+                    if !input.intercept(&root, &window, &mut workspace, event, clock.elapsed()) {
+                        app.sendEvent(event);
+                    }
+                    input.actions(&root, &window, &mut workspace, project, clock.elapsed());
                 }
-                input.actions(&root, &window, &mut workspace, project, clock.elapsed());
-                Ok(())
+                if P::ENABLED {
+                    probe.early_event(EventSample {
+                        wait_begin,
+                        wait_end,
+                        dispatch_end: clock.elapsed(),
+                        received: event.is_some(),
+                    });
+                }
+                Ok(false)
             })?;
+            if P::ENABLED && done {
+                return Ok(());
+            }
         }
         drop(export);
+        if P::ENABLED {
+            return Err("editor closed before the benchmark completed".into());
+        }
         Ok(())
     })
 }
 
-fn mount_workspace(
+fn drive_controls(app: &NSApplication, root: &EditorView, export: bool) -> RenderResult<()> {
+    let ui = root.ivars().get().unwrap();
+    let play = ui
+        .timeline
+        .subviews()
+        .iter()
+        .find_map(|view| {
+            let control = view.downcast::<NSControl>().ok()?;
+            let action: Option<Sel> = unsafe { msg_send![&control, action] };
+            (action == Some(sel!(changeTransport:)) && control.tag() == 1).then_some(control)
+        })
+        .ok_or("native Play control not found")?;
+    let send = |control: &NSControl, action| -> RenderResult<()> {
+        let sent: bool = unsafe { msg_send![app, sendAction: action, to: root, from: control] };
+        if !sent {
+            return Err(format!("could not dispatch {action:?}").into());
+        }
+        Ok(())
+    };
+    send(&play, sel!(changeTransport:))?;
+    if export {
+        send(&ui.export.button, sel!(exportMedia:))?;
+    }
+    Ok(())
+}
+
+fn mount_workspace<P: Probe>(
     frame: Rect,
     workspace: &mut Workspace,
     graph: &Graph,
     name: &str,
     mtm: MainThreadMarker,
+    probe: &mut P,
 ) -> RenderResult<Retained<EditorView>> {
     let root = EditorView::new(frame, mtm);
     let canvas = graph.canvas();
     let count = workspace.preview.frame_count();
+    if P::ENABLED {
+        probe.startup("initial_raster_begin")?;
+    }
     let pixels = workspace.preview.render()?;
+    if P::ENABLED {
+        probe.startup("initial_raster_end")?;
+    }
     let clip = NSView::initWithFrame(NSView::alloc(mtm), rect([0.; 4]));
     clip.setClipsToBounds(true);
     root.addSubview(&clip);

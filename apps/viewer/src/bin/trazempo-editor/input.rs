@@ -9,12 +9,13 @@ pub(super) struct Input {
 }
 
 impl Input {
-    pub fn refresh(
+    pub fn refresh<P: Probe>(
         &mut self,
         root: &EditorView,
         window: &NSWindow,
         ws: &mut Workspace,
         shown: &mut (u32, bool),
+        stamps: &mut Option<Stamps>,
     ) {
         let ui = root.ivars().get().unwrap();
         if ws.dragging() && (!window.isKeyWindow() || ws.drag_view_changed(root.viewport(ui))) {
@@ -22,7 +23,12 @@ impl Input {
         }
         let (frame, playing) = (ws.preview.frame(), ws.preview.playing());
         if frame != shown.0 {
-            if let Err(error) = refresh_raster(ui, ws) {
+            let started = playback_probe::raster_start::<P>();
+            let raster = refresh_raster(ui, ws);
+            if P::ENABLED {
+                stamps.as_mut().unwrap().raster_cost = started.unwrap().elapsed();
+            }
+            if let Err(error) = raster {
                 ws.seek_frame(shown.0);
                 report(ui, refresh_pose(root, ws));
                 ui.editing
