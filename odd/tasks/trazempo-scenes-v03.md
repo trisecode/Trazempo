@@ -13,8 +13,8 @@ S8. “Conectar el visor y la exportación general” — “Abrir las escenas n
 S9. “Producir tres cortos con una sola compilación” — “Fijar los binarios y generar desde Python un stickman, un personaje cartoon vectorial y gráficos con texto. Cada corto: 4 s, 24 fps, 96 PNG y MP4 Full HD. Comprobar los 288 cuadros, revisar visualmente y confirmar que no cambió el motor.”
 
 ## Tasks
-T1 · S1 · running · worker · pending
-T2 · S2 · pending · worker · pending
+T1 · S1 · done · worker · eb1e604 (40 tests; 528 frames matched; review-f120ece5ffac438e approved)
+T2 · S2 · running · worker · pending
 T3 · S3 · pending · worker · pending
 T4 · S4 · pending · worker · pending
 T5 · S5 · pending · worker · pending

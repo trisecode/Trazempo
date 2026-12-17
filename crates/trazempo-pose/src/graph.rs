@@ -1,0 +1,263 @@
+//! Read-only scene graph persistence, independent of legacy `Project` files.
+
+use serde::{
+    Deserialize, Deserializer,
+    de::{MapAccess, Visitor, value::MapAccessDeserializer},
+};
+use std::{
+    error::Error,
+    fmt,
+    fs::File,
+    io::{self, Read},
+    marker::PhantomData,
+    path::Path,
+};
+
+const FILE_NAME: &str = "graph.json";
+const MAX_FILE_BYTES: usize = 1024 * 1024;
+const MAX_NODES: usize = 4096;
+/// The only on-disk graph version supported by this loader.
+pub const VERSION: u32 = 3;
+
+#[derive(Debug)]
+pub enum GraphError {
+    Read(io::Error),
+    Json(serde_json::Error),
+    Invalid(String),
+}
+
+impl fmt::Display for GraphError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Read(_) => "cannot read graph.json",
+            Self::Json(_) => "invalid JSON in graph.json",
+            Self::Invalid(message) => message,
+        })
+    }
+}
+
+impl Error for GraphError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Read(error) => Some(error),
+            Self::Json(error) => Some(error),
+            Self::Invalid(_) => None,
+        }
+    }
+}
+
+/// Canvas size in pixels.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Canvas {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Node {
+    id: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    parent: Option<String>,
+    order: i32,
+}
+
+impl Node {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+    /// The parent's stable ID, or `None` for a root.
+    pub fn parent(&self) -> Option<&str> {
+        self.parent.as_deref()
+    }
+    pub fn order(&self) -> i32 {
+        self.order
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GraphFile {
+    version: u32,
+    canvas: Object<Canvas>,
+    duration: f64,
+    fps: u32,
+    nodes: Vec<Object<Node>>,
+}
+
+/// A validated, owned scene forest with ID lookup and precomputed draw order.
+#[derive(Debug)]
+pub struct Graph {
+    canvas: Canvas,
+    duration: f64,
+    fps: u32,
+    nodes: Vec<Node>, // Sorted by stable ID, independently of drawing order.
+    draw_order: Vec<usize>,
+}
+
+impl Graph {
+    /// Read `dir/graph.json` without modifying the directory or opening legacy files.
+    pub fn load(dir: &Path) -> Result<Self, GraphError> {
+        let file = File::open(dir.join(FILE_NAME)).map_err(GraphError::Read)?;
+        let mut bytes = Vec::new();
+        file.take(MAX_FILE_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(GraphError::Read)?;
+        Self::parse(&bytes)
+    }
+
+    /// Parse a complete version-3 JSON document and validate its metadata and forest.
+    pub fn parse(bytes: &[u8]) -> Result<Self, GraphError> {
+        if bytes.len() > MAX_FILE_BYTES {
+            return Err(GraphError::Invalid("graph.json exceeds 1 MiB".into()));
+        }
+        let Object(GraphFile {
+            version,
+            canvas: Object(canvas),
+            duration,
+            fps,
+            nodes,
+        }) = serde_json::from_slice(bytes).map_err(GraphError::Json)?;
+        if version != VERSION {
+            return Err(GraphError::Invalid(format!(
+                "unsupported graph version {version} (expected {VERSION})"
+            )));
+        }
+        if ![canvas.width, canvas.height]
+            .into_iter()
+            .all(|n| (1..=8192).contains(&n))
+        {
+            return Err(GraphError::Invalid(
+                "canvas dimensions must be in [1, 8192] pixels".into(),
+            ));
+        }
+        if !(0.001..=3600.0).contains(&duration) {
+            return Err(GraphError::Invalid(
+                "duration must be in [0.001, 3600] seconds".into(),
+            ));
+        }
+        if !(1..=240).contains(&fps) {
+            return Err(GraphError::Invalid("fps must be in [1, 240]".into()));
+        }
+        if nodes.len() > MAX_NODES {
+            return Err(GraphError::Invalid(format!(
+                "graph supports at most {MAX_NODES} nodes"
+            )));
+        }
+        let mut nodes: Vec<_> = nodes.into_iter().map(|Object(node)| node).collect();
+        if nodes
+            .iter()
+            .any(|node| !valid_id(node.id()) || node.parent().is_some_and(|id| !valid_id(id)))
+        {
+            return Err(GraphError::Invalid("node ids and parent references must be 1–64 ASCII letters, digits, hyphens or underscores".into()));
+        }
+        nodes.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+        if let Some(pair) = nodes.windows(2).find(|pair| pair[0].id == pair[1].id) {
+            return Err(GraphError::Invalid(format!(
+                "duplicate node id '{}'",
+                pair[0].id
+            )));
+        }
+        let draw_order = draw_indices(&nodes)?;
+        Ok(Self {
+            canvas,
+            duration,
+            fps,
+            nodes,
+            draw_order,
+        })
+    }
+
+    pub fn canvas(&self) -> Canvas {
+        self.canvas
+    }
+    /// Scene duration in seconds.
+    pub fn duration(&self) -> f64 {
+        self.duration
+    }
+    pub fn fps(&self) -> u32 {
+        self.fps
+    }
+
+    /// Find an exact, case-sensitive stable ID.
+    pub fn node(&self, id: &str) -> Option<&Node> {
+        node_index(&self.nodes, id).map(|i| &self.nodes[i])
+    }
+
+    /// Visit each node before its descendants; roots and siblings are ordered
+    /// by ascending `(order, id)`. Each subtree is contiguous.
+    pub fn draw_order(&self) -> impl ExactSizeIterator<Item = &Node> + '_ {
+        self.draw_order.iter().map(|&i| &self.nodes[i])
+    }
+}
+
+fn valid_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+fn node_index(nodes: &[Node], id: &str) -> Option<usize> {
+    nodes.binary_search_by(|node| node.id().cmp(id)).ok()
+}
+
+fn draw_indices(nodes: &[Node]) -> Result<Vec<usize>, GraphError> {
+    // A virtual parent holds all roots, so roots and children sort the same way.
+    let root = nodes.len();
+    let mut children = vec![Vec::new(); root + 1];
+    for (index, node) in nodes.iter().enumerate() {
+        let parent = match node.parent() {
+            None => root,
+            Some(id) => node_index(nodes, id).ok_or_else(|| {
+                GraphError::Invalid(format!(
+                    "node '{}' refers to missing parent '{id}'",
+                    node.id()
+                ))
+            })?,
+        };
+        children[parent].push(index);
+    }
+    for siblings in &mut children {
+        // Node indices are already in ID order.
+        siblings.sort_unstable_by_key(|&i| (nodes[i].order, i));
+    }
+    let mut order = Vec::with_capacity(nodes.len());
+    let mut pending = std::mem::take(&mut children[root]);
+    pending.reverse();
+    while let Some(index) = pending.pop() {
+        order.push(index);
+        pending.extend(children[index].iter().rev().copied());
+    }
+    // Every node has at most one parent, so a root cannot reach a cycle.
+    // After ruling out dangling links, unvisited nodes imply a parent cycle.
+    if order.len() != nodes.len() {
+        return Err(GraphError::Invalid("graph contains a parent cycle".into()));
+    }
+    Ok(order)
+}
+
+// Serde's struct derive also accepts positional arrays. Require an object
+// at each record boundary while keeping duplicate-field detection on the stream.
+struct Object<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct ObjectVisitor<T>(PhantomData<T>);
+
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for ObjectVisitor<T> {
+            type Value = Object<T>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a JSON object")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                T::deserialize(MapAccessDeserializer::new(map)).map(Object)
+            }
+        }
+
+        deserializer.deserialize_map(ObjectVisitor(PhantomData))
+    }
+}
