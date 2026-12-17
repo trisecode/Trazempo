@@ -18,8 +18,7 @@ fn main() -> ExitCode {
              While paused, drag the canvas handles or enter local values in the Inspector.\n\
              Open Manual Keys in the timeline to add, move, delete, or set the outgoing curve of a manual property key.\n\
              Press Esc to cancel a drag. Use Undo / Redo to step through adjustment history.\n\
-             Use Compare to view the generated-only pose, and Save Copy to save edits and recent history in a new sibling.\n\
-             Use Export to render committed edits as PNG frames and an MP4 in a new sibling. Requires FFmpeg."
+             Use Compare to view the generated-only pose, and Save Copy to save edits and recent history in a new sibling."
         ),
         [project] if !project.as_encoded_bytes().starts_with(b"-") => {
             let path = Path::new(project);
