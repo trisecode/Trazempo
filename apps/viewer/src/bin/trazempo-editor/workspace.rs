@@ -4,6 +4,7 @@ use trazempo_pose::graph::{Canvas, Graph};
 use trazempo_viewer::{
     RenderResult,
     graph_playback::{GraphPreview, fit_canvas},
+    graph_stage::editor as raster,
 };
 
 pub type Rect = [f64; 4];
@@ -69,37 +70,190 @@ impl Zoom {
 
 impl ViewTransform {
     /// Convert a visible viewport point to top-down native canvas pixels.
-    #[allow(dead_code)] // Used by the next canvas interaction slice.
     pub fn canvas_point(&self, (x, y): (f64, f64)) -> Option<(f64, f64)> {
         let inside = |[l, t, w, h]: Rect| x >= l && x < l + w && y >= t && y < t + h;
         let [left, top, _, _] = self.image;
         (inside(self.viewport) && inside(self.image))
             .then(|| ((x - left) / self.scale, (y - top) / self.scale))
     }
+
+    pub fn visible_bounds(&self, [x, y, w, h]: Rect) -> Option<Rect> {
+        let [left, top, _, _] = self.image;
+        let [_, _, vw, vh] = self.viewport;
+        let s = self.scale;
+        let (l, t) = ((left + s * x).max(0.), (top + s * y).max(0.));
+        let (r, b) = ((left + s * (x + w)).min(vw), (top + s * (y + h)).min(vh));
+        (r > l && b > t).then_some([l, t, r - l, b - t])
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct LayerFlags {
+    pub hidden: bool,
+    pub locked: bool,
+}
+
+impl LayerFlags {
+    pub fn selectable(self) -> bool {
+        !self.hidden && !self.locked
+    }
+}
+
+struct Layer<'a> {
+    id: &'a str,
+    parent: Option<usize>,
+    depth: usize,
+    own: LayerFlags,
+    effective: LayerFlags,
 }
 
 pub struct Workspace<'a> {
     pub preview: GraphPreview<'a>,
     graph: &'a Graph,
+    layers: Vec<Layer<'a>>,
+    selected: Option<usize>,
 }
 
 impl<'a> Workspace<'a> {
     pub fn new(graph: &'a Graph) -> RenderResult<Self> {
+        let mut rows = HashMap::new();
+        let mut layers: Vec<Layer> = Vec::new();
+        for node in graph.draw_order() {
+            let parent = node.parent().map(|id| rows[id]);
+            rows.insert(node.id(), layers.len());
+            layers.push(Layer {
+                id: node.id(),
+                parent,
+                depth: parent.map_or(0, |i: usize| layers[i].depth + 1),
+                own: LayerFlags::default(),
+                effective: LayerFlags::default(),
+            });
+        }
         Ok(Self {
             preview: GraphPreview::new(graph)?,
             graph,
+            layers,
+            selected: None,
         })
     }
 
+    pub fn canvas(&self) -> Canvas {
+        self.graph.canvas()
+    }
+
     pub fn layers(&self) -> Vec<(&'a str, usize)> {
-        let mut depths = HashMap::new();
-        self.graph
-            .draw_order()
-            .map(|node| {
-                let depth = node.parent().map_or(0, |parent| depths[parent] + 1);
-                depths.insert(node.id(), depth);
-                (node.id(), depth)
-            })
+        self.layers
+            .iter()
+            .map(|layer| (layer.id, layer.depth))
             .collect()
+    }
+
+    pub fn selected_row(&self) -> Option<usize> {
+        self.selected
+    }
+
+    pub fn selected_id(&self) -> Option<&'a str> {
+        self.selected.map(|i| self.layers[i].id)
+    }
+
+    pub fn selected_parent(&self) -> Option<usize> {
+        self.selected.and_then(|i| self.layers[i].parent)
+    }
+
+    pub fn select_parent(&mut self) {
+        if let Some(i) = self.selected_parent() {
+            self.select_row(i);
+        }
+    }
+
+    pub fn select_row(&mut self, row: usize) {
+        if self.layers[row].effective.selectable() {
+            self.selected = Some(row);
+        }
+    }
+
+    pub fn pick(&mut self, view: &ViewTransform, point: (f64, f64)) -> RenderResult<()> {
+        self.selected = match view.canvas_point(point) {
+            Some(point) => raster::pick(
+                &self.graph.sample(self.seconds())?,
+                point,
+                |i| self.layers[i].effective.selectable(),
+                |i| self.layers[i].parent,
+            )?,
+            None => None,
+        };
+        Ok(())
+    }
+
+    pub fn flags(&self, row: usize) -> (LayerFlags, LayerFlags) {
+        (self.layers[row].own, self.inherited(row))
+    }
+
+    pub fn toggle_hidden(&mut self, row: usize) {
+        self.layers[row].own.hidden ^= true;
+        self.refresh_flags();
+    }
+
+    pub fn toggle_lock(&mut self, row: usize) {
+        self.layers[row].own.locked ^= true;
+        self.refresh_flags();
+    }
+
+    pub fn render_layers(&self, pixels: &mut [u8]) -> RenderResult<()> {
+        let sample = self.graph.sample(self.seconds())?;
+        let entries = sample
+            .into_iter()
+            .zip(&self.layers)
+            .filter(|(_, layer)| !layer.effective.hidden)
+            .map(|(entry, _)| (entry, true));
+        raster::render(self.canvas(), pixels, entries)
+    }
+
+    pub fn selection_bounds(&self) -> RenderResult<Option<Rect>> {
+        let Some(row) = self.selected else {
+            return Ok(None);
+        };
+        let entries = self.graph.sample(self.seconds())?;
+        let ancestors: Vec<_> =
+            std::iter::successors(self.selected_parent(), |&i| self.layers[i].parent).collect();
+        let children = entries[row + 1..]
+            .iter()
+            .take_while(|e| e.depth > entries[row].depth);
+        let subtree = std::iter::once(&entries[row])
+            .chain(children)
+            .enumerate()
+            .filter(|(i, _)| !self.layers[row + i].effective.hidden)
+            .map(|(_, &entry)| (entry, true));
+        raster::bounds(
+            self.canvas(),
+            ancestors
+                .into_iter()
+                .rev()
+                .map(|i| (entries[i], false))
+                .chain(subtree),
+        )
+    }
+
+    fn seconds(&self) -> f64 {
+        f64::from(self.preview.frame()) / f64::from(self.graph.fps())
+    }
+
+    fn inherited(&self, row: usize) -> LayerFlags {
+        self.layers[row]
+            .parent
+            .map_or_else(LayerFlags::default, |i| self.layers[i].effective)
+    }
+
+    fn refresh_flags(&mut self) {
+        for i in 0..self.layers.len() {
+            let (own, inherited) = self.flags(i);
+            self.layers[i].effective = LayerFlags {
+                hidden: own.hidden || inherited.hidden,
+                locked: own.locked || inherited.locked,
+            };
+        }
+        self.selected = self
+            .selected
+            .filter(|&i| self.layers[i].effective.selectable());
     }
 }

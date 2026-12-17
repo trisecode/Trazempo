@@ -1,19 +1,22 @@
 //! AppKit adapter: native controls and display-only composition of the graph raster.
-use super::workspace::{Layout, Rect, Workspace, Zoom, ZoomAction};
+use super::workspace::{Layout, Rect, ViewTransform, Workspace, Zoom, ZoomAction};
+#[path = "selection_ui.rs"]
+mod selection_ui;
 use objc2::{
     AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, class, define_class, msg_send,
     rc::{Retained, autoreleasepool},
-    runtime::AnyObject,
+    runtime::{AnyObject, Sel},
     sel,
 };
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSBitmapImageRep, NSColor,
-    NSControl, NSDeviceRGBColorSpace, NSEventMask, NSImage, NSImageScaling, NSImageView, NSMenu,
-    NSRectFill, NSTextField, NSView, NSWindow, NSWindowStyleMask,
+    NSControl, NSDeviceRGBColorSpace, NSEventMask, NSEventType, NSImage, NSImageScaling,
+    NSImageView, NSMenu, NSRectFill, NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{
     NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString, ns_string,
 };
+use selection_ui::SelectionUi;
 use std::{
     cell::{Cell, OnceCell},
     path::Path,
@@ -34,7 +37,10 @@ struct Controls {
     zoom: Cell<Zoom>,
     clip: Retained<NSView>,
     image: Retained<NSImageView>,
-    layers: Retained<NSView>,
+    bitmap: Retained<NSBitmapImageRep>,
+    selection: SelectionUi,
+    marker_bounds: Cell<Option<Rect>>,
+    layer_action: Cell<Option<isize>>,
     inspector: Retained<EditorView>,
     timeline: Retained<EditorView>,
     last: u32,
@@ -59,6 +65,13 @@ define_class!(
 
         #[unsafe(method(drawRect:))]
         fn draw(&self, _: NSRect) { self.paint(); }
+
+        #[unsafe(method(changeLayer:))]
+        fn change_layer(&self, sender: &NSControl) {
+            if let Some(ui) = self.ivars().get() {
+                ui.layer_action.set(Some(sender.tag()));
+            }
+        }
 
         #[unsafe(method(changeZoom:))]
         fn change_zoom(&self, sender: &NSControl) {
@@ -87,15 +100,23 @@ impl EditorView {
         (size.width, size.height)
     }
 
+    fn layout(&self) -> Layout {
+        let (w, h) = self.size();
+        Layout::new(w, h)
+    }
+
     fn arrange(&self) {
         let Some(ui) = self.ivars().get() else { return };
-        let (width, height) = self.size();
-        let layout = Layout::new(width, height);
+        let (width, _) = self.size();
+        let layout = self.layout();
         let [_, _, w, h] = layout.viewport;
         ui.clip.setFrame(rect(layout.viewport));
         let transform = ui.zoom.get().transform(ui.canvas, (w, h));
         ui.image.setFrame(rect(transform.image));
-        ui.layers
+        ui.selection.marker.setFrame(rect([0., 0., w, h]));
+        position_marker(ui, &transform);
+        ui.selection
+            .scroll
             .setFrame(rect([0., 84., layout.layers[2], (h - 44.).max(0.)]));
         ui.inspector.setFrame(rect(layout.inspector));
         ui.timeline.setFrame(rect(layout.timeline));
@@ -122,7 +143,7 @@ impl EditorView {
     fn paint(&self) {
         let Some(ui) = self.ivars().get() else { return };
         let (w, h) = self.size();
-        let layout = Layout::new(w, h);
+        let layout = self.layout();
         let [vx, vy, vw, vh] = layout.viewport;
         let [ix, iy, iw, ih] = ui.zoom.get().transform(ui.canvas, (vw, vh)).image;
         fill(GRAPHITE, [0., 0., w, h]);
@@ -159,6 +180,23 @@ impl EditorView {
             );
         }
     }
+}
+
+fn position_marker(ui: &Controls, transform: &ViewTransform) {
+    ui.selection.marker.update(
+        ui.marker_bounds
+            .get()
+            .and_then(|r| transform.visible_bounds(r)),
+    );
+}
+
+fn refresh_selection(root: &EditorView, ws: &Workspace, reveal: bool) -> RenderResult<()> {
+    let ui = root.ivars().get().unwrap();
+    ui.selection.sync(ws, reveal);
+    ui.marker_bounds.set(ws.selection_bounds()?);
+    let [_, _, w, h] = root.layout().viewport;
+    position_marker(ui, &ui.zoom.get().transform(ui.canvas, (w, h)));
+    Ok(())
 }
 
 fn ruler_x(frame: u32, last: u32, width: f64) -> f64 {
@@ -206,13 +244,19 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
         let clip = NSView::initWithFrame(NSView::alloc(mtm), rect([0.; 4]));
         clip.setClipsToBounds(true);
         root.addSubview(&clip);
-        let image = image_view(canvas, pixels, mtm)?;
+        let (image, bitmap) = image_view(canvas, pixels, mtm)?;
         clip.addSubview(&image);
 
         label(&root, "Trazempo", [16., 14., 82., 23.], 16., TEXT);
         label(&root, "GRAPH WORKSPACE", [108., 17., 150., 16.], 10., MUTED);
-        label(&root, "LAYERS", [16., 61., 125., 19.], 11., MINT);
-        let layers = layer_list(&root, &workspace.layers());
+        label(&root, "LAYERS", [16., 61., 64., 19.], 11., MINT);
+        label(
+            &root,
+            "H Hide  ·  L Lock",
+            [82., 61., 120., 19.],
+            11.,
+            MUTED,
+        );
         let inspector = EditorView::new([0.; 4], mtm);
         root.addSubview(&inspector);
         label(&inspector, "INSPECTOR", [16., 13., 186., 19.], 11., MINT);
@@ -232,6 +276,7 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
             label(&inspector, key, [16., y, 75., 20.], 12., MUTED);
             label(&inspector, value, [93., y, 111., 20.], 12., TEXT);
         }
+        let selection = SelectionUi::new(&root, &clip, &inspector, &workspace);
         let timeline = EditorView::new([0.; 4], mtm);
         root.addSubview(&timeline);
         label(&timeline, "TIMELINE", [16., 13., 80., 19.], 11., MINT);
@@ -254,9 +299,10 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
             })
             .collect();
         let buttons = [("−", "Zoom out"), ("+", "Zoom in"), ("Fit", "Fit canvas")]
-            .map(|(title, name)| button(&root, title, name));
+            .map(|(title, name)| button(&root, title, name, sel!(changeZoom:)));
         for (i, button) in buttons.iter().enumerate() {
             button.setTag(i as isize);
+            root.addSubview(button);
         }
         let scale = label(&root, "", [0.; 4], 12., MINT);
         let _ = root.ivars().set(Controls {
@@ -264,7 +310,10 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
             zoom: Cell::new(Zoom::default()),
             clip,
             image,
-            layers,
+            bitmap,
+            selection,
+            marker_bounds: Cell::new(None),
+            layer_action: Cell::new(None),
             inspector,
             timeline,
             last,
@@ -280,64 +329,58 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
         while window.isVisible() || window.isMiniaturized() || app.isHidden() {
             autoreleasepool(|_| {
                 app.updateWindows();
-                if let Some(event) = app.nextEventMatchingMask_untilDate_inMode_dequeue(
+                let Some(event) = app.nextEventMatchingMask_untilDate_inMode_dequeue(
                     NSEventMask::Any,
                     Some(&NSDate::distantFuture()),
                     unsafe { NSDefaultRunLoopMode },
                     true,
-                ) {
-                    app.sendEvent(&event);
+                ) else {
+                    return Ok::<_, Box<dyn std::error::Error>>(());
+                };
+                app.sendEvent(&event);
+                let ui = root.ivars().get().unwrap();
+                if event.r#type() == NSEventType::LeftMouseDown
+                    && event.windowNumber() == window.windowNumber()
+                {
+                    let p = root.convertPoint_fromView(event.locationInWindow(), None);
+                    let [x, y, w, h] = root.layout().viewport;
+                    if p.x >= x && p.x < x + w && p.y >= y && p.y < y + h {
+                        workspace
+                            .pick(&ui.zoom.get().transform(canvas, (w, h)), (p.x - x, p.y - y))?;
+                        return refresh_selection(&root, &workspace, true);
+                    }
                 }
-            });
+                if let Some(tag) = ui.layer_action.take() {
+                    if ui.selection.apply(tag, &mut workspace) {
+                        let len = (canvas.width * canvas.height * 4) as usize;
+                        // AppKit owns this packed bitmap; all drawing and access are on the main thread.
+                        let rgba =
+                            unsafe { std::slice::from_raw_parts_mut(ui.bitmap.bitmapData(), len) };
+                        workspace.render_layers(rgba)?;
+                        if let Some(image) = ui.image.image() {
+                            image.recache();
+                        }
+                        NSView::setNeedsDisplay(&ui.image, true);
+                    }
+                    refresh_selection(&root, &workspace, tag < 0 || tag % 3 == 0)?;
+                }
+                Ok(())
+            })?;
         }
         Ok(())
     })
 }
 
-fn layer_list(root: &EditorView, rows: &[(&str, usize)]) -> Retained<NSView> {
-    let mut width: f64 = 194.;
-    let height = 8. + 24. * rows.len().max(1) as f64;
-    let body = EditorView::new([0., 0., width, height], root.mtm());
-    if rows.is_empty() {
-        label(
-            &body,
-            "No layers in this project",
-            [16., 0., 174., 20.],
-            12.,
-            MUTED,
-        );
-    }
-    for (i, &(id, depth)) in rows.iter().enumerate() {
-        let x = 16. + depth as f64 * 12.;
-        let row = label(&body, id, [x, 24. * i as f64, 176., 21.], 12., TEXT);
-        row.sizeToFit();
-        width = width.max(x + row.frame().size.width + 12.);
-    }
-    body.setFrameSize(NSSize::new(width, height));
-    // These standard AppKit classes are available at runtime without enabling more bindings.
-    let scroll: Retained<NSView> = unsafe { msg_send![class!(NSScrollView), new] };
-    unsafe {
-        let _: () = msg_send![&scroll, setDrawsBackground: false];
-        let _: () = msg_send![&scroll, setHasHorizontalScroller: true];
-        let _: () = msg_send![&scroll, setHasVerticalScroller: true];
-        let _: () = msg_send![&scroll, setAutohidesScrollers: true];
-        let _: () = msg_send![&scroll, setDocumentView: &*body];
-    }
-    root.addSubview(&scroll);
-    scroll
-}
-
-fn button(root: &EditorView, title: &str, name: &str) -> Retained<NSControl> {
+fn button(root: &EditorView, title: &str, name: &str, action: Sel) -> Retained<NSControl> {
     let control: Retained<NSControl> = unsafe {
         msg_send![class!(NSButton),
-        buttonWithTitle: &*NSString::from_str(title), target: root, action: sel!(changeZoom:)]
+        buttonWithTitle: &*NSString::from_str(title), target: root, action: action]
     };
     let name = NSString::from_str(name);
     unsafe {
         let _: () = msg_send![&control, setAccessibilityLabel: &*name];
     }
     control.setToolTip(Some(&name));
-    root.addSubview(&control);
     control
 }
 
@@ -367,7 +410,7 @@ fn image_view(
     canvas: Canvas,
     rgba: &[u8],
     mtm: MainThreadMarker,
-) -> RenderResult<Retained<NSImageView>> {
+) -> RenderResult<(Retained<NSImageView>, Retained<NSBitmapImageRep>)> {
     let (w, h) = (canvas.width as isize, canvas.height as isize);
     // Null planes request AppKit-owned, packed premultiplied RGBA8 storage.
     let rep = unsafe { NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
@@ -384,7 +427,7 @@ fn image_view(
     let view = NSImageView::initWithFrame(NSImageView::alloc(mtm), rect([0.; 4]));
     view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
     view.setImage(Some(&image));
-    Ok(view)
+    Ok((view, rep))
 }
 
 fn install_menu(app: &NSApplication, mtm: MainThreadMarker) {

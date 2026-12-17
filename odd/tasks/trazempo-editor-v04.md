@@ -14,8 +14,8 @@ S9. “Sin escribir código: rotar un ala en el cuadro 48, conservar la pose ori
 
 ## Tasks
 T1 · S1 · done · worker · bcc8665 (816 frames, 307 unchanged files, three mismatch probes; review-0d132819b59aec59 approved)
-T2 · S2 · running · worker · pending
-T3 · S3 · pending · worker · pending
+T2 · S2 · done · worker · fdd1e45 (4 tests including resize and pixel parity; live owl zoom 38→47→38%, foreground unavailable for live maximize)
+T3 · S3 · running · worker · pending
 T4 · S4 · pending · worker · pending
 T5 · S5 · pending · worker · pending
 T6 · S6 · pending · worker · pending

@@ -92,7 +92,9 @@ apps/viewer/target/debug/trazempo-editor /path/to/graph-project
 
 Pass a project directory containing `graph.json` and, optionally, `graph-edits.json`. The editor opens at frame 0 with the layer hierarchy, project properties, and a frame ruler. Use **−**, **+**, and **Fit** above the canvas to inspect the scene. The canvas stays centered as you resize; zoomed content clips at the canvas pane. The zoom percentage is display points per native pixel.
 
-This workspace does not edit or save the project, and its zoom and chrome do not affect `graph-frames` output. Use the existing `graph-viewer` for playback.
+Click a painted object to select the frontmost visible, unlocked layer at that pixel. Click empty canvas space to clear it. The Layers pane scrolls to the selected row, the Inspector shows its exact ID, and the canvas outlines its painted bounds. Click a layer or group name directly, or click **Select Parent** in the Inspector to move from a detail (such as the owl’s wing feathers) to its group.
+
+Click **H** beside a layer to hide it or **L** to lock it. Both apply to descendants. Locked layers stay visible but neither they nor their descendants can be selected; clicking through them can select paint behind them. Toggle the original button off to restore availability. These settings last only for the current window: the editor does not save or change the project, and its selections, visibility, and zoom do not affect `graph-frames` output. Use the existing `graph-viewer` for playback.
 
 ## Offscreen renderer comparison
 

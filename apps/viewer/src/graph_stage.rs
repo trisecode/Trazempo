@@ -12,6 +12,8 @@ use trazempo_pose::{
     graph::{Geometry, Graph, PathCommand, Shape, Transform},
 };
 
+pub mod editor;
+
 // Each active opacity layer can cost one full-size RGBA buffer. Limit their
 // total worst-case size to 256 MiB, separate from the base buffer.
 const LAYER_BUDGET_PIXELS: usize = 8192 * 8192;

@@ -1,0 +1,148 @@
+//! Editor-only visibility, painted-pixel probes, and selection outlines.
+use super::{LAYER_BUDGET_PIXELS, draw_shape};
+use crate::RenderResult;
+use skia_safe::{AlphaType, Color, ColorType, ImageInfo, Matrix, surfaces};
+use trazempo_pose::graph::{Canvas, SampledNode, Transform};
+
+type Draw<'a> = (SampledNode<'a>, bool);
+
+/// Composite visible entries into the editor's own bitmap, never the export buffer.
+pub fn render<'a>(
+    size: Canvas,
+    pixels: &mut [u8],
+    entries: impl IntoIterator<Item = Draw<'a>>,
+) -> RenderResult<()> {
+    let info = ImageInfo::new(
+        (size.width as i32, size.height as i32),
+        ColorType::RGBA8888,
+        AlphaType::Premul,
+        None,
+    );
+    let mut surface = surfaces::wrap_pixels(&info, pixels, Some(size.width as usize * 4), None)
+        .ok_or("cannot wrap editor canvas pixels")?;
+    draw_sampled(surface.canvas(), entries, layer_budget(size))
+}
+
+/// Test native pixel coverage in reverse draw order with the same fill, strokes,
+/// text outlines, transforms and nested opacity as the displayed raster.
+pub fn pick(
+    scene: &[SampledNode<'_>],
+    point: (f64, f64),
+    selectable: impl Fn(usize) -> bool,
+    parent: impl Fn(usize) -> Option<usize>,
+) -> RenderResult<Option<usize>> {
+    let info = ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul, None);
+    let mut probe =
+        surfaces::raster(&info, None, None).ok_or("cannot allocate editor hit pixel")?;
+    let mut chain = Vec::new();
+    for (row, entry) in scene.iter().enumerate().rev() {
+        if !selectable(row) || entry.node.shape().is_none() || entry.world_opacity as f32 == 0. {
+            continue;
+        }
+        chain.clear();
+        chain.extend(std::iter::successors(Some(row), |&i| parent(i)));
+        let canvas = probe.canvas();
+        canvas.reset_matrix();
+        canvas.translate((-point.0.floor() as f32, -point.1.floor() as f32));
+        draw_sampled(
+            canvas,
+            chain.iter().rev().map(|&i| (scene[i], i == row)),
+            LAYER_BUDGET_PIXELS,
+        )?;
+        let pixel = probe.peek_pixels().ok_or("cannot read editor hit pixel")?;
+        if pixel.bytes().ok_or("empty editor hit pixel")?[3] != 0 {
+            return Ok(Some(row));
+        }
+    }
+    Ok(None)
+}
+
+/// Bounds of the visible paint in the selected node or subtree, inside the canvas.
+pub fn bounds<'a>(
+    size: Canvas,
+    entries: impl IntoIterator<Item = Draw<'a>>,
+) -> RenderResult<Option<[f64; 4]>> {
+    let (w, h) = (size.width as usize, size.height as usize);
+    let info = ImageInfo::new(
+        (w as i32, h as i32),
+        ColorType::Alpha8,
+        AlphaType::Premul,
+        None,
+    );
+    let mut mask =
+        surfaces::raster(&info, None, None).ok_or("cannot allocate editor selection mask")?;
+    draw_sampled(mask.canvas(), entries, layer_budget(size))?;
+    let pixmap = mask
+        .peek_pixels()
+        .ok_or("cannot read editor selection mask")?;
+    let bytes = pixmap.bytes().ok_or("empty editor selection mask")?;
+    let (mut left, mut top, mut right, mut bottom) = (w, h, 0, 0);
+    for (y, row) in bytes.chunks(pixmap.row_bytes()).enumerate() {
+        let row = &row[..w];
+        if let Some(x) = row.iter().position(|&a| a != 0) {
+            left = left.min(x);
+            right = right.max(row.iter().rposition(|&a| a != 0).unwrap() + 1);
+            top = top.min(y);
+            bottom = y + 1;
+        }
+    }
+    Ok((left < right).then(|| {
+        [
+            left as f64,
+            top as f64,
+            (right - left) as f64,
+            (bottom - top) as f64,
+        ]
+    }))
+}
+
+// Isolated raster pass: omitted rows are invisible, and entries marked false
+// retain ancestor opacity without painting that ancestor's own shape.
+fn draw_sampled<'a>(
+    canvas: &skia_safe::Canvas,
+    entries: impl IntoIterator<Item = Draw<'a>>,
+    max_layers: usize,
+) -> RenderResult<()> {
+    let base = canvas.local_to_device_as_3x3();
+    canvas.clear(Color::TRANSPARENT);
+    let mut layers = Vec::new();
+    for (entry, paints_shape) in entries {
+        while layers.last().is_some_and(|&depth| depth >= entry.depth) {
+            canvas.restore();
+            layers.pop();
+        }
+        let Transform {
+            xx,
+            xy,
+            tx,
+            yx,
+            yy,
+            ty,
+        } = entry.world_transform;
+        if entry.world_opacity as f32 == 0. || (xx == 0. && yx == 0.) {
+            continue;
+        }
+        let opacity = entry.local_opacity as f32;
+        if opacity < 1. {
+            if layers.len() == max_layers {
+                return Err("graph opacity layers exceed raster memory budget".into());
+            }
+            canvas.reset_matrix();
+            canvas.save_layer_alpha_f(None, opacity);
+            layers.push(entry.depth);
+        }
+        if let Some(shape) = entry.node.shape().filter(|_| paints_shape) {
+            canvas.set_matrix(&base.into());
+            canvas.concat(&Matrix::new_all(
+                xx as f32, xy as f32, tx as f32, yx as f32, yy as f32, ty as f32, 0., 0., 1.,
+            ));
+            draw_shape(canvas, shape);
+        }
+    }
+    canvas.restore_to_count(1);
+    Ok(())
+}
+
+fn layer_budget(size: Canvas) -> usize {
+    LAYER_BUDGET_PIXELS / (size.width as usize * size.height as usize)
+}

@@ -12,7 +12,8 @@ fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
         [help] if help == "--help" || help == "-h" => println!(
-            "{USAGE}\n\nOpen a v3 graph project on macOS. Use −, +, or Fit to frame the canvas."
+            "{USAGE}\n\nOpen a v3 graph project on macOS. Use −, +, or Fit to frame the canvas.\n\
+             Click the canvas or layer tree to select. Use H and L to hide or lock layers in the editor."
         ),
         [project] if !project.as_encoded_bytes().starts_with(b"-") => {
             let path = Path::new(project);

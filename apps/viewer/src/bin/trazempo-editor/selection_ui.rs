@@ -1,0 +1,244 @@
+//! Native layer controls and the clipped, display-only selection overlay.
+use super::*;
+use objc2_app_kit::{NSControlSize, NSFrameRectWithWidth, NSTextAlignment};
+
+const SELECT_PARENT: isize = -1;
+
+struct Row {
+    id: String,
+    select: Retained<NSControl>,
+    hide: Retained<NSControl>,
+    lock: Retained<NSControl>,
+}
+
+pub(super) struct SelectionUi {
+    pub scroll: Retained<NSView>,
+    pub marker: Retained<Marker>,
+    body: Retained<EditorView>,
+    rows: Vec<Row>,
+    id: Retained<NSTextField>,
+    parent: Retained<NSControl>,
+    selected: Cell<Option<usize>>,
+}
+
+impl SelectionUi {
+    pub fn new(root: &EditorView, clip: &NSView, inspector: &EditorView, ws: &Workspace) -> Self {
+        let layers = ws.layers();
+        let mut width: f64 = 194.;
+        let height = 8. + 24. * layers.len().max(1) as f64;
+        let body = EditorView::new([0., 0., width, height], root.mtm());
+        if layers.is_empty() {
+            label(
+                &body,
+                "No layers in this project",
+                [16., 0., 174., 20.],
+                12.,
+                MUTED,
+            );
+        }
+        let rows = layers
+            .into_iter()
+            .enumerate()
+            .map(|(i, (id, depth))| {
+                let (x, y) = (62. + 12. * depth as f64, 24. * i as f64);
+                let tag = 3 * i as isize;
+                let select = layer_button(root, &body, id, id, tag, [x, y, 0., 22.]);
+                unsafe {
+                    let _: () = msg_send![&select, setBordered: false];
+                }
+                select.setAlignment(NSTextAlignment::Left);
+                select.sizeToFit();
+                let w = select.frame().size.width + 20.; // room for the selection chevron
+                select.setFrame(rect([x, y, w, 22.]));
+                width = width.max(x + w + 4.);
+                let hide = layer_button(
+                    root,
+                    &body,
+                    "H",
+                    &format!("Hide {id}"),
+                    tag + 1,
+                    [6., y, 25., 22.],
+                );
+                let lock = layer_button(
+                    root,
+                    &body,
+                    "L",
+                    &format!("Lock {id}"),
+                    tag + 2,
+                    [32., y, 25., 22.],
+                );
+                for control in [&hide, &lock] {
+                    control.setControlSize(NSControlSize::Small);
+                    // NSButtonTypePushOnPushOff; the native highlight reflects the effective flag.
+                    unsafe {
+                        let _: () = msg_send![control, setButtonType: 1usize];
+                    }
+                }
+                Row {
+                    id: id.into(),
+                    select,
+                    hide,
+                    lock,
+                }
+            })
+            .collect();
+        body.setFrameSize(NSSize::new(width, height));
+        // NSScrollView and NSButton are available without enabling more bindings.
+        let scroll: Retained<NSView> = unsafe { msg_send![class!(NSScrollView), new] };
+        unsafe {
+            let _: () = msg_send![&scroll, setDrawsBackground: false];
+            let _: () = msg_send![&scroll, setHasHorizontalScroller: true];
+            let _: () = msg_send![&scroll, setHasVerticalScroller: true];
+            let _: () = msg_send![&scroll, setAutohidesScrollers: true];
+            let _: () = msg_send![&scroll, setDocumentView: &*body];
+        }
+        root.addSubview(&scroll);
+        label(inspector, "SELECTION", [16., 241., 188., 18.], 10., MINT);
+        let id = label(inspector, "No selection", [16., 259., 190., 20.], 12., TEXT);
+        id.setSelectable(true);
+        let parent = layer_button(
+            root,
+            inspector,
+            "Select Parent",
+            "Select Parent",
+            SELECT_PARENT,
+            [16., 281., 112., 23.],
+        );
+        parent.setEnabled(false);
+        let marker = Marker::new(root.mtm());
+        clip.addSubview(&marker);
+        Self {
+            scroll,
+            marker,
+            body,
+            rows,
+            id,
+            parent,
+            selected: Cell::new(None),
+        }
+    }
+
+    /// Returns whether the visible raster needs refreshing.
+    pub fn apply(&self, tag: isize, ws: &mut Workspace) -> bool {
+        if tag == SELECT_PARENT {
+            ws.select_parent();
+            return false;
+        }
+        let row = tag as usize / 3;
+        let (_, inherited) = ws.flags(row);
+        let repaint = match tag % 3 {
+            1 if !inherited.hidden => {
+                ws.toggle_hidden(row);
+                true
+            }
+            2 if !inherited.locked => {
+                ws.toggle_lock(row);
+                false
+            }
+            0 => {
+                ws.select_row(row);
+                return false;
+            }
+            _ => return false,
+        };
+        for (i, row) in self.rows.iter().enumerate() {
+            let (own, inherited) = ws.flags(i);
+            row.select
+                .setEnabled(!own.hidden && !own.locked && !inherited.hidden && !inherited.locked);
+            for (control, flag, ancestor) in [
+                (&row.hide, own.hidden, inherited.hidden),
+                (&row.lock, own.locked, inherited.locked),
+            ] {
+                control.setEnabled(!ancestor);
+                unsafe {
+                    let _: () = msg_send![control, setState: isize::from(flag || ancestor)];
+                }
+            }
+        }
+        repaint
+    }
+
+    pub fn sync(&self, ws: &Workspace, reveal: bool) {
+        let selected = ws.selected_row();
+        let previous = self.selected.replace(selected);
+        if previous != selected {
+            for (index, highlighted) in [(previous, false), (selected, true)] {
+                let Some(i) = index else { continue };
+                let row = &self.rows[i];
+                let title = if highlighted {
+                    format!("▸ {}", row.id)
+                } else {
+                    row.id.clone()
+                };
+                unsafe {
+                    let _: () = msg_send![&row.select, setTitle: &*NSString::from_str(&title)];
+                    let _: () = msg_send![&row.select, setContentTintColor: &*color(if highlighted { MINT } else { TEXT })];
+                }
+            }
+        }
+        if let Some(i) = selected.filter(|_| reveal) {
+            let row = self.rows[i].select.frame();
+            let _ = self.body.scrollRectToVisible(rect([
+                row.origin.x,
+                row.origin.y,
+                row.size.width.min(90.),
+                row.size.height,
+            ]));
+        }
+        let id = NSString::from_str(ws.selected_id().unwrap_or("No selection"));
+        self.id.setStringValue(&id);
+        self.id.setToolTip(Some(&id));
+        self.parent.setEnabled(ws.selected_parent().is_some());
+    }
+}
+
+fn layer_button(
+    root: &EditorView,
+    parent: &EditorView,
+    title: &str,
+    name: &str,
+    tag: isize,
+    frame: Rect,
+) -> Retained<NSControl> {
+    let control = button(root, title, name, sel!(changeLayer:));
+    control.setTag(tag);
+    control.setFrame(rect(frame));
+    parent.addSubview(&control);
+    control
+}
+
+define_class!(
+    #[unsafe(super(NSView))]
+    #[name = "TrazempoSelectionMarker"]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = Cell<Option<Rect>>]
+    pub(super) struct Marker;
+
+    impl Marker {
+        #[unsafe(method(isFlipped))]
+        fn flipped(&self) -> bool { true }
+
+        #[unsafe(method(drawRect:))]
+        fn draw(&self, _: NSRect) {
+            if let Some([x, y, w, h]) = self.ivars().get() {
+                let frame = rect([x - 1., y - 1., w + 2., h + 2.]);
+                color(GRAPHITE).setFill();
+                NSFrameRectWithWidth(frame, 3.);
+                color(MINT).setFill();
+                NSFrameRectWithWidth(rect([x, y, w.max(1.), h.max(1.)]), 1.);
+            }
+        }
+    }
+);
+
+impl Marker {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(Cell::new(None));
+        unsafe { msg_send![super(this), initWithFrame: rect([0.; 4])] }
+    }
+
+    pub fn update(&self, bounds: Option<Rect>) {
+        self.ivars().set(bounds);
+        self.setNeedsDisplay(true);
+    }
+}

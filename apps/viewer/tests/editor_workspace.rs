@@ -1,3 +1,4 @@
+#[allow(dead_code)]
 #[path = "../src/bin/trazempo-editor/workspace.rs"]
 mod workspace;
 
@@ -100,6 +101,11 @@ fn zoom_stays_centered_and_mapping_rejects_bars_and_clipped_pixels() {
     assert_eq!(enlarged.canvas_point((-1., 50.)), None);
     assert_eq!(enlarged.canvas_point((200., 50.)), None);
     assert_eq!(
+        enlarged.visible_bounds([0., 0., 8., 4.]),
+        Some([0., 0., 200., 100.])
+    );
+    assert_eq!(enlarged.visible_bounds([0., 0., 1., 1.]), None);
+    assert_eq!(
         transform(zoom, 240.).canvas_point((120., 50.)),
         Some((4., 2.))
     );
@@ -156,7 +162,7 @@ fn cli_help_and_rejections_do_not_start_appkit() {
         assert_eq!(
             output.stdout,
             format!(
-                "{usage}\nOpen a v3 graph project on macOS. Use −, +, or Fit to frame the canvas.\n"
+                "{usage}\nOpen a v3 graph project on macOS. Use −, +, or Fit to frame the canvas.\nClick the canvas or layer tree to select. Use H and L to hide or lock layers in the editor.\n"
             )
             .as_bytes()
         );
