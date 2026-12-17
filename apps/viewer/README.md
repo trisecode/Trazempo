@@ -128,6 +128,14 @@ Copies optionally contain `editor-history.bin`, private to the editor. It stores
 
 Controller integration: use `OpenedProject::workspace()` to restore history and `OpenedProject::save_copy(&workspace)` to save that project's committed pose and history. Both use the existing validated graph snapshots; edits that go through the existing commit transaction automatically participate. No drag draft, playhead, selection, or comparison state is saved.
 
+### Export PNG and MP4
+
+With `ffmpeg` (including `libx264`) on `PATH`, click **Export** next to **Save Copy**. Export uses the committed edited pose at the moment you click, even in Original comparison. It ignores drag drafts, the playhead, visibility and lock toggles, zoom, selection, and guides. You can keep editing or playing while it runs. The Inspector footer shows frame progress, then the full export path or an error (hover for the full text). Closing or quitting the editor stops an in-progress export.
+
+Both outputs appear together in a new sibling of the resolved source: `PROJECT-export`, `PROJECT-export-2`, and so on. Existing files, directories, and symlinks are never replaced. `frames/000.png` onward use native dimensions and straight alpha; `graph.mp4` is H.264 with transparency composited over black and odd dimensions padded by one pixel on the right or bottom. Both start at frame 0 and sample `index / FPS` strictly before the scene ends, just like `graph-frames`. The MP4 duration is the number of frames divided by FPS. To compare transparent PNGs with the raw render, premultiply their decoded RGB by alpha first.
+
+Controller integration: `OpenedProject::start_export(&workspace)` returns an `ExportJob`. Call `progress()` for completed and total frames and `poll()` for the terminal path or error; dropping an active job cancels it and reaps both FFmpeg processes. The editor export tests need both `ffmpeg` and `ffprobe` on `PATH`.
+
 ## Offscreen renderer comparison
 
 Skia used less time and process peak RSS than Vello for this small offscreen wave on an Apple M5. Both rendered the same corrected poses on Metal. This is a latency comparison **with CPU readback**, not a GPU-throughput claim.

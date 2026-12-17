@@ -5,6 +5,8 @@ use super::workspace::{
 };
 #[path = "editing_ui.rs"]
 mod editing_ui;
+#[path = "export_ui.rs"]
+mod export_ui;
 #[path = "input.rs"]
 mod input;
 #[path = "key_controls.rs"]
@@ -17,6 +19,7 @@ mod selection_ui;
 mod timeline_ui;
 use super::workspace::timeline::Transport;
 use editing_ui::{EditAction, EditingUi, property_for_sender};
+use export_ui::ExportUi;
 use objc2::{
     AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, class, define_class, msg_send,
     rc::{Retained, autoreleasepool},
@@ -36,7 +39,7 @@ use std::{
     cell::{Cell, OnceCell},
     path::Path,
     ptr,
-    time::Instant,
+    time::{Duration, Instant},
 };
 use timeline_ui::TimelineView;
 use trazempo_pose::{
@@ -68,6 +71,8 @@ struct Controls {
     key_action: Cell<Option<key_panel::Command>>,
     compare: Retained<NSControl>,
     warning: Option<Retained<NSControl>>,
+    export: ExportUi,
+    quitting: Cell<bool>,
     timeline: Retained<TimelineView>,
     transport: Cell<Option<Transport>>,
     buttons: [Retained<NSControl>; 3],
@@ -116,6 +121,25 @@ define_class!(
                     _ => EditAction::Warnings,
                 }));
             }
+        }
+
+        #[unsafe(method(exportMedia:))]
+        fn export_media(&self, _: &NSControl) {
+            if let Some(ui) = self.ivars().get() {
+                ui.export.requested.set(true);
+            }
+        }
+
+        #[unsafe(method(applicationShouldTerminate:))]
+        fn should_terminate(&self, _: &NSApplication) -> usize {
+            if let Some(ui) = self.ivars().get() {
+                ui.quitting.set(true);
+            }
+            if let Some(window) = self.window() {
+                window.close();
+            }
+            // NSTerminateCancel: exit through the event loop and reap any export job.
+            0
         }
 
         #[unsafe(method(editManualKey:))]
@@ -185,7 +209,10 @@ impl EditorView {
         ui.selection
             .scroll
             .setFrame(rect([0., 84., layout.layers[2], (h - 44.).max(0.)]));
-        ui.inspector.setFrame(rect(layout.inspector));
+        let [ix, iy, iw, ih] = layout.inspector;
+        ui.inspector
+            .setFrame(rect([ix, iy, iw, (ih - ExportUi::FOOTER_HEIGHT).max(0.)]));
+        ui.export.arrange(layout.inspector);
         ui.timeline.arrange(layout.timeline);
         if let Some(warning) = &ui.warning {
             warning.setFrame(rect([layout.inspector[0] + 8., 10., 204., 28.]));
@@ -320,13 +347,20 @@ pub fn run(project: &OpenedProject, path: &Path) -> RenderResult<()> {
         window.setContentView(Some(&root));
         root.arrange();
         window.center();
+        // AppKit keeps a weak delegate; `root` outlives the event loop.
+        unsafe {
+            let _: () = msg_send![&app, setDelegate: &*root];
+        }
         window.makeKeyAndOrderFront(None);
         app.activate();
         let ui = root.ivars().get().unwrap();
         let clock = Instant::now();
         let mut shown = (0, false);
         let mut input = input::Input::default();
-        while window.isVisible() || window.isMiniaturized() || app.isHidden() {
+        let mut export = None;
+        while !ui.quitting.get()
+            && (window.isVisible() || window.isMiniaturized() || app.isHidden())
+        {
             autoreleasepool(|_| -> RenderResult<()> {
                 let now = clock.elapsed();
                 if workspace.preview.playing() && (window.isMiniaturized() || app.isHidden()) {
@@ -334,17 +368,22 @@ pub fn run(project: &OpenedProject, path: &Path) -> RenderResult<()> {
                 }
                 workspace.preview.tick(now);
                 input.refresh(&root, &window, &mut workspace, &mut shown);
+                ui.export.update(&mut export, project, &workspace);
                 ui.timeline
                     .update(workspace.preview.frame(), workspace.preview.playing());
                 app.updateWindows();
-                let until = workspace
+                let export_wake = export.as_ref().map(|_| now + Duration::from_millis(100));
+                let deadline = workspace
                     .preview
                     .deadline()
-                    .map_or_else(NSDate::distantFuture, |at| {
-                        NSDate::dateWithTimeIntervalSinceNow(
-                            at.saturating_sub(clock.elapsed()).as_secs_f64(),
-                        )
-                    });
+                    .into_iter()
+                    .chain(export_wake)
+                    .min();
+                let until = deadline.map_or_else(NSDate::distantFuture, |at| {
+                    NSDate::dateWithTimeIntervalSinceNow(
+                        at.saturating_sub(clock.elapsed()).as_secs_f64(),
+                    )
+                });
                 let Some(event) = app.nextEventMatchingMask_untilDate_inMode_dequeue(
                     NSEventMask::Any,
                     Some(&until),
@@ -360,6 +399,7 @@ pub fn run(project: &OpenedProject, path: &Path) -> RenderResult<()> {
                 Ok(())
             })?;
         }
+        drop(export);
         Ok(())
     })
 }
@@ -476,6 +516,8 @@ fn mount_workspace(
         key_action: Cell::new(None),
         compare,
         warning,
+        export: ExportUi::new(&root),
+        quitting: Cell::new(false),
         timeline,
         transport: Cell::new(None),
         buttons,

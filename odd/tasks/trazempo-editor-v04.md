@@ -19,8 +19,8 @@ T3 · S3 · done · worker · 138ff93 (45 tests, 816 frames, real owl controller
 T4 · S4 · done · worker · 9524b4b (8 focused tests, 3 offscreen AppKit checks; live transport 94↔95. Live selection change not reproduced in isolation, cause unknown.)
 T5 · S5 · done · worker · d7e8cdf, b369dd5, 84492ac (59 core, 54 viewer; independent verification and review-07a2ad1fbfd714b9 approved; live inspector, offscreen gestures, Esc and history)
 T6 · S6 · done · worker · 943a1b7 (16 focused tests, live Save Copy from Original produced identical graph and adjustment bytes; SDK reorder/retime 48→96, orphan recovery)
-T7 · S7 · running · worker · pending
-T8 · S8 · pending · worker · pending
+T7 · S7 · done · worker · 8e28e59, dd15835, b053fc6, 48f039e (63 core, 22 editor tests; review-b6e54b641acc5435 approved; 96 poses after reopen, live wing pick/highlight/auto-scroll/parent and panel verified. History: 32 each way, 4 MiB.)
+T8 · S8 · running · worker · pending
 T9 · S9 · pending · parent · pending
 
 ## Log

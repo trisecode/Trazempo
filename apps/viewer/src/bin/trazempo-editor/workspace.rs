@@ -9,6 +9,8 @@ use trazempo_viewer::{
 
 #[path = "editing.rs"]
 pub mod editing;
+#[path = "export.rs"]
+pub mod export;
 #[path = "history.rs"]
 mod history;
 #[path = "project.rs"]

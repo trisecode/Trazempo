@@ -1,11 +1,13 @@
 //! Snapshot the opened graph and publish validated copies without replacing a directory.
-use super::{Workspace, history};
+use super::{Workspace, export::ExportJob, history};
 use std::{
     ffi::{CString, OsStr, c_char, c_uint},
     fs::{self, File},
     io::{self, Read},
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
+    process::Command,
+    sync::Arc,
 };
 use trazempo_pose::graph::{Graph, GraphError};
 use trazempo_viewer::RenderResult;
@@ -15,7 +17,7 @@ const EDITS: &str = "graph-edits.json";
 
 pub struct OpenedProject {
     source: PathBuf,
-    scene: Vec<u8>,
+    scene: Arc<[u8]>,
     graph: Graph,
     history: Option<Vec<u8>>,
 }
@@ -46,7 +48,7 @@ impl OpenedProject {
         let history = history::read(&source.join(history::FILE));
         Ok(Self {
             source,
-            scene,
+            scene: scene.into(),
             graph,
             history,
         })
@@ -78,20 +80,36 @@ impl OpenedProject {
         self.publish_copy(current.adjustment_bytes(), history.as_deref())
     }
 
+    pub fn start_export(&self, workspace: &Workspace<'_>) -> RenderResult<ExportJob> {
+        self.start_export_with(workspace, [Command::new("ffmpeg"), Command::new("ffmpeg")])
+    }
+
+    pub(crate) fn start_export_with(
+        &self,
+        workspace: &Workspace<'_>,
+        encoders: [Command; 2],
+    ) -> RenderResult<ExportJob> {
+        if !std::ptr::eq(workspace.graph, &self.graph) {
+            return Err("Cannot export a workspace from another project.".into());
+        }
+        ExportJob::start(
+            self.source.clone(),
+            Arc::clone(&self.scene),
+            workspace
+                .committed_graph()
+                .adjustment_bytes()
+                .map(<[u8]>::to_vec),
+            workspace.preview.frame_count(),
+            encoders,
+        )
+    }
+
     pub(crate) fn publish_copy(
         &self,
         edits: Option<&[u8]>,
         history: Option<&[u8]>,
     ) -> RenderResult<PathBuf> {
-        let parent = self
-            .source
-            .parent()
-            .ok_or("Source has no sibling directory")?;
-        let name = self
-            .source
-            .file_name()
-            .ok_or("Source has no directory name")?;
-        let stage = Stage::new(parent)?;
+        let stage = Stage::new(&self.source, "save")?;
         let staged = stage.0.join("project");
         fs::create_dir(&staged)?;
         fs::write(staged.join(SCENE), &self.scene)?;
@@ -103,26 +121,31 @@ impl OpenedProject {
             fs::write(staged.join(history::FILE), bytes)?;
         }
 
-        let from = c_path(&staged)?;
-        for version in 1..=999 {
-            let mut sibling = name.to_os_string();
-            sibling.push("-edited");
-            if version > 1 {
-                sibling.push(format!("-{version}"));
-            }
-            let destination = parent.join(sibling);
-            let to = c_path(&destination)?;
-            // Same-volume exclusive publication as the Scout viewer. No replacing fallback.
-            if unsafe { renamex_np(from.as_ptr(), to.as_ptr(), RENAME_EXCL) } == 0 {
-                return Ok(destination);
-            }
-            let error = io::Error::last_os_error();
-            if error.kind() != io::ErrorKind::AlreadyExists {
-                return Err(format!("cannot publish {}: {error}", destination.display()).into());
-            }
-        }
-        Err("No unused sibling name (tried 999 versions)".into())
+        publish_sibling(&staged, &self.source, "-edited")
     }
+}
+
+pub(super) fn publish_sibling(staged: &Path, source: &Path, suffix: &str) -> RenderResult<PathBuf> {
+    let name = source.file_name().ok_or("Source has no directory name")?;
+    let from = c_path(staged)?;
+    for version in 1..=999 {
+        let mut sibling = name.to_os_string();
+        sibling.push(suffix);
+        if version > 1 {
+            sibling.push(format!("-{version}"));
+        }
+        let destination = source.with_file_name(sibling);
+        let to = c_path(&destination)?;
+        // Same-volume exclusive publication as the Scout viewer. No replacing fallback.
+        if unsafe { renamex_np(from.as_ptr(), to.as_ptr(), RENAME_EXCL) } == 0 {
+            return Ok(destination);
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::AlreadyExists {
+            return Err(format!("cannot publish {}: {error}", destination.display()).into());
+        }
+    }
+    Err("No unused sibling name (tried 999 versions)".into())
 }
 
 fn read(file: File) -> io::Result<Vec<u8>> {
@@ -138,11 +161,13 @@ unsafe extern "C" {
     fn mkdtemp(template: *mut c_char) -> *mut c_char;
 }
 
-struct Stage(PathBuf);
+pub(super) struct Stage(pub(super) PathBuf);
 
 impl Stage {
-    fn new(parent: &Path) -> RenderResult<Self> {
-        let mut path = c_path(&parent.join(".trazempo-save-XXXXXX"))?.into_bytes_with_nul();
+    pub(super) fn new(source: &Path, purpose: &str) -> RenderResult<Self> {
+        let parent = source.parent().ok_or("Source has no sibling directory")?;
+        let mut path =
+            c_path(&parent.join(format!(".trazempo-{purpose}-XXXXXX")))?.into_bytes_with_nul();
         if unsafe { mkdtemp(path.as_mut_ptr().cast()) }.is_null() {
             return Err(io::Error::last_os_error().into());
         }
