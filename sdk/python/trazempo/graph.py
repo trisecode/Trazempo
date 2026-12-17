@@ -194,8 +194,10 @@ class SceneGraph(_Nodes):
             except subprocess.CalledProcessError as error:
                 message = error.stderr.decode("utf-8", errors="replace").rstrip("\r\n")
                 raise GraphError(message or f"validate_graph exited with status {error.returncode}") from error
-            for line in result.stderr.decode("utf-8", errors="replace").splitlines():
-                if line.startswith("warning: "):
-                    warnings.warn(line[len("warning: "):], GraphEditWarning, stacklevel=2)
+            if _EDITS in files:
+                for line in result.stderr.splitlines():
+                    orphan = re.fullmatch(rb"warning: (graph edit targets missing node '[A-Za-z0-9_-]{1,64}')", line)
+                    if orphan:
+                        warnings.warn(orphan[1].decode("ascii"), GraphEditWarning, stacklevel=2)
             _publish_project(staged, target)
         return target

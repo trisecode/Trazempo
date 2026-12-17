@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 import warnings
 
 from trazempo.graph import GraphEditWarning, GraphError, SceneGraph
@@ -99,6 +100,24 @@ class GraphEditTests(unittest.TestCase):
             scene.save(target, validator=self.validator, edits_from=source)
         self.assertFalse(target.exists())
         self.assertEqual((source / SIDECAR).read_bytes(), raw)
+
+    def test_save_ignores_non_orphan_validator_diagnostics(self):
+        scene = self.scene(4, hand_order=0)
+        unrelated = b"warning: unrelated validator warning\n"
+        orphan = f"warning: {ORPHAN}".encode()
+        for name, edits, stderr in (
+            ("plain", None, unrelated),
+            ("plain-orphan", None, orphan + b"\n"),
+            ("sidecar", EDITS, unrelated),
+            ("sidecar-near-match", EDITS, orphan + b" (not an orphan)\n"),
+        ):
+            with self.subTest(name=name), warnings.catch_warnings():
+                warnings.simplefilter("error")
+                result = subprocess.CompletedProcess([], 0, b"", stderr)
+                with patch("trazempo.graph.subprocess.run", return_value=result):
+                    project = scene.save(self.root / name, validator=self.validator, edits=edits)
+                self.assertEqual((project / "graph.json").read_bytes(), scene.to_json().encode())
+                self.assertEqual((project / SIDECAR).exists(), edits is not None)
 
     def test_source_without_sidecar_preserves_plain_save(self):
         scene = self.scene(4)
