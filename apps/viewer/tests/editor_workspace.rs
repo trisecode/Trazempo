@@ -352,6 +352,7 @@ fn cli_help_and_rejections_do_not_start_appkit() {
             format!(
                 "{usage}\nOpen a v3 graph project on macOS. Use −, +, or Fit to frame the canvas.\nClick the canvas or layer tree to select. Use H and L to hide or lock layers in the editor.\nDrag the timeline ruler to seek, or use Back 1, Play / Pause, and Next 1.\n\
                  While paused, drag the canvas handles or enter local values in the Inspector.\n\
+                 Open Manual Keys in the timeline to add, move, delete, or set the outgoing curve of a manual property key.\n\
                  Press Esc to cancel a drag. Use Undo / Redo to step through adjustment history.\n\
                  Use Compare to view the generated-only pose, and Save Copy to save edits and recent history in a new sibling.\n"
             )

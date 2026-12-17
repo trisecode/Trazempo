@@ -4,6 +4,7 @@ use crate::workspace::{
     properties::{PROPERTIES, property_name},
     timeline::Ruler,
 };
+use key_panel::{Command, KeyPanel, WIDTH};
 use std::cell::RefCell;
 
 const GOLD: u32 = 0xffcc84;
@@ -13,6 +14,7 @@ const LANE_HEIGHT: f64 = 20.;
 
 pub(super) struct Timeline {
     ruler: Cell<Ruler>,
+    ruler_width: Cell<f64>,
     last: u32,
     fps: u32,
     marks: Vec<(u32, Retained<NSTextField>)>,
@@ -24,6 +26,8 @@ pub(super) struct Timeline {
     selected: Cell<Option<usize>>,
     // Each source occupies its own subrow, including keys at the same time.
     keys: RefCell<Vec<(usize, f64, bool)>>,
+    key_panel: KeyPanel,
+    show_keys: Retained<NSControl>,
 }
 
 define_class!(
@@ -66,22 +70,22 @@ impl TimelineView {
             }
         }
         let last = ws.preview.frame_count() - 1;
-        let counter = label(&view, "", [355., 13., 203., 19.], 12., TEXT);
+        let counter = label(&view, "", [346., 13., 199., 19.], 12., TEXT);
         set_counter(&counter, 0, last, fps);
-        label(
-            &view,
-            "■ Generated (upper)",
-            [563., 13., 128., 19.],
-            11.,
-            MINT,
+        label(&view, "■ Generated", [551., 13., 84., 19.], 11., MINT)
+            .setToolTip(Some(ns_string!("Generated keys (upper row) · read-only")));
+        label(&view, "▬ Manual", [639., 13., 77., 19.], 11., GOLD)
+            .setToolTip(Some(ns_string!("Manual adjustment keys (lower row)")));
+        let show_keys = button(
+            root,
+            "Manual Keys",
+            "Show manual key editor",
+            sel!(editManualKey:),
         );
-        label(
-            &view,
-            "▬ Adjustments (lower)",
-            [695., 13., 139., 19.],
-            11.,
-            GOLD,
-        );
+        show_keys.setTag(Command::Toggle as isize);
+        show_keys.setFrame(rect([727., 8., 104., 28.]));
+        view.addSubview(&show_keys);
+        let key_panel = KeyPanel::new(root, &view);
         let hint = label(
             &view,
             "Select a layer to see its property tracks.",
@@ -107,6 +111,7 @@ impl TimelineView {
             .collect();
         let _ = view.ivars().set(Timeline {
             ruler: Cell::new(ws.ruler(0.)),
+            ruler_width: Cell::new(0.),
             last,
             fps,
             marks,
@@ -117,6 +122,8 @@ impl TimelineView {
             status: Cell::new((0, false)),
             selected: Cell::new(None),
             keys: RefCell::new(Vec::new()),
+            key_panel,
+            show_keys,
         });
         root.addSubview(&view);
         view
@@ -125,8 +132,17 @@ impl TimelineView {
     pub fn arrange(&self, frame: Rect) {
         let ui = self.ivars().get().unwrap();
         self.setFrame(rect(frame));
+        let width = if ui.key_panel.view.isHidden() {
+            frame[2]
+        } else {
+            frame[2] - WIDTH
+        };
+        ui.key_panel
+            .view
+            .setFrame(rect([width, 39., WIDTH, frame[3] - 39.]));
+        ui.ruler_width.set(width);
         let mut ruler = ui.ruler.get();
-        ruler.resize(frame[2]);
+        ruler.resize(width);
         ui.ruler.set(ruler);
         for (frame, label) in &ui.marks {
             label.setFrame(rect([ruler.frame_x(*frame) - 6., 42., 48., 17.]));
@@ -134,8 +150,63 @@ impl TimelineView {
         self.setNeedsDisplay(true);
     }
 
-    pub fn ruler_hit(&self, y: f64) -> bool {
-        (39. ..LANE_Y).contains(&(y - self.frame().origin.y))
+    pub fn ruler_width(&self) -> f64 {
+        self.ivars().get().unwrap().ruler_width.get()
+    }
+
+    pub fn ruler_hit(&self, x: f64, y: f64) -> bool {
+        let ui = self.ivars().get().unwrap();
+        (ui.key_panel.view.isHidden() || x < self.ruler_width())
+            && (39. ..LANE_Y).contains(&(y - self.frame().origin.y))
+    }
+
+    pub fn sync_key_panel(&self, ws: &Workspace) {
+        self.ivars().get().unwrap().key_panel.sync(ws);
+        self.setNeedsDisplay(true);
+    }
+
+    pub fn end_key_fields(&self, window: &NSWindow) {
+        self.ivars().get().unwrap().key_panel.end_fields(window);
+    }
+
+    pub fn key_command(&self, command: Command, window: &NSWindow, ws: &mut Workspace) -> bool {
+        let ui = self.ivars().get().unwrap();
+        self.end_key_fields(window);
+        if matches!(command, Command::Toggle) {
+            let opening = ui.key_panel.view.isHidden();
+            ui.key_panel.view.setHidden(!opening);
+            let (title, name) = if opening {
+                (
+                    ns_string!("Hide Keys"),
+                    ns_string!("Hide manual key editor"),
+                )
+            } else {
+                (
+                    ns_string!("Manual Keys"),
+                    ns_string!("Show manual key editor"),
+                )
+            };
+            unsafe {
+                let _: () = msg_send![&ui.show_keys, setTitle: title];
+                let _: () = msg_send![&ui.show_keys, setAccessibilityLabel: name];
+            }
+            ui.show_keys.setToolTip(Some(name));
+            let frame = self.frame();
+            self.arrange([
+                frame.origin.x,
+                frame.origin.y,
+                frame.size.width,
+                frame.size.height,
+            ]);
+            self.sync_key_panel(ws);
+            return false;
+        }
+        if ui.key_panel.view.isHidden() {
+            return false;
+        }
+        let changed = ui.key_panel.perform(command, ws);
+        self.setNeedsDisplay(true);
+        changed
     }
 
     pub fn update(&self, frame: u32, playing: bool) {
@@ -181,6 +252,9 @@ impl TimelineView {
     fn paint(&self) {
         let Some(ui) = self.ivars().get() else { return };
         let ruler = ui.ruler.get();
+        if !ui.key_panel.view.isHidden() {
+            fill(EDGE, [self.ruler_width(), 40., 1., 137.]);
+        }
         let (left, width) = (ruler.x(0.), ruler.x(1.) - ruler.x(0.));
         fill(EDGE, [left, RULER_Y, width, 1.]);
         for frame in (0..=ui.last).step_by(ui.last.div_ceil(96).max(1) as usize) {
@@ -209,6 +283,13 @@ impl TimelineView {
                 (3., 6., 6., MINT)
             };
             fill(rgb, [ruler.x(time) - w * 0.5, lane_y(i) + y, w, h]);
+        }
+        if let Some((lane, time)) = ui.key_panel.highlight() {
+            color(TEXT).setFill();
+            objc2_app_kit::NSFrameRectWithWidth(
+                rect([ruler.x(time) - 6., lane_y(lane) + 10., 12., 8.]),
+                1.,
+            );
         }
     }
 }

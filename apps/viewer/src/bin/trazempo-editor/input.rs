@@ -91,13 +91,14 @@ impl Input {
             return true;
         }
         if kind == NSEventType::LeftMouseDown {
-            self.scrubbing = window.isKeyWindow() && ui.timeline.ruler_hit(p.y);
+            self.scrubbing = window.isKeyWindow() && ui.timeline.ruler_hit(p.x, p.y);
             if self.scrubbing {
                 ui.editing.end_field_edit(window);
+                ui.timeline.end_key_fields(window);
             }
         }
         if self.scrubbing {
-            ws.scrub(root.size().0, p.x, now);
+            ws.scrub(ui.timeline.ruler_width(), p.x, now);
             self.scrubbing = kind != NSEventType::LeftMouseUp;
             return true;
         }
@@ -106,10 +107,12 @@ impl Input {
             return false;
         }
         ui.editing.end_field_edit(window);
+        ui.timeline.end_key_fields(window);
         if window.isKeyWindow() {
             match ws.begin_drag(view, point) {
                 Ok(true) => {
                     ui.editing.sync(ws);
+                    ui.timeline.sync_key_panel(ws);
                     ui.editing
                         .feedback(None, "Release to key this pose. Esc cancels.");
                     return true;
@@ -140,6 +143,7 @@ impl Input {
         let ui = root.ivars().get().unwrap();
         if let Some(action) = ui.transport.take() {
             ui.editing.end_field_edit(window);
+            ui.timeline.end_key_fields(window);
             if ws.dragging() {
                 cancel_drag(root, ws);
             }
@@ -148,6 +152,7 @@ impl Input {
         }
         if let Some(tag) = ui.layer_action.take() {
             ui.editing.end_field_edit(window);
+            ui.timeline.end_key_fields(window);
             if ws.dragging() {
                 cancel_drag(root, ws);
             }
@@ -161,8 +166,15 @@ impl Input {
             .and_then(|()| refresh_selection(root, ws, tag < 0 || tag % 3 == 0));
             report(ui, result);
         }
+        if let Some(command) = ui.key_action.take() {
+            ui.editing.end_field_edit(window);
+            if ui.timeline.key_command(command, window, ws) {
+                report(ui, refresh_edit(root, ws));
+            }
+        }
         if let Some(action) = ui.edit_action.take() {
             ui.editing.end_field_edit(window);
+            ui.timeline.end_key_fields(window);
             let (result, success) = match action {
                 EditAction::Value(property, text) => (
                     ws.edit_value(property, &text),

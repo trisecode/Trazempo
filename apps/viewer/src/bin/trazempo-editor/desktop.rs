@@ -7,6 +7,10 @@ use super::workspace::{
 mod editing_ui;
 #[path = "input.rs"]
 mod input;
+#[path = "key_controls.rs"]
+mod key_controls;
+#[path = "key_panel.rs"]
+mod key_panel;
 #[path = "selection_ui.rs"]
 mod selection_ui;
 #[path = "timeline_ui.rs"]
@@ -61,6 +65,7 @@ struct Controls {
     inspector: Retained<NSView>,
     editing: EditingUi,
     edit_action: Cell<Option<EditAction>>,
+    key_action: Cell<Option<key_panel::Command>>,
     compare: Retained<NSControl>,
     warning: Option<Retained<NSControl>>,
     timeline: Retained<TimelineView>,
@@ -110,6 +115,13 @@ define_class!(
                     3 => EditAction::SaveCopy,
                     _ => EditAction::Warnings,
                 }));
+            }
+        }
+
+        #[unsafe(method(editManualKey:))]
+        fn edit_manual_key(&self, sender: &NSControl) {
+            if let Some(ui) = self.ivars().get() {
+                ui.key_action.set(key_panel::Command::from_tag(sender.tag()));
             }
         }
 
@@ -253,6 +265,7 @@ fn refresh_pose(root: &EditorView, ws: &Workspace) -> RenderResult<()> {
     ui.handle_pivot.set(ws.handle_pivot()?);
     position_marker(ui, &root.viewport(ui));
     ui.editing.sync(ws);
+    ui.timeline.sync_key_panel(ws);
     bounds.map(|_| ())
 }
 
@@ -460,6 +473,7 @@ fn mount_workspace(
         inspector,
         editing,
         edit_action: Cell::new(None),
+        key_action: Cell::new(None),
         compare,
         warning,
         timeline,
