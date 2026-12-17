@@ -19,8 +19,8 @@ T3 · S3 · done · worker · a7bb0cf (54 tests; review-5f9fb3ffa56fd2b7 approve
 T4 · S4 · done · worker · 5364394 (54 core, 27 viewer; 4 raster poses inspected)
 T5 · S5 · done · worker · a1cecaf (15 Python, 54 Rust; review-7406e8e89373a505 approved)
 T6 · S6 · done · worker · 0fee965 (6 tests including chart preview; 4 samples inspected)
-T7 · S7 · running · worker · pending
-T8 · S8 · pending · worker · pending
+T7 · S7 · done · worker · 4b97ae2 + 963f22a (56 Rust, 20 Python; review-ee1afec4a5a37395 approved after filtering unrelated warnings)
+T8 · S8 · running · worker · pending
 T9 · S9 · pending · worker · pending
 
 ## Log

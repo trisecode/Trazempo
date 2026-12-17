@@ -54,6 +54,35 @@ apps/viewer/target/debug/scout-frames --help
 
 The frame stream is headerless, top-down RGBA8 at 1920 × 1080 and 24 fps. Legacy projects use exactly 240 opaque frames, sampled from `0` through `239/24` seconds. With `motion` or body edits, the viewer and exporter instead share a letterboxed 16:9 Skia raster stage, centered on Scout's (149, 171) pivot. The exporter writes `ceil(duration × 24)` frames, without handles or a duplicate endpoint. Try `apps/viewer/target/debug/trazempo-viewer target/scout-v02/jump-4s` from the repository root. The first frame is intentionally transparent over the landscape. Pipe stdout to a raw-video reader configured with these parameters. Keep diagnostics on stderr and write generated media to a new directory outside Git.
 
+## Preview and export v3 graph scenes
+
+Use the graph-specific binaries for a directory containing `graph.json` and optional `graph-edits.json`. They read but do not change the project. Both apply the saved graph edits and print one warning per missing edit target to stderr. Neither uses Scout artwork or the legacy project format.
+
+```sh
+cargo build --locked --manifest-path apps/viewer/Cargo.toml --bin graph-viewer --bin graph-frames
+apps/viewer/target/debug/graph-viewer /path/to/graph-project
+```
+
+The macOS preview starts paused at frame 0. **Space** plays or pauses; **← / →** pause and step one frame at the scene's FPS, clamped to the first and last exported frames; **R** restarts at frame 0 and pauses. Playback holds the last frame until the scene ends; play from the last frame starts over. The viewer centers the whole canvas without cropping or stretching, with bars as needed. The background behind the scene and the bars are window chrome, not exported pixels.
+
+`graph-frames PROJECT` opens no window and writes only raw video to stdout. Use the canvas width, height, and integer FPS from `graph.json` when decoding:
+
+- Each frame is exactly `width × height × 4` bytes: tightly packed, top-down **premultiplied RGBA8**, without a header or row padding. These are the same native pixels passed to the preview before display scaling and compositing.
+- Frames are sampled at `index / fps`, beginning with index 0 and stopping strictly before `duration`. A 4 s scene at 24 fps produces 96 frames, ending at `95/24` s, with no duplicate endpoint.
+- Transparent pixels are composited over transparent black; for example, half-alpha red is `(128, 0, 0, 128)`. Raw `rgba` describes the channel layout, not the alpha convention. Author an opaque canvas-filling background for an opaque video, or unpremultiply before writing a straight-alpha format such as transparent PNG.
+
+For an **opaque** 1920 × 1080, 24 fps graph, this Bash example writes new PNGs and an MP4 in a fresh directory:
+
+```bash
+set -o pipefail
+out=$(mktemp -d)
+apps/viewer/target/debug/graph-frames /path/to/graph-project | \
+  ffmpeg -nostdin -v error -xerror -n -f rawvideo -pixel_format rgba \
+    -video_size 1920x1080 -framerate 24 -i pipe:0 \
+    -map 0:v -c:v png -start_number 0 "$out/%03d.png" \
+    -map 0:v -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart "$out/graph.mp4"
+```
+
 ## Offscreen renderer comparison
 
 Skia used less time and process peak RSS than Vello for this small offscreen wave on an Apple M5. Both rendered the same corrected poses on Metal. This is a latency comparison **with CPU readback**, not a GPU-throughput claim.
