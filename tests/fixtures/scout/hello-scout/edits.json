@@ -1,0 +1,21 @@
+[
+  {
+    "character": "scout",
+    "action": "wave",
+    "joint": "wrist",
+    "rotation": [
+      [
+        0.7,
+        0
+      ],
+      [
+        0.75,
+        30
+      ],
+      [
+        0.8,
+        0
+      ]
+    ]
+  }
+]

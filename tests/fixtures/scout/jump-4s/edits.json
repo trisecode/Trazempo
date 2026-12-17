@@ -1,0 +1,40 @@
+[
+  {
+    "character": "scout",
+    "action": "jump",
+    "joint": "wrist",
+    "rotation": [
+      [
+        0.8,
+        0
+      ],
+      [
+        0.875,
+        12
+      ],
+      [
+        0.95,
+        0
+      ]
+    ]
+  },
+  {
+    "character": "scout",
+    "action": "jump",
+    "property": "x",
+    "delta": [
+      [
+        0,
+        0
+      ],
+      [
+        0.5,
+        8
+      ],
+      [
+        1,
+        0
+      ]
+    ]
+  }
+]
