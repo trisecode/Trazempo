@@ -13,6 +13,8 @@ mod input;
 mod key_controls;
 #[path = "key_panel.rs"]
 mod key_panel;
+#[path = "panel_context.rs"]
+mod panel_context;
 // Only the opt-in examples call these probes; production does not drive synthetic input.
 #[allow(dead_code)]
 #[path = "playback_probe.rs"]
@@ -36,7 +38,7 @@ use objc2::{
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSBitmapImageRep, NSColor,
     NSControl, NSDeviceRGBColorSpace, NSEventMask, NSEventType, NSImage, NSImageScaling,
-    NSImageView, NSMenu, NSRectFill, NSTextField, NSView, NSWindow, NSWindowStyleMask,
+    NSImageView, NSMenu, NSMenuItem, NSRectFill, NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{
     NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString, ns_string,
@@ -135,6 +137,18 @@ define_class!(
         fn export_media(&self, _: &NSControl) {
             if let Some(ui) = self.ivars().get() {
                 ui.export.requested.set(true);
+            }
+        }
+
+        #[unsafe(method(copyLayerName:))]
+        fn copy_layer_name(&self, item: &NSMenuItem) {
+            panel_context::copy_layer_name(item);
+        }
+
+        #[unsafe(method(copyExportPath:))]
+        fn copy_export_path(&self, _: &NSControl) {
+            if let Some(ui) = self.ivars().get() {
+                ui.export.copy_path();
             }
         }
 
@@ -642,7 +656,14 @@ fn mount_workspace<P: Probe>(
         10.,
         MUTED,
     );
-    label(&inspector_body, name, [16., 343., 186., 22.], 16., TEXT);
+    panel_context::readout(
+        &inspector_body,
+        "Project name",
+        name,
+        [16., 343., 186., 22.],
+        16.,
+        TEXT,
+    );
     for (i, (key, value)) in [
         ("Format", format!("Graph v{VERSION}")),
         ("Canvas", format!("{} × {} px", canvas.width, canvas.height)),
@@ -780,6 +801,17 @@ fn install_menu(app: &NSApplication, mtm: MainThreadMarker) {
         );
         bar.addItemWithTitle_action_keyEquivalent(ns_string!(""), None, ns_string!(""))
             .setSubmenu(Some(&menu));
+    }
+    let edit = NSMenu::initWithTitle(NSMenu::alloc(mtm), ns_string!("Edit"));
+    unsafe {
+        for (title, action, shortcut) in [
+            (ns_string!("Copy"), sel!(copy:), ns_string!("c")),
+            (ns_string!("Select All"), sel!(selectAll:), ns_string!("a")),
+        ] {
+            edit.addItemWithTitle_action_keyEquivalent(title, Some(action), shortcut);
+        }
+        bar.addItemWithTitle_action_keyEquivalent(ns_string!("Edit"), None, ns_string!(""))
+            .setSubmenu(Some(&edit));
     }
     app.setMainMenu(Some(&bar));
 }

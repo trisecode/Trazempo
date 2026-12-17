@@ -66,7 +66,10 @@ fn resize_preserves_the_four_panes_and_recenters_fit() {
     assert_eq!(large.viewport, [213., 48., 766., 528.]);
     assert_eq!(large.inspector, [980., 48., 220., 528.]);
     assert_eq!(large.timeline, [0., 576., 1200., 184.]);
+    assert_eq!(small.layers, [0., 48., 212., 308.]);
     assert_eq!(small.viewport, [213., 48., 406., 308.]);
+    assert_eq!(small.inspector, [620., 48., 220., 308.]);
+    assert_eq!(small.timeline, [0., 356., 840., 184.]);
     let fit = Zoom::default();
     assert_eq!(
         fit.transform(LANDSCAPE, (766., 528.)).image,

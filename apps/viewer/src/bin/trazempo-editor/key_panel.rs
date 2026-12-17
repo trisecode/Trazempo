@@ -38,6 +38,8 @@ impl Command {
 
 pub(super) struct KeyPanel {
     pub view: Retained<EditorView>,
+    object: Retained<NSTextField>,
+    playhead: Retained<NSTextField>,
     property: Popup,
     key: Popup,
     add: Retained<NSControl>,
@@ -55,12 +57,22 @@ pub(super) struct KeyPanel {
 impl KeyPanel {
     pub fn new(root: &EditorView, parent: &NSView) -> Self {
         let view = EditorView::new([0.; 4], root.mtm());
+        label(&view, "Object:", [10., 0., 43., 16.], 11., MUTED);
+        let object = panel_context::readout(
+            &view,
+            "Manual key object ID",
+            "No selection",
+            [53., 0., 203., 16.],
+            11.,
+            TEXT,
+        );
+        let playhead = label(&view, "", [264., 0., 102., 16.], 11., MUTED);
         let property = Popup::new(
             root,
             &view,
             "Manual key property",
             Command::Property as isize,
-            [8., 0., 108., 26.],
+            [8., 16., 108., 26.],
         );
         property.items(PROPERTIES.map(property_name));
         let key = Popup::new(
@@ -68,7 +80,7 @@ impl KeyPanel {
             &view,
             "Manual key time",
             Command::Pick as isize,
-            [120., 0., 246., 26.],
+            [120., 16., 246., 26.],
         );
         key.items(["No manual keys"]);
         let action = |title, name, command: Command, frame| {
@@ -78,7 +90,7 @@ impl KeyPanel {
             "Add at Playhead",
             "Add a manual key at the playhead without changing its pose",
             Command::Add,
-            [8., 27., 132., 26.],
+            [8., 43., 132., 26.],
         );
         let destination = field(
             root,
@@ -86,22 +98,22 @@ impl KeyPanel {
             "Destination frame (whole number)",
             "Frame #",
             Command::Move as isize,
-            [146., 30., 66., 21.],
+            [146., 46., 66., 21.],
         );
         let move_key = action(
             "Move",
             "Move the manual key to the destination frame",
             Command::Move,
-            [217., 27., 68., 26.],
+            [217., 43., 68., 26.],
         );
         let delete = action(
             "Delete",
             "Delete the selected manual key",
             Command::Delete,
-            [290., 27., 76., 26.],
+            [290., 43., 76., 26.],
         );
         let curve = CurveEditor::new(root, &view);
-        let status = label(&view, "", [10., 109., 355., 34.], 11., MUTED);
+        let status = label(&view, "", [10., 118., 355., 27.], 11., MUTED);
         status.setMaximumNumberOfLines(2);
         status.setSelectable(true);
         unsafe {
@@ -112,6 +124,8 @@ impl KeyPanel {
         parent.addSubview(&view);
         Self {
             view,
+            object,
+            playhead,
             property,
             key,
             add,
@@ -147,6 +161,10 @@ impl KeyPanel {
         let property = PROPERTIES[self.property.index()];
         let scope = (ws.selected_row(), property);
         let changed = self.scope.replace(scope) != scope;
+        if changed {
+            panel_context::set_readout(&self.object, ws.selected_id().unwrap_or("No selection"));
+        }
+        panel_context::set_readout(&self.playhead, &format!("Playhead: {}", ws.preview.frame()));
         let keys = ws.manual_keys(property);
         let mut times = self.times.borrow_mut();
         let times_changed = !times.iter().copied().eq(keys.iter().map(|key| key.0));

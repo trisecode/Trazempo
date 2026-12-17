@@ -50,6 +50,7 @@ impl SelectionUi {
                 select.sizeToFit();
                 let w = select.frame().size.width + 20.; // room for the selection chevron
                 select.setFrame(rect([x, y, w, 22.]));
+                panel_context::layer_copy_menu(root, &select, id);
                 width = width.max(x + w + 4.);
                 let hide = layer_button(
                     root,
@@ -84,8 +85,14 @@ impl SelectionUi {
             .collect();
         body.setFrameSize(NSSize::new(width, height));
         let scroll = scroll_view(root, &body, true);
-        let id = label(inspector, "No selection", [16., 36., 186., 20.], 12., TEXT);
-        id.setSelectable(true);
+        let id = panel_context::readout(
+            inspector,
+            "Selected layer ID",
+            "No selection",
+            [16., 36., 186., 20.],
+            12.,
+            TEXT,
+        );
         let parent = layer_button(
             root,
             inspector,
@@ -175,9 +182,7 @@ impl SelectionUi {
                 row.size.height,
             ]));
         }
-        let id = NSString::from_str(ws.selected_id().unwrap_or("No selection"));
-        self.id.setStringValue(&id);
-        self.id.setToolTip(Some(&id));
+        panel_context::set_readout(&self.id, ws.selected_id().unwrap_or("No selection"));
         self.parent.setEnabled(ws.selected_parent().is_some());
     }
 }

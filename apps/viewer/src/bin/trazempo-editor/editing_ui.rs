@@ -42,7 +42,7 @@ impl EditingUi {
                 Property::Scale => "Scale (×)",
                 Property::Opacity => "Opacity (0–1)",
             };
-            let y = 111. + i as f64 * 24.;
+            let y = 111. + i as f64 * 22.;
             label(inspector, caption, [16., y + 2., 98., 18.], 12., MUTED);
             let field = NSTextField::textFieldWithString(ns_string!(""), root.mtm());
             field.setAlignment(NSTextAlignment::Right);
@@ -69,7 +69,7 @@ impl EditingUi {
             let undo = title == "Undo";
             let control = button(root, title, title, sel!(performCommand:));
             control.setTag(isize::from(!undo));
-            control.setFrame(rect([if undo { 16. } else { 112. }, 231., 90., 26.]));
+            control.setFrame(rect([if undo { 16. } else { 112. }, 224., 90., 26.]));
             inspector.addSubview(&control);
             control
         });

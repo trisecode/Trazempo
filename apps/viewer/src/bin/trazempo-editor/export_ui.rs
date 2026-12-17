@@ -6,6 +6,8 @@ pub(super) struct ExportUi {
     pub button: Retained<NSControl>,
     pub requested: Cell<bool>,
     status: Retained<NSTextField>,
+    path: Retained<NSTextField>,
+    copy: Retained<NSControl>,
     shown: Cell<Option<(u32, u32)>>,
 }
 
@@ -29,21 +31,32 @@ impl ExportUi {
             let cell: Retained<AnyObject> = msg_send![&status, cell];
             let _: () = msg_send![&cell, setWraps: true];
         }
+        let path = panel_context::readout(root, "Export folder path", "", [0.; 4], 11., MINT);
+        let copy = button(
+            root,
+            "Copy Path",
+            "Copy full export folder path",
+            sel!(copyExportPath:),
+        );
+        root.addSubview(&copy);
+        path.setHidden(true);
+        copy.setHidden(true);
         Self {
             button: control,
             status,
+            path,
+            copy,
             requested: Cell::new(false),
             shown: Cell::new(None),
         }
     }
 
     pub fn arrange(&self, [x, y, w, h]: Rect) {
-        self.status.setFrame(rect([
-            x + 12.,
-            y + h - Self::FOOTER_HEIGHT + 5.,
-            w - 24.,
-            49.,
-        ]));
+        let top = y + h - Self::FOOTER_HEIGHT;
+        self.status
+            .setFrame(rect([x + 12., top + 5., w - 24., 49.]));
+        self.copy.setFrame(rect([x + w - 98., top + 2., 88., 24.]));
+        self.path.setFrame(rect([x + 12., top + 28., w - 24., 20.]));
     }
 
     pub fn update(&self, job: &mut Option<ExportJob>, project: &OpenedProject, ws: &Workspace) {
@@ -60,7 +73,12 @@ impl ExportUi {
         let Some(active) = job.as_mut() else { return };
         if let Some(result) = active.poll() {
             match result {
-                Ok(path) => self.feedback(&format!("Exported to {}", path.display()), false),
+                Ok(path) => {
+                    self.feedback("Exported to", false);
+                    panel_context::set_readout(&self.path, &path.to_string_lossy());
+                    self.path.setHidden(false);
+                    self.copy.setHidden(false);
+                }
                 Err(error) => self.feedback(&format!("Export failed: {error}"), true),
             }
             *job = None;
@@ -78,7 +96,15 @@ impl ExportUi {
         }
     }
 
+    pub fn copy_path(&self) {
+        if !self.path.isHidden() {
+            panel_context::copy_text(&self.path.stringValue());
+        }
+    }
+
     fn feedback(&self, text: &str, error: bool) {
+        self.path.setHidden(true);
+        self.copy.setHidden(true);
         let text = NSString::from_str(text);
         self.status.setStringValue(&text);
         self.status.setToolTip(Some(&text));

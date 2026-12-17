@@ -21,13 +21,13 @@ pub(super) struct CurveEditor {
 
 impl CurveEditor {
     pub fn new(root: &EditorView, view: &EditorView) -> Self {
-        label(view, "Outgoing", [10., 60., 65., 17.], 11., MUTED);
+        label(view, "Outgoing", [10., 76., 65., 17.], 11., MUTED);
         let menu = Popup::new(
             root,
             view,
             "Outgoing curve",
             Command::Curve as isize,
-            [77., 54., 171., 26.],
+            [77., 70., 171., 26.],
         );
         menu.items(CURVES.map(|entry| entry.0));
         let apply = key_button(
@@ -36,7 +36,7 @@ impl CurveEditor {
             "Apply Curve",
             "Apply the outgoing curve to the manual key",
             Command::Apply as isize,
-            [253., 54., 113., 26.],
+            [253., 70., 113., 26.],
         );
         let fields = std::array::from_fn(|i| {
             let x = 10. + i as f64 * 89.;
@@ -46,14 +46,14 @@ impl CurveEditor {
             } else {
                 "value, −10 to 10"
             };
-            let label = label(view, name, [x, 87., 18., 17.], 11., MUTED);
+            let label = label(view, name, [x, 100., 18., 17.], 11., MUTED);
             let field = field(
                 root,
                 view,
                 &format!("Bézier {name} ({range})"),
                 "",
                 Command::Apply as isize,
-                [x + 20., 83., 64., 22.],
+                [x + 20., 96., 64., 22.],
             );
             (field, label)
         });
