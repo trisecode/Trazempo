@@ -20,8 +20,8 @@ T4 · S4 · done · worker · 9524b4b (8 focused tests, 3 offscreen AppKit check
 T5 · S5 · done · worker · d7e8cdf, b369dd5, 84492ac (59 core, 54 viewer; independent verification and review-07a2ad1fbfd714b9 approved; live inspector, offscreen gestures, Esc and history)
 T6 · S6 · done · worker · 943a1b7 (16 focused tests, live Save Copy from Original produced identical graph and adjustment bytes; SDK reorder/retime 48→96, orphan recovery)
 T7 · S7 · done · worker · 8e28e59, dd15835, b053fc6, 48f039e (63 core, 22 editor tests; review-b6e54b641acc5435 approved; 96 poses after reopen, live wing pick/highlight/auto-scroll/parent and panel verified. History: 32 each way, 4 MiB.)
-T8 · S8 · running · worker · pending
-T9 · S9 · pending · parent · pending
+T8 · S8 · done · worker · 97cd06f, 962bb3f (native export 96/96 exact PNG, 96 exact timestamps; independent concurrent and cancellation checks; review-481f60de9c897ac7 approved after preserving CLI help)
+T9 · S9 · done · parent · 962bb3f verified (evidence in closing commit). Native AppKit offscreen automation on three copies, no scripted scene edits. Saved, reopened, exported via controls. Frame 48: wing--1 40.766341→70°, far-arm +20°, bar-2 Y −24 px. Ease In-Out; only 37–59 changed, 36/60 exact. exports/trazempo-v04/{cartoon,stickman,chart}-edited-export/graph.mp4: 288 exact PNGs and H.264 timestamps, minimum SSIM 0.998564/0.999087/0.998571. Inspected frame-48.png. Single offscreen debug owl run: 93/96 updates in 4.015 s, peak 231686144 B; with export 92/96 in 4.019 s, peak 249233408 B; export 4.548 s. Not display FPS. 63 core, 66 viewer including isolated chart, 20 SDK passed.
 
 ## Log
 L1. hazme el plan para la sigueinte fase
