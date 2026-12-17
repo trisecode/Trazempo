@@ -43,6 +43,17 @@ PYTHONPATH=sdk/python PYTHONDONTWRITEBYTECODE=1 \
 apps/viewer/target/debug/trazempo-viewer "$scratch/wave/wave-2s"
 ```
 
+## Render the Scout short
+
+`scout-frames PROJECT` renders *Hello Scout* with the saved pose corrections, without opening a window or touching the project. Use a ten-second Scout wave project with the standard pivots and an authored lift and wave. The right arm follows that project; the walk, expression, and camera are staged by the short.
+
+```sh
+cargo build --locked --manifest-path apps/viewer/Cargo.toml --bin scout-frames
+apps/viewer/target/debug/scout-frames --help
+```
+
+The frame stream is headerless, top-down RGBA8 at 1920 × 1080 and 24 fps: exactly 240 opaque frames, sampled from `0` through `239/24` seconds. Pipe stdout to a raw-video reader configured with these parameters. Keep diagnostics on stderr and write generated media to a new directory outside Git.
+
 ## Offscreen renderer comparison
 
 Skia used less time and process peak RSS than Vello for this small offscreen wave on an Apple M5. Both rendered the same corrected poses on Metal. This is a latency comparison **with CPU readback**, not a GPU-throughput claim.
