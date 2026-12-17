@@ -27,9 +27,9 @@ fn main() -> ExitCode {
             println!(
                 concat!(
                     "{}\n\nInspect and correct a Python-authored Trazempo project on macOS.\n",
-                    "  Space          Play / pause\n",
-                    "  Left/Right     Step one frame at 24 fps\n",
-                    "  R              Restart at frame 0 and pause\n",
+                    "  Space       Play / pause\n",
+                    "  Left/Right  Step one frame at 24 fps\n",
+                    "  R           Restart at frame 0 and pause\n",
                     "  Mouse drag     Rotate a joint horizontally while paused\n",
                     "  Esc            Cancel the current drag\n",
                     "  Cmd+Z          Undo a correction\n",
