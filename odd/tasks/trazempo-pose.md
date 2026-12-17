@@ -1,0 +1,15 @@
+# Trazempo · First pose prototype
+Branch: feat/trazempo-pose · ask-on-risk · ~350 authored lines · one slice
+Runner: rustc --edition 2024 --test prototypes/pose.rs; standalone executable for the SVG demo.
+
+## Specs
+S1. “me parace bien inicia con el desarrollo” — start with the agreed internal pose model for “Un personaje articulado (recomendado)”. First slice assumption: a three-part waving arm with parent-relative pivots and interpolated rotation, deterministic at arbitrary times.
+S2. “Guardar la corrección aparte (recomendado)” — keep a wrist rotation adjustment separate from the programmed motion. Acceptance example: at 50% of a two- or four-second wave the same adjustment applies, scoped to stable character, action and joint identities. Removing it restores the base.
+S3. “me gusta Trazempo sigue con la planificacion del proeycto” — use Trazempo for the demo. Proposed proof: show the original, corrected and retimed poses side by side in a standalone animated SVG on stdout. No desktop editor or Python bridge in this first prototype.
+
+## Tasks
+T1 · S1–S3 · in progress · worker (context backstop) · Rust pose evaluator, tests and visual demo · commit pending
+
+## Log
+L1. me parace bien inicia con el desarrollo
+L2. Empty repository on unborn main. One dependency-free Rust experiment before selecting render or SDK dependencies. Run tests before and after implementation and check SVG structure and animation timing.
