@@ -20,8 +20,8 @@ T4 · S4 · done · worker · 5364394 (54 core, 27 viewer; 4 raster poses inspec
 T5 · S5 · done · worker · a1cecaf (15 Python, 54 Rust; review-7406e8e89373a505 approved)
 T6 · S6 · done · worker · 0fee965 (6 tests including chart preview; 4 samples inspected)
 T7 · S7 · done · worker · 4b97ae2 + 963f22a (56 Rust, 20 Python; review-ee1afec4a5a37395 approved after filtering unrelated warnings)
-T8 · S8 · running · worker · pending
-T9 · S9 · pending · worker · pending
+T8 · S8 · done · worker · afe7320 (40 viewer tests incl opt-in; chart 0/21/40/95 byte-identical; framing inspected, keyboard tested programmatically only: macOS refused foreground. Debug digest pipeline real s/peak RSS bytes: chart 0.43/25427968, duo 0.04/9437184; 528 matched Scout frames in baseline order 1.25/25739264, 0.39/33980416, 0.77/34111488 vs 1.68/25706496, 0.45/33832960, 0.86/34029568.)
+T9 · S9 · done · worker · ba86773, a7d8afb, 0fee965 (stickman, cartoon, chart). Local exports/trazempo-v03/<name>/<name>.mp4: 4 s, H.264 yuv420p 1920×1080, 96 timestamps exactly i/24 each. All 288 decoded PNGs matched fresh opaque RGBA renders. Minimum per-frame SSIM vs yuv420p reference: 0.999785, 0.999517, 0.999731. Inspected 12 samples per clip and cartoon at 2.5 s. No rebuild; engine.sha256 checked before/after each: graph-frames b989bb74bd135f5f98194a650a3ab20b8910301947c0dc415177829d8ea76f28, graph-viewer de4b929220eac2e3d1443724969729a96bfdc93094edd8093c49095743d475e8, validate_graph 7201f675480ef9f7921a07aebdada288560c58c04c17ad73e9f21e2dcf60b460.
 
 ## Log
 L1. hazme el plan para lo sigueinte
