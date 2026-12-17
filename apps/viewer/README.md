@@ -111,3 +111,25 @@ cargo fmt --manifest-path apps/viewer/Cargo.toml -- --check
 cargo test --locked --manifest-path apps/viewer/Cargo.toml
 cargo clippy --locked --manifest-path apps/viewer/Cargo.toml --all-targets -- -D warnings
 ```
+
+### Export the jumping salute
+
+After building `pose` and `scout-frames` from the repository root, run the following in Bash with FFmpeg on `PATH`. Use a fresh output directory; the commands refuse existing frame directories and movie files. The 4 s and 8 s examples produce 96 and 192 frames respectively. Unlike `target/`, the exported media survives `cargo clean`.
+
+```bash
+(
+  set -eo pipefail
+  projects=$(mktemp -d)
+  PYTHONPATH=sdk/python python3 -B examples/jump.py --pose target/debug/pose "$projects/scenes"
+  out=exports/scout-jump
+  mkdir -p exports
+  mkdir "$out"
+  for n in 4 8; do
+    mkdir "$out/frames-${n}s"
+    apps/viewer/target/debug/scout-frames "$projects/scenes/jump-${n}s" | \
+      ffmpeg -nostdin -v error -xerror -n -f rawvideo -pix_fmt rgba -s 1920x1080 -framerate 24 -i pipe:0 \
+        -map 0:v -c:v png -start_number 0 "$out/frames-${n}s/%03d.png" \
+        -map 0:v -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart "$out/scout-${n}s.mp4"
+  done
+)
+```
