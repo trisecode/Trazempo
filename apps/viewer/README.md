@@ -1,6 +1,6 @@
-# Inspect Trazempo animation on macOS
+# Edit Trazempo poses on macOS
 
-`trazempo-viewer PROJECT` opens a native, read-only Scout viewport. Pass the project directory containing `scene.json` and optional `edits.json`, not the Python source or the generated SVG. The viewer shows the saved corrections; it does not write changes or re-run the Python script.
+`trazempo-viewer PROJECT` opens a native Scout viewport. Pass the project directory containing `scene.json` and optional `edits.json`, not the Python source or the generated SVG. You can correct the pose and save a new project without changing the source or re-running Python.
 
 ## Open a project
 
@@ -21,6 +21,15 @@ The viewer opens paused at frame 0. The title shows the current and final frame 
 | **Space** | Play or pause. Playback stops at the end; press again to play from frame 0. |
 | **← / →** | Pause and move back or forward one frame at 24 fps. Steps stop at the first and last poses. |
 | **R** | Return to frame 0 and pause. |
+| **Drag a joint** | While paused, drag the shoulder, elbow, or wrist handle horizontally. The pose updates as you drag; release to keep the correction. |
+| **Esc** | Cancel the current drag. Losing window focus or changing playback also cancels it. |
+| **⌘Z / ⇧⌘Z** | Undo or redo one completed drag. |
+| **C** | Compare against the authored pose with all corrections hidden. Press again to resume editing. |
+| **⌘S** | Save applied corrections and the source's existing edits to a new sibling project. |
+
+A rightward drag adds half a degree per window point to the selected joint's local rotation. Corrections fade to zero within 10% of the action on either side, clipped to the action ends, and follow the same relative time after retiming. Each completed drag uses one of the project's 32 edit slots. An invalid drag leaves the pose and history unchanged.
+
+Save creates `PROJECT-edited` beside the resolved source, using `PROJECT-edited-2` and higher if the name is taken. The footer shows the saved path or an error. Comparison only changes what's on screen; it does not change what gets saved. A copy requires at least one applied correction from this session.
 
 ### Try the corrected wave
 
@@ -84,7 +93,7 @@ Apple M5 (Mac17,3, 24 GiB), macOS 27.2.1 (26B131), Python SDK `examples/wave.py`
 
 ## Implementation and checks
 
-The desktop viewport uses the same `Wave::load`, pose evaluation, Scout artwork, and Skia Metal renderer as the benchmark. AppKit presents the rendered pixels; it doesn't recompute the pose or stretch the Scout to fill a nonsquare window. The viewport rerenders for the display's backing scale after a resize.
+The desktop viewport uses the same pose evaluation, Scout artwork, and Skia Metal renderer as the benchmark. The paused handles use the same canvas transform as the artwork; AppKit presents the pixels at the window's backing scale. Saving validates both files in a private staging directory before publishing them together without replacing an existing project.
 
 ```sh
 cargo fmt --manifest-path apps/viewer/Cargo.toml -- --check

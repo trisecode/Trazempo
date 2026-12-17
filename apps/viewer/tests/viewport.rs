@@ -4,10 +4,16 @@ const VIEWER: &str = env!("CARGO_BIN_EXE_trazempo-viewer");
 const USAGE: &str = "Usage: trazempo-viewer PROJECT\n";
 const HELP: &str = concat!(
     "Usage: trazempo-viewer PROJECT\n",
-    "\nInspect a Python-authored Trazempo project on macOS (read-only).\n",
-    "  Space       Play / pause\n",
-    "  Left/Right  Step one frame at 24 fps\n",
-    "  R           Restart at frame 0 and pause\n",
+    "\nInspect and correct a Python-authored Trazempo project on macOS.\n",
+    "  Space          Play / pause\n",
+    "  Left/Right     Step one frame at 24 fps\n",
+    "  R              Restart at frame 0 and pause\n",
+    "  Mouse drag     Rotate a joint horizontally while paused\n",
+    "  Esc            Cancel the current drag\n",
+    "  Cmd+Z          Undo a correction\n",
+    "  Cmd+Shift+Z    Redo a correction\n",
+    "  C              Compare with all corrections hidden\n",
+    "  Cmd+S          Save corrections to a new sibling project\n",
 );
 
 struct Scratch(PathBuf);

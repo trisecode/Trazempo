@@ -6,6 +6,18 @@ mod desktop;
 #[path = "trazempo-viewer/playback.rs"]
 mod playback;
 
+#[path = "trazempo-viewer/editor.rs"]
+mod editor;
+#[cfg(test)]
+#[path = "trazempo-viewer/editor_tests.rs"]
+mod editor_tests;
+#[path = "trazempo-viewer/handles.rs"]
+mod handles;
+#[path = "trazempo-viewer/save.rs"]
+mod save;
+#[path = "trazempo-viewer/viewport.rs"]
+mod viewport;
+
 const USAGE: &str = "Usage: trazempo-viewer PROJECT";
 
 fn main() -> ExitCode {
@@ -14,10 +26,16 @@ fn main() -> ExitCode {
         [help] if help == "--help" || help == "-h" => {
             println!(
                 concat!(
-                    "{}\n\nInspect a Python-authored Trazempo project on macOS (read-only).\n",
-                    "  Space       Play / pause\n",
-                    "  Left/Right  Step one frame at 24 fps\n",
-                    "  R           Restart at frame 0 and pause",
+                    "{}\n\nInspect and correct a Python-authored Trazempo project on macOS.\n",
+                    "  Space          Play / pause\n",
+                    "  Left/Right     Step one frame at 24 fps\n",
+                    "  R              Restart at frame 0 and pause\n",
+                    "  Mouse drag     Rotate a joint horizontally while paused\n",
+                    "  Esc            Cancel the current drag\n",
+                    "  Cmd+Z          Undo a correction\n",
+                    "  Cmd+Shift+Z    Redo a correction\n",
+                    "  C              Compare with all corrections hidden\n",
+                    "  Cmd+S          Save corrections to a new sibling project",
                 ),
                 USAGE
             );
@@ -42,6 +60,5 @@ fn main() -> ExitCode {
 fn open(directory: &Path) -> RenderResult<()> {
     let wave = Wave::load(directory)
         .map_err(|error| format!("cannot load {}: {error}", directory.display()))?;
-    let name = directory.file_name().unwrap_or(directory.as_os_str());
-    desktop::run(wave, &name.to_string_lossy())
+    desktop::run(wave, directory)
 }

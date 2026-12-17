@@ -9,12 +9,18 @@ pub use vello::Vello;
 
 use ::vello::kurbo::{Affine, Vec2};
 use std::{error::Error, path::Path};
-use trazempo_pose::{JOINTS, JointPose, Project, ProjectError};
+use trazempo_pose::{Adjustment, JOINTS, JointPose, Point, Project, ProjectError};
 
 pub type RenderResult<T> = Result<T, Box<dyn Error>>;
 
 /// Owns a validated scene; sampling never reads or writes project files.
 pub struct Wave(Project);
+
+impl From<Project> for Wave {
+    fn from(project: Project) -> Self {
+        Self(project)
+    }
+}
 
 impl Wave {
     pub fn load(directory: &Path) -> Result<Self, ProjectError> {
@@ -25,15 +31,22 @@ impl Wave {
         self.0.duration()
     }
 
+    pub fn project(&self) -> &Project {
+        &self.0
+    }
+
     /// Seek in seconds using the engine's hold-at-ends semantics.
     pub fn sample(&self, elapsed: f64) -> Frame {
+        self.sample_with(elapsed, &self.0.adjustments())
+    }
+
+    /// Sample with an explicit set of corrections, for preview and comparison.
+    pub fn sample_with(&self, elapsed: f64, adjustments: &[Adjustment<'_>]) -> Frame {
         let project = &self.0;
-        let pose = project.action().evaluate(
-            &project.rig(),
-            elapsed,
-            project.duration(),
-            &project.adjustments(),
-        );
+        let pose =
+            project
+                .action()
+                .evaluate(&project.rig(), elapsed, project.duration(), adjustments);
         Frame {
             links: JOINTS.map(|joint| pose.world(joint)),
         }
@@ -73,6 +86,12 @@ impl Canvas {
         let side = f64::from(self.width.min(self.height));
         let origin = Vec2::new(f64::from(self.width) - side, f64::from(self.height) - side);
         Affine::translate(origin * 0.5) * Affine::scale(side / 320.0)
+    }
+
+    /// Map a point from SVG world coordinates to top-down canvas pixels.
+    pub fn pixel_point(self, Point(x, y): Point) -> Point {
+        let p = self.transform() * ::vello::kurbo::Point::new(x, y);
+        Point(p.x, p.y)
     }
 
     fn row_bytes(self) -> usize {

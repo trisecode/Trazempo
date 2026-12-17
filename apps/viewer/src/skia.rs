@@ -101,11 +101,23 @@ impl Skia {
 
     /// Render and wait for tightly packed, top-down RGBA8 pixels.
     pub fn render(&mut self, frame: &Frame) -> RenderResult<&[u8]> {
-        autoreleasepool(|_| self.draw(frame))?;
+        self.render_annotated(frame, |_| {})
+    }
+
+    pub fn render_annotated(
+        &mut self,
+        frame: &Frame,
+        annotate: impl FnOnce(&skia_safe::Canvas),
+    ) -> RenderResult<&[u8]> {
+        autoreleasepool(|_| self.draw(frame, annotate))?;
         Ok(&self.pixels)
     }
 
-    fn draw(&mut self, frame: &Frame) -> RenderResult<()> {
+    fn draw(
+        &mut self,
+        frame: &Frame,
+        annotate: impl FnOnce(&skia_safe::Canvas),
+    ) -> RenderResult<()> {
         let target = self.surface.canvas();
         target.clear(Color4f::from(color(art::BACKGROUND)));
         let viewport = self.canvas.transform();
@@ -115,6 +127,7 @@ impl Skia {
             target.draw_path(path, paint);
             target.restore();
         }
+        annotate(target);
         // Ganesh's synchronous read_pixels flushes and waits for the readback.
         if !self.surface.read_pixels(
             &self.info,

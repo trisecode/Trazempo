@@ -1,7 +1,12 @@
 //! Native presentation of the shared Skia/Metal readback. AppKit owns the window
 //! and the frame images; the renderer never holds a pointer into AppKit.
 
-use super::playback::{FPS, Playback};
+use super::{
+    editor::Editor,
+    handles,
+    playback::{FPS, Playback},
+    viewport::Viewport,
+};
 use objc2::{
     AnyThread, MainThreadMarker, MainThreadOnly,
     rc::{Retained, autoreleasepool},
@@ -16,10 +21,11 @@ use objc2_app_kit::{
 use objc2_foundation::{
     NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString, ns_string,
 };
-use std::{ptr, time::Instant};
-use trazempo_viewer::{Canvas, RenderResult, Skia, Wave};
+use std::{path::Path, ptr, time::Instant};
+use trazempo_pose::Point;
+use trazempo_viewer::{RenderResult, Skia, Wave};
 
-pub fn run(wave: Wave, project: &str) -> RenderResult<()> {
+pub fn run(wave: Wave, project: &Path) -> RenderResult<()> {
     autoreleasepool(|_| {
         let mtm = MainThreadMarker::new().ok_or("viewer must run on the main thread")?;
         let app = NSApplication::sharedApplication(mtm);
@@ -51,7 +57,7 @@ pub fn run(wave: Wave, project: &str) -> RenderResult<()> {
             0.043, 0.075, 0.125, 1.0,
         )));
 
-        const FOOTER: f64 = 42.0;
+        const FOOTER: f64 = 82.0;
         let content =
             NSView::initWithFrame(NSView::alloc(mtm), rect(0.0, 0.0, size.width, size.height));
         let image = NSImageView::initWithFrame(
@@ -63,24 +69,41 @@ pub fn run(wave: Wave, project: &str) -> RenderResult<()> {
         image.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
         content.addSubview(&image);
 
-        let hints = NSTextField::labelWithString(
-            ns_string!("Space  Play / Pause     ·     ← / →  Step     ·     R  Restart"),
-            mtm,
+        let label = |text, y| {
+            let label = NSTextField::labelWithString(text, mtm);
+            label.setFrame(rect(8.0, y, size.width - 16.0, 20.0));
+            label.setAutoresizingMask(width);
+            label.setAlignment(NSTextAlignment::Center);
+            label.setTextColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(
+                0.78, 0.86, 0.92, 1.0,
+            )));
+            content.addSubview(&label);
+            label
+        };
+        label(
+            ns_string!("Space Play / Pause   ·   ← / → Step   ·   R Restart"),
+            60.0,
         );
-        hints.setFrame(rect(0.0, 10.0, size.width, 22.0));
-        hints.setAutoresizingMask(width);
-        hints.setAlignment(NSTextAlignment::Center);
-        hints.setTextColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(
-            0.78, 0.86, 0.92, 1.0,
-        )));
-        content.addSubview(&hints);
+        label(
+            ns_string!("⌘Z Undo   ·   ⇧⌘Z Redo   ·   C Compare   ·   ⌘S Save Copy"),
+            41.0,
+        );
+        let mode = label(ns_string!(""), 22.0);
+        let feedback = label(ns_string!(""), 3.0);
+        feedback.setSelectable(true);
         window.setContentView(Some(&content));
         window.center();
 
+        let name = project
+            .file_name()
+            .unwrap_or(project.as_os_str())
+            .to_string_lossy();
         let mut playback = Playback::new(wave.duration());
+        let mut editor = Editor::new(wave, project.to_path_buf());
         let mut renderer = Presentation::default();
-        renderer.draw(&image, window.backingScaleFactor(), &wave, &playback)?;
-        window.setTitle(&title(project, &playback));
+        let mut notice = String::new();
+        renderer.draw(&image, window.backingScaleFactor(), &editor, &playback)?;
+        window.setTitle(&title(&name, &playback));
         window.makeKeyAndOrderFront(None);
         app.activate();
 
@@ -93,14 +116,40 @@ pub fn run(wave: Wave, project: &str) -> RenderResult<()> {
                     playback.toggle(now);
                 }
                 playback.tick(now);
+                if editor.dragging()
+                    && (!window.isKeyWindow() || window.isMiniaturized() || app.isHidden())
+                {
+                    editor.cancel();
+                    renderer.invalidate();
+                }
                 if window.isVisible() {
-                    renderer.draw(&image, window.backingScaleFactor(), &wave, &playback)?;
+                    renderer.draw(&image, window.backingScaleFactor(), &editor, &playback)?;
                 }
                 let status = (playback.frame(), playback.playing());
                 if status != shown_status {
-                    window.setTitle(&title(project, &playback));
+                    window.setTitle(&title(&name, &playback));
                     shown_status = status;
                 }
+                let hint = if editor.comparing() {
+                    "Comparison: corrections hidden · Press C to edit"
+                } else if playback.playing() {
+                    "Pause to edit a joint"
+                } else {
+                    match editor.selected() {
+                        Some(trazempo_pose::Joint::Shoulder) => {
+                            "Shoulder selected · Drag to rotate · Esc cancels"
+                        }
+                        Some(trazempo_pose::Joint::Elbow) => {
+                            "Elbow selected · Drag to rotate · Esc cancels"
+                        }
+                        Some(trazempo_pose::Joint::Wrist) => {
+                            "Wrist selected · Drag to rotate · Esc cancels"
+                        }
+                        None => "Drag a joint to rotate · Esc cancels",
+                    }
+                };
+                update_label(&mode, hint);
+                update_label(&feedback, &notice);
                 app.updateWindows();
                 let until = playback
                     .deadline()
@@ -115,9 +164,26 @@ pub fn run(wave: Wave, project: &str) -> RenderResult<()> {
                     Some(&until),
                     unsafe { NSDefaultRunLoopMode },
                     true,
-                ) && (!window.isKeyWindow() || !handle_key(&event, &mut playback, clock))
-                {
-                    app.sendEvent(&event);
+                ) {
+                    let handled = window.isKeyWindow()
+                        && (handle_key(&event, &mut playback, clock, &mut editor, &mut notice)
+                            || (!playback.playing()
+                                && event.windowNumber() == window.windowNumber()
+                                && renderer.viewport.is_some_and(|view| {
+                                    handle_mouse(
+                                        &event,
+                                        |point| view_point(&image, point),
+                                        view,
+                                        playback.seconds(),
+                                        &mut editor,
+                                        &mut notice,
+                                    )
+                                })));
+                    if handled {
+                        renderer.invalidate();
+                    } else {
+                        app.sendEvent(&event);
+                    }
                 }
                 Ok(())
             })?;
@@ -142,25 +208,127 @@ fn install_menu(app: &NSApplication, mtm: MainThreadMarker) {
     app.setMainMenu(Some(&bar));
 }
 
-fn handle_key(event: &NSEvent, playback: &mut Playback, clock: Instant) -> bool {
-    let shortcuts = NSEventModifierFlags::Command
-        | NSEventModifierFlags::Control
-        | NSEventModifierFlags::Option;
-    if event.r#type() != NSEventType::KeyDown || event.modifierFlags().intersects(shortcuts) {
+fn update_label(label: &NSTextField, text: &str) {
+    let value = NSString::from_str(text);
+    if label.stringValue() != value {
+        label.setStringValue(&value);
+        label.setToolTip(Some(&value));
+    }
+}
+
+pub(super) fn handle_key(
+    event: &NSEvent,
+    playback: &mut Playback,
+    clock: Instant,
+    editor: &mut Editor,
+    notice: &mut String,
+) -> bool {
+    use NSEventModifierFlags as Mods;
+    let modifiers = event.modifierFlags();
+    if event.r#type() != NSEventType::KeyDown || modifiers.intersects(Mods::Control | Mods::Option)
+    {
         return false;
     }
     let Some(key) = event.charactersIgnoringModifiers() else {
         return false;
     };
-    match key.to_string().as_str() {
+    let key = key.to_string();
+    if modifiers.contains(Mods::Command) {
+        match key.as_str() {
+            "s" if !modifiers.contains(Mods::Shift) => {
+                if !event.isARepeat() {
+                    editor.cancel();
+                    *notice = match editor.save() {
+                        Ok(path) => format!("Saved: {}", path.display()),
+                        Err(error) => format!("Not saved: {error}"),
+                    };
+                }
+            }
+            "z" | "Z" => {
+                if !event.isARepeat() {
+                    if modifiers.contains(Mods::Shift) {
+                        editor.redo();
+                    } else {
+                        editor.undo();
+                    }
+                }
+            }
+            _ => return false,
+        }
+        return true;
+    }
+    match key.as_str() {
+        "c" | "C" => {
+            if !event.isARepeat() {
+                editor.toggle_compare();
+            }
+        }
+        "\u{1b}" if editor.dragging() => editor.cancel(),
         " " => {
             if !event.isARepeat() {
+                editor.cancel();
                 playback.toggle(clock.elapsed());
             }
         }
-        "r" | "R" => playback.restart(),
-        key if key.chars().map(u32::from).eq([NSLeftArrowFunctionKey]) => playback.step(false),
-        key if key.chars().map(u32::from).eq([NSRightArrowFunctionKey]) => playback.step(true),
+        "r" | "R" => {
+            editor.cancel();
+            playback.restart();
+        }
+        key if key.chars().map(u32::from).eq([NSLeftArrowFunctionKey]) => {
+            editor.cancel();
+            playback.step(false);
+        }
+        key if key.chars().map(u32::from).eq([NSRightArrowFunctionKey]) => {
+            editor.cancel();
+            playback.step(true);
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn view_point(image: &NSImageView, point: NSPoint) -> Point {
+    let bounds = image.bounds();
+    let local = image.convertPoint_fromView(point, None);
+    let y = local.y - bounds.origin.y;
+    Point(
+        local.x - bounds.origin.x,
+        if image.isFlipped() {
+            bounds.size.height - y
+        } else {
+            y
+        },
+    )
+}
+
+pub(super) fn handle_mouse(
+    event: &NSEvent,
+    convert: impl FnOnce(NSPoint) -> Point,
+    view: Viewport,
+    seconds: f64,
+    editor: &mut Editor,
+    notice: &mut String,
+) -> bool {
+    let kind = event.r#type();
+    if !matches!(
+        kind,
+        NSEventType::LeftMouseDown | NSEventType::LeftMouseDragged | NSEventType::LeftMouseUp
+    ) {
+        return false;
+    }
+    let point = convert(event.locationInWindow());
+    let Point(x, _) = point;
+    match kind {
+        NSEventType::LeftMouseDown if !editor.comparing() && view.contains(point) => {
+            editor.press(view, point, seconds);
+        }
+        NSEventType::LeftMouseDragged if editor.dragging() => editor.drag_to(x),
+        NSEventType::LeftMouseUp if editor.dragging() => {
+            editor.drag_to(x);
+            if let Err(error) = editor.finish() {
+                *notice = format!("Correction rejected: {error}");
+            }
+        }
         _ => return false,
     }
     true
@@ -186,40 +354,46 @@ fn rect(x: f64, y: f64, width: f64, height: f64) -> NSRect {
 #[derive(Default)]
 struct Presentation {
     renderer: Option<Skia>,
-    size: (u32, u32),
-    frame: u32,
+    viewport: Option<Viewport>,
+    shown: Option<(u32, bool)>,
 }
 
 impl Presentation {
+    fn invalidate(&mut self) {
+        self.shown = None;
+    }
+
     fn draw(
         &mut self,
         view: &NSImageView,
         scale: f64,
-        wave: &Wave,
+        editor: &Editor,
         playback: &Playback,
     ) -> RenderResult<()> {
         let points = view.bounds().size;
-        if points.width <= 0.0 || points.height <= 0.0 {
+        let Some(viewport) = Viewport::new((points.width, points.height), scale) else {
+            return Ok(());
+        };
+        let state = (playback.frame(), playback.playing());
+        if self.viewport == Some(viewport) && self.shown == Some(state) {
             return Ok(());
         }
-        // Preserve the aspect ratio even if the native backing exceeds Canvas's cap.
-        let scale = scale.min(4096.0 / points.width.max(points.height));
-        let pixels = |length: f64| (length * scale).round().max(1.0) as u32;
-        let size = (pixels(points.width), pixels(points.height));
-        if size != self.size {
-            self.renderer = Some(Skia::new(Canvas::new(size.0, size.1)?)?);
-        } else if self.frame == playback.frame() {
-            return Ok(());
+        if self.viewport.map(|v| v.pixels) != Some(viewport.pixels) {
+            self.renderer = Some(Skia::new(viewport.canvas())?);
         }
-        let rgba = self
-            .renderer
-            .as_mut()
-            .unwrap()
-            .render(&wave.sample(playback.seconds()))?;
-        let image = frame_image(size, points, rgba)?;
+        let frame = editor.sample(playback.seconds());
+        let renderer = self.renderer.as_mut().unwrap();
+        let rgba = if playback.playing() {
+            renderer.render(&frame)?
+        } else {
+            renderer.render_annotated(&frame, |target| {
+                handles::draw(target, &frame, viewport, editor.selected())
+            })?
+        };
+        let image = frame_image(viewport.pixels, points, rgba)?;
         view.setImage(Some(&image));
-        self.frame = playback.frame();
-        self.size = size;
+        self.shown = Some(state);
+        self.viewport = Some(viewport);
         Ok(())
     }
 }
