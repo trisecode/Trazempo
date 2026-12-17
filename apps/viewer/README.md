@@ -158,6 +158,21 @@ Output (TSV with headers, except `run.tsv` key/value metadata and `process.log`)
 - Each trial retains `startup.tsv` (monotonic marks from `main`), `updates.tsv` (actual frame indices, timestamps relative to Play, and stage costs for scheduling, raster/copy/invalidation, other editor refresh, Export UI, timeline, and AppKit `updateWindows`), `early-events.tsv` (first 500 ms of AppKit event waits and dispatch, capped at 256 entries per pass), and `process.log`. All timing values use integer nanoseconds. Per-frame costs cover the main loop iteration through `updateWindows`, not asynchronous compositor/display work or the wait between iterations.
 - `run.tsv` records schema, mode, architecture, build debug assertions, and whether it was a smoke run. The runner publishes each completed pass log before the next replay, and the aggregate records finished children. On a graceful failure logs can include updates without a successful pass row; if interrupted hard, the current in-memory pass can be lost while prior passes remain. Keep visible and offscreen output directories separate when interpreting results.
 
+## Trace editor mouse routing
+
+Run from the repository root on macOS with a private copy of the v0.4 edited owl. By default the example never orders a window, activates the app, posts OS input, or moves the pointer.
+
+```sh
+scratch=$(mktemp -d)
+cp -R exports/trazempo-v04/cartoon-edited "$scratch/cartoon-edited"
+cargo build --locked --offline --manifest-path apps/viewer/Cargo.toml --example editor-selection
+apps/viewer/target/debug/examples/editor-selection "$scratch/cartoon-edited"
+```
+
+The trace covers Play, Pause, Back 1, Next 1, and a ruler drag at 840 × 540 and 1200 × 760, with no selection and with `sky-star-1` selected. It logs window, workspace and canvas coordinates, the AppKit hit view and configured selector/tag, the actual queued controller action, and frame/playback/selection before and after dispatch. Explicit canvas clicks must pick `sky-star-3` and `sky-star-2` as positive controls.
+
+The example uses window-local `NSEvent` mouse input and the editor's interception, `NSApplication.sendEvent`, and action handling. A button hit is not an action: AppKit may not deliver clicks to an unordered window, and missing actions are counted as **unverified**, even if the routing diagnostic exits successfully. The ruler is tested both with the real non-key state and with only its key-window predicate simulated; the second pass checks scrub handling without acquiring keyboard focus. Neither pass replaces a visible native click/drag check. Pass `--visible` before the path to order and focus four native windows, require all 16 button actions and test ruler drags with real key-window status. These events are synthetic, not physical mouse input. Do not interact with the test windows.
+
 ## Offscreen renderer comparison
 
 Skia used less time and process peak RSS than Vello for this small offscreen wave on an Apple M5. Both rendered the same corrected poses on Metal. This is a latency comparison **with CPU readback**, not a GPU-throughput claim.

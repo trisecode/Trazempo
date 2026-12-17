@@ -13,10 +13,13 @@ mod input;
 mod key_controls;
 #[path = "key_panel.rs"]
 mod key_panel;
-// Only the opt-in example constructs or consumes the probe's observations.
+// Only the opt-in examples call these probes; production does not drive synthetic input.
 #[allow(dead_code)]
 #[path = "playback_probe.rs"]
 pub(crate) mod playback_probe;
+#[allow(dead_code)]
+#[path = "../../../examples/editor-selection/mouse.rs"]
+pub(crate) mod selection_probe;
 #[path = "selection_ui.rs"]
 mod selection_ui;
 #[path = "timeline_ui.rs"]
