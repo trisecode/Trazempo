@@ -1,5 +1,6 @@
 //! Stateless pose evaluation and validated scene/edits persistence.
 
+pub mod motion;
 mod pose;
 pub mod timeline;
 #[cfg(feature = "persistence")]
