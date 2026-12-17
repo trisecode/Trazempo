@@ -1,0 +1,28 @@
+# Trazempo v0.4 · Visual editor
+Base d692c11 · feat/trazempo-pose · macOS, offline, isolated copies.
+
+## Specs
+S1. “Registrar los 96 cuadros del búho, sus IDs, pivotes y ajustes. Verificar los tres estilos y las referencias de Scout. Trabajar sobre copias.”
+S2. “Abrir un proyecto v3 con lienzo central, capas a la izquierda, inspector a la derecha y timeline abajo. Reutilizar el render actual. Verificar redimensionado, zoom y encuadre sin alterar la exportación.”
+S3. “Sincronizar selección entre lienzo y árbol de capas. Resolver solapamientos según el orden de dibujo. Poder elegir un ala del búho aunque su grupo esté rotado. Ocultar y bloquear capas solo en el editor.”
+S4. “Arrastrar el cabezal, reproducir, pausar y avanzar cuadro a cuadro. Mostrar pistas por propiedad y distinguir claves generadas de ajustes manuales. Verificar el rango 0–95 a 24 fps.”
+S5. “Mover, rotar y escalar con controles en el lienzo alrededor del pivote existente. Editar también X, Y, rotación, escala y opacidad desde el inspector. Crear una clave de ajuste en el cuadro actual. Una acción por arrastre, Esc para cancelar, deshacer y rehacer.”
+S6. “Comparar original y versión editada. Guardar en una carpeta nueva, reabrir y verificar las poses. Probar regeneración, reordenamiento, duración doble y aviso por objeto ausente. No sobrescribir originales ni perder ajustes.”
+S7. “Agregar, mover y borrar claves manuales. Evitar reemplazos silenciosos al coincidir dos claves. Editar interpolación lineal, escalonada, suavizada y Bézier. Verificar que las curvas y el historial coincidan con el motor al reabrir.”
+S8. “Exportar PNG y MP4 sin controles ni guías a un destino nuevo. Mostrar progreso y errores sin bloquear la edición. Comparar los PNG con el render sin interfaz y verificar duración, FPS y cuadros del MP4.”
+S9. “Sin escribir código: rotar un ala en el cuadro 48, conservar la pose original en 36 y 60, suavizar el movimiento, guardar, reabrir y exportar. Comparar antes y después, verificar los 96 cuadros y medir fluidez y memoria. Repetir una edición en el stickman y otra en el gráfico.”
+
+## Tasks
+T1 · S1 · running · worker · pending
+T2 · S2 · pending · worker · pending
+T3 · S3 · pending · worker · pending
+T4 · S4 · pending · worker · pending
+T5 · S5 · pending · worker · pending
+T6 · S6 · pending · worker · pending
+T7 · S7 · pending · worker · pending
+T8 · S8 · pending · worker · pending
+T9 · S9 · pending · parent · pending
+
+## Log
+L1. hazme el plan para la sigueinte fase
+L2. [{"op":"run","mode":"all","item":"baseline"}] · trazempo-v04 v2
