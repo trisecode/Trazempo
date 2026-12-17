@@ -72,9 +72,14 @@ fn initial_and_replayed_frame_zero_keep_the_same_pixels() {
     }"#,
     )
     .unwrap();
+    let initial = Workspace::new(&graph)
+        .unwrap()
+        .preview
+        .render()
+        .unwrap()
+        .to_vec();
     let mut ws = Workspace::new(&graph).unwrap();
-    let initial = ws.preview.render().unwrap().to_vec();
-    let mut pixels = [0; 4 * 4 * 4];
+    let mut pixels = [0xff; 4 * 4 * 4];
     ws.copy_frame(&mut pixels).unwrap();
     assert_eq!(pixels.as_slice(), &initial);
 
