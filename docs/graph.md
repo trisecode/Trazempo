@@ -1,6 +1,47 @@
-# Load a v3 scene graph
+# Author and load a v3 scene graph
 
 Place `graph.json` in the scene directory and load it with `trazempo_pose::graph::Graph::load`. The module is available with the `persistence` feature. Loading is read-only: it does not open, create, or update legacy `scene.json` or `edits.json`, and it does not fall back to them if `graph.json` is missing.
+
+## Author from Python
+
+Use the standard-library-only `trazempo.graph` module with Python 3.9 or newer. The legacy `trazempo.Scene` and `render_svg` API are unchanged. From the repository root, build the validator once, then write the Pip and Mox example to a new project directory:
+
+```sh
+cargo build --locked --offline --example validate_graph
+export PYTHONPATH=sdk/python
+scratch=$(mktemp -d)
+python3 -B examples/duo.py --help
+python3 -B examples/duo.py --validator target/debug/examples/validate_graph "$scratch/duo"
+target/debug/examples/validate_graph "$scratch/duo"
+```
+
+The validator takes one project directory, calls `Graph::load`, and writes nothing on success. On rejection it prints an error on stderr and exits with status `1`; incorrect argument count exits with status `2`. It validates the graph file, not its rendered frames.
+
+```python
+from trazempo.graph import SceneGraph, Template, rect
+
+actor = Template()
+root = actor.group("root", pivot=(0, 12))
+actor.shape("body", rect((-8, -12), (16, 24), fill=(44, 143, 232, 255)), parent=root)
+actor.set_keyframes(root, "rotation", [(0, -10, "ease_in_out"), (2, 10, "hold")])
+
+scene = SceneGraph(320, 180, duration=4, fps=24)
+left = scene.instantiate(actor, "left")
+right = scene.instantiate(actor, "right", order=1)
+scene.set_fill(right["body"], (231, 94, 68, 255))
+scene.set_keyframes("left", "x", [(0, 80, "linear"), (4, 130, "hold")])
+scene.set_keyframes("right", "x", [(0, 250, "hold")])
+scene.set_keyframes(right["root"], "rotation", [(0, 30, "ease_out"), (1, 0, "hold")])
+scene.set_keyframes("left", "y", [(0, 100, "hold")])
+scene.set_keyframes("right", "y", [(0, 100, "hold")])
+scene.save("new-project", validator="target/debug/examples/validate_graph")
+```
+
+- `group(id, *, parent=None, order=0, pivot=None)` and `shape(id, drawable, *, parent=None, order=0, pivot=None)` work on both a `Template` and a `SceneGraph`, and return the node ID. Use `line(start, end, stroke=stroke(color, width))`, `ellipse(origin, size, fill=..., stroke=...)`, `rect(origin, size, ...)`, or `path(commands, ...)` to make a drawable. Path command objects are the same as in the format below.
+- `instantiate(template, namespace, *, parent=None, order=0)` adds a wrapper group named `namespace`. Each template node ID becomes `namespace--localID`, and each template parent must be another local ID (or `None` for a template root). The returned mapping gives the instance's node IDs, e.g. `left["body"] == "left--body"`. Use only ASCII letters, digits, or underscores in the namespace; the full IDs must fit the 64-character limit. Changing insertion or draw order does not change IDs. A duplicate ID rejects the addition rather than renumbering anything.
+- Use `set_fill(id, rgba)` to override a fillable shape. `set_keyframes(id, channel, keys)` replaces just one track. Keys are `(seconds, value, outgoing_curve)` in increasing time between `0` and the scene duration. The SDK stores seconds and divides by the destination duration at serialization, so a template authored at `1` second keeps that time in scenes of different lengths.
+- Instances copy their template at creation. Later template edits and overrides on one instance do not affect other instances. `snapshot()` returns a deep copy of the v3 document; `to_json()` returns stable JSON text with nodes sorted by ID and object keys sorted. Neither call invokes Rust.
+- `save(directory, validator=...)` writes only `graph.json` to a temporary sibling, asks Rust to validate it, then publishes the directory with the same exclusive rename used by the legacy SDK. The parent must exist, and an existing directory or symlink is never replaced. A validator rejection raises `trazempo.graph.GraphError`; an executable or filesystem failure raises `OSError`. If exclusive directory rename is unavailable, save fails rather than falling back to a replacement.
 
 ## `graph.json`
 

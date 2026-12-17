@@ -1,0 +1,173 @@
+"""Author version-3 vector scenes for the prebuilt Trazempo graph engine."""
+
+from copy import deepcopy
+import json
+from pathlib import Path
+import re
+import subprocess
+from tempfile import TemporaryDirectory
+from typing import Any, Iterable, Optional, Sequence
+
+from . import _Path, _publish_project, _write_project
+
+__all__ = ["GraphError", "SceneGraph", "Template", "ellipse", "line", "path", "rect", "stroke"]
+
+_Point = Sequence[float]
+_Color = Sequence[int]
+_Stroke = dict[str, Any]
+_Shape = dict[str, Any]
+_Key = tuple[float, float, object]
+
+
+class GraphError(RuntimeError):
+    """The Rust graph validator rejected the staged project."""
+
+
+def stroke(color: _Color, width: float) -> _Stroke:
+    """Make an RGBA stroke with width in local pixels."""
+    return {"color": list(color), "width": width}
+
+
+def line(start: _Point, end: _Point, *, stroke: _Stroke) -> _Shape:
+    """Make a stroked line segment between two local points."""
+    return _paint({"kind": "line", "from": list(start), "to": list(end)}, None, stroke)
+
+
+def ellipse(origin: _Point, size: _Point, *, fill: Optional[_Color] = None,
+            stroke: Optional[_Stroke] = None) -> _Shape:
+    """Make an ellipse from the top left and size of its bounds."""
+    return _paint({"kind": "ellipse", "origin": list(origin), "size": list(size)}, fill, stroke)
+
+
+def rect(origin: _Point, size: _Point, *, fill: Optional[_Color] = None,
+         stroke: Optional[_Stroke] = None) -> _Shape:
+    """Make a rectangle from the top left and size of its bounds."""
+    return _paint({"kind": "rect", "origin": list(origin), "size": list(size)}, fill, stroke)
+
+
+def path(commands: Iterable[dict[str, Any]], *, fill: Optional[_Color] = None,
+         stroke: Optional[_Stroke] = None) -> _Shape:
+    """Make a vector path from v3 command objects (move_to, line_to, etc.)."""
+    return _paint({"kind": "path", "commands": [deepcopy(command) for command in commands]}, fill, stroke)
+
+
+def _paint(geometry: dict[str, Any], fill: Optional[_Color], outline: Optional[_Stroke]) -> _Shape:
+    drawable: _Shape = {"geometry": geometry}
+    if fill is not None:
+        drawable["fill"] = list(fill)
+    if outline is not None:
+        drawable["stroke"] = deepcopy(outline)
+    return drawable
+
+
+class _Nodes:
+    def __init__(self) -> None:
+        self._nodes: dict[str, dict[str, Any]] = {}
+
+    def _insert(self, nodes: dict[str, dict[str, Any]]) -> None:
+        for node_id in nodes:
+            if node_id in self._nodes:
+                raise ValueError(f"duplicate node id {node_id!r}")
+        self._nodes.update(nodes)
+
+    def group(self, node_id: str, *, parent: Optional[str] = None, order: int = 0,
+              pivot: Optional[_Point] = None) -> str:
+        """Add a transform-only node and return its ID for use as a parent."""
+        self._insert({node_id: _node(node_id, parent, order, pivot)})
+        return node_id
+
+    def shape(self, node_id: str, drawable: _Shape, *, parent: Optional[str] = None,
+              order: int = 0, pivot: Optional[_Point] = None) -> str:
+        """Add a vector node by value and return its ID."""
+        node = _node(node_id, parent, order, pivot)
+        node["shape"] = deepcopy(drawable)
+        self._insert({node_id: node})
+        return node_id
+
+    def set_keyframes(self, node_id: str, channel: str, keys: Iterable[_Key]) -> None:
+        """Replace one track with (seconds, value, outgoing curve) keys."""
+        node = self._nodes[node_id]
+        track = [deepcopy(key) for key in keys]
+        node.setdefault("motion", {})[channel] = track
+
+    def set_fill(self, node_id: str, color: _Color) -> None:
+        """Replace the fill of a fillable shape without changing other nodes."""
+        node = self._nodes[node_id]
+        if "shape" not in node:
+            raise ValueError(f"node {node_id!r} has no shape")
+        node["shape"]["fill"] = list(color)
+
+
+def _node(node_id: str, parent: Optional[str], order: int, pivot: Optional[_Point]) -> dict[str, Any]:
+    node: dict[str, Any] = {"id": node_id, "parent": parent, "order": order}
+    if pivot is not None:
+        node["pivot"] = list(pivot)
+    return node
+
+
+class Template(_Nodes):
+    """Reusable nodes with local IDs and no scene duration."""
+
+
+class SceneGraph(_Nodes):
+    """A v3 scene with a pixel canvas and tracks stored in seconds."""
+
+    def __init__(self, width: int, height: int, *, duration: float, fps: int) -> None:
+        super().__init__()
+        self.width = width
+        self.height = height
+        self.duration = duration
+        self.fps = fps
+
+    def instantiate(self, template: Template, namespace: str, *, parent: Optional[str] = None,
+                    order: int = 0) -> dict[str, str]:
+        """Copy a template beneath a new group; return local-to-instance IDs."""
+        if not re.fullmatch(r"[A-Za-z0-9_]+", namespace):
+            raise ValueError("namespace must match [A-Za-z0-9_]+")
+        ids = {local: f"{namespace}--{local}" for local in template._nodes}
+        nodes = {namespace: _node(namespace, parent, order, None)}
+        for local, source in template._nodes.items():
+            node = deepcopy(source)
+            node_id = ids[local]
+            node["id"] = node_id
+            local_parent = node["parent"]
+            node["parent"] = namespace if local_parent is None else ids[local_parent]
+            nodes[node_id] = node
+        self._insert(nodes)
+        return ids
+
+    def snapshot(self) -> dict[str, Any]:
+        """Return a detached v3 document with node IDs sorted and times normalized."""
+        nodes = [deepcopy(self._nodes[node_id]) for node_id in sorted(self._nodes)]
+        for node in nodes:
+            if "motion" not in node:
+                continue
+            if not 0 < self.duration < float("inf"):
+                raise ValueError("duration must be finite and positive to convert key times")
+            node["motion"] = {
+                channel: [[seconds / self.duration, value, curve] for seconds, value, curve in keys]
+                for channel, keys in node["motion"].items()
+            }
+        return {"version": 3, "canvas": {"width": self.width, "height": self.height},
+                "duration": self.duration, "fps": self.fps, "nodes": nodes}
+
+    def to_json(self) -> str:
+        """Encode the snapshot as deterministic JSON, without running the validator."""
+        return json.dumps(self.snapshot(), sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
+
+    def save(self, directory: _Path, *, validator: _Path) -> Path:
+        """Validate with the Rust executable, then publish a new project directory."""
+        files = {"graph.json": self.to_json().encode("utf-8")}
+        target = Path(directory)
+        with TemporaryDirectory(prefix=".trazempo-", dir=target.parent) as scratch:
+            staged = Path(scratch) / "project"
+            staged.mkdir()
+            _write_project(staged, files)
+            command = [str(Path(validator).absolute()), staged]
+            try:
+                subprocess.run(command, capture_output=True, check=True)
+            except subprocess.CalledProcessError as error:
+                message = error.stderr.decode("utf-8", errors="replace").rstrip("\r\n")
+                raise GraphError(message or f"validate_graph exited with status {error.returncode}") from error
+            _publish_project(staged, target)
+        return target
