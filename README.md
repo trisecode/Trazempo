@@ -42,7 +42,8 @@ svg = render_svg(second, pose=pose)  # SVG bytes from `pose load`.
 
 - Set `shoulder`, `elbow`, and `wrist` tracks in any order, using `(normalized_time, degrees)` pairs in increasing time order. Unset tracks stay empty.
 - Pass `edits=[...]` using the edit objects below, or `edits_from=previous_project` to copy only its `edits.json` byte-for-byte. If that file is absent, it stays absent in the new version.
-- Save into a new directory whose parent already exists. `pose load` checks the files in scratch before the SDK creates the destination. If `pose` rejects the project, the SDK raises `PoseError` with the renderer's diagnostic. Encoding errors also stop the save, and neither failure changes previous projects. An existing destination raises `FileExistsError` if validation succeeds.
+- Save into a new directory whose parent already exists. The SDK writes and validates the complete project with `pose load` on the destination filesystem, then publishes it in one atomic rename. Encoding, writing, or validation errors leave no partial destination; `PoseError` carries the renderer's diagnostic.
+- A validated save raises `FileExistsError` if the destination already exists, even if it is empty. Publishing requires an atomic no-overwrite rename (macOS, Linux, or Windows); if unavailable, the save fails without publishing.
 
 ## Run without Cargo
 

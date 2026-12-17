@@ -1,16 +1,19 @@
 """Author three-joint scenes for the prebuilt Trazempo renderer."""
 
+import ctypes
 from dataclasses import dataclass, field
+import errno
 import json
-from os import PathLike
+import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from typing import Iterable, Optional, Sequence, Union
 
 __all__ = ["PoseError", "Scene", "render_svg"]
 
-_Path = Union[str, PathLike]
+_Path = Union[str, os.PathLike]
 _JOINTS = ("shoulder", "elbow", "wrist")
 _EDITS = "edits.json"
 
@@ -43,7 +46,7 @@ class Scene:
         edits: Optional[list[dict]] = None,
         edits_from: Optional[_Path] = None,
     ) -> Path:
-        """Validate in scratch, then write to a new directory and return its path.
+        """Validate in scratch, then atomically publish a new directory.
 
         Supply edit objects or copy the optional edits.json from a prior project.
         The destination's parent must exist; the destination itself must not.
@@ -66,11 +69,12 @@ class Scene:
                 files[_EDITS] = carried
 
         target = Path(directory)
-        with TemporaryDirectory(prefix="trazempo-") as scratch:
-            _write_project(Path(scratch), files)
-            render_svg(scratch, pose=pose)
-        target.mkdir()
-        _write_project(target, files)
+        with TemporaryDirectory(prefix=".trazempo-", dir=target.parent) as scratch:
+            staged = Path(scratch) / "project"
+            staged.mkdir()
+            _write_project(staged, files)
+            render_svg(staged, pose=pose)
+            _publish_project(staged, target)
         return target
 
 
@@ -104,3 +108,36 @@ def _write_project(directory: Path, files: dict[str, bytes]) -> None:
     for name, data in files.items():
         with (directory / name).open("xb") as stream:
             stream.write(data)
+
+
+def _publish_project(staged: Path, target: Path) -> None:
+    src, dst = str(staged), str(target)
+    if "\0" in src or "\0" in dst:
+        raise ValueError("embedded null byte")
+    if os.name == "nt":
+        # Windows os.rename never replaces an existing destination.
+        try:
+            os.rename(src, dst)
+        except FileExistsError as error:
+            raise FileExistsError(error.errno, error.strerror, dst) from error
+        return
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    old, new = os.fsencode(src), os.fsencode(dst)
+    if sys.platform == "darwin":
+        rename = getattr(libc, "renamex_np", None)
+        argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+        args = (old, new, 0x00000004)  # RENAME_EXCL
+    elif sys.platform == "linux":
+        rename = getattr(libc, "renameat2", None)
+        argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+        args = (-100, old, -100, new, 1)  # AT_FDCWD, RENAME_NOREPLACE
+    else:
+        rename = None
+    if rename is None:
+        raise OSError(errno.ENOTSUP, "exclusive directory rename is unavailable", dst)
+    rename.argtypes = argtypes
+    rename.restype = ctypes.c_int
+    if rename(*args) != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), dst)

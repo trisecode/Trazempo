@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import errno
 import json
 import os
@@ -6,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 
 from trazempo import PoseError, Scene, render_svg
@@ -99,6 +101,7 @@ class SceneTests(unittest.TestCase):
         before = snapshot(good)
         existing = self.root / "existing empty"
         existing.mkdir()
+        existing_identity = existing.stat().st_ino
         invalid_edits = self.root / "bad edits"
         invalid_edits.mkdir()
         (invalid_edits / "edits.json").write_bytes(b"{\r\n")
@@ -138,6 +141,7 @@ class SceneTests(unittest.TestCase):
                 self.assertEqual(set(self.root.iterdir()), names)
                 self.assertEqual(snapshot(good), before)
                 self.assertEqual(snapshot(existing), {})
+                self.assertEqual(existing.stat().st_ino, existing_identity)
 
         missing_pose = self.root / "missing pose"
         with self.assertRaises(FileNotFoundError) as caught:
@@ -151,6 +155,49 @@ class SceneTests(unittest.TestCase):
         self.assertEqual(snapshot(good), before)
         self.assertEqual(snapshot(existing), {})
         self.assertEqual(snapshot(invalid_edits), bad_before)
+
+    def test_second_file_write_failure_never_exposes_a_partial_version(self):
+        scene = wave()
+        previous = scene.save(self.root / "previous", pose=self.pose, edits=EDITS)
+        before = snapshot(previous)
+        target = self.root / "next version"
+        open_path = Path.open
+        visible_during_write = []
+
+        @contextmanager
+        def open_with_fault(path, mode="r"):
+            with open_path(path, mode) as stream:
+                if mode == "xb" and path.name == "edits.json" and target.parent in path.parents:
+                    self.assertEqual(path.parent.stat().st_dev, target.parent.stat().st_dev)
+                    self.assertTrue(path.with_name("scene.json").is_file())
+
+                    def fail_write(data):
+                        visible_during_write.append(target.exists())
+                        stream.write(data[:1])
+                        raise OSError(errno.ENOSPC, "edits write failed")
+
+                    yield mock.Mock(write=fail_write)
+                else:
+                    yield stream
+
+        with mock.patch.object(Path, "open", open_with_fault):
+            with self.assertRaises(OSError) as caught:
+                scene.save(target, pose=self.pose, edits_from=previous)
+        self.assertEqual((caught.exception.errno, caught.exception.strerror),
+                         (errno.ENOSPC, "edits write failed"))
+        self.assertEqual(visible_during_write, [False])
+        self.assertEqual(set(self.root.iterdir()), {previous})
+        self.assertEqual(snapshot(previous), before)
+        self.assertEqual(scene.save(target, pose=self.pose, edits_from=previous), target)
+        self.assertEqual(snapshot(target), before)
+        self.assertEqual(snapshot(previous), before)
+        self.assertEqual(set(self.root.iterdir()), {previous, target})
+
+    def test_target_with_nul_is_not_published_at_its_prefix(self):
+        target = self.root / "prefix"
+        with self.assertRaisesRegex(ValueError, "^embedded null byte$"):
+            wave().save(str(target) + "\0suffix", pose=self.pose)
+        self.assertEqual(list(self.root.iterdir()), [])
 
     def test_example_creates_two_versions_and_preview_and_refuses_a_rerun(self):
         output = self.root / "example output"
