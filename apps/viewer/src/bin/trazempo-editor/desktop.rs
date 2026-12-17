@@ -302,15 +302,24 @@ fn refresh_pose(root: &EditorView, ws: &Workspace) -> RenderResult<()> {
 }
 
 fn refresh_raster(ui: &Controls, ws: &mut Workspace) -> RenderResult<()> {
-    let len = (ui.canvas.width * ui.canvas.height * 4) as usize;
-    // AppKit owns this packed bitmap; drawing and writes are main-thread only.
-    let rgba = unsafe { std::slice::from_raw_parts_mut(ui.bitmap.bitmapData(), len) };
-    ws.copy_frame(rgba)?;
+    copy_frame_to_bitmap(&ui.bitmap, ws)?;
     if let Some(image) = ui.image.image() {
         image.recache();
     }
     NSView::setNeedsDisplay(&ui.image, true);
     Ok(())
+}
+
+fn copy_frame_to_bitmap(rep: &NSBitmapImageRep, ws: &mut Workspace) -> RenderResult<()> {
+    let canvas = ws.canvas();
+    let len = (canvas.width * canvas.height * 4) as usize;
+    let dest = rep.bitmapData();
+    if dest.is_null() {
+        return Err("invalid editor canvas buffer".into());
+    }
+    // AppKit owns this packed bitmap; drawing and writes are main-thread only.
+    let rgba = unsafe { std::slice::from_raw_parts_mut(dest, len) };
+    ws.copy_frame(rgba)
 }
 
 pub fn run(project: &OpenedProject, path: &Path) -> RenderResult<()> {
@@ -373,6 +382,8 @@ pub(crate) fn run_loop<P: Probe>(
         }
         window.setContentView(Some(&root));
         root.arrange();
+        // Complete the mounted controls' native layout before presenting the workspace.
+        root.layoutSubtreeIfNeeded();
         window.center();
         // AppKit keeps a weak delegate; `root` outlives the event loop.
         unsafe {
@@ -383,10 +394,18 @@ pub(crate) fn run_loop<P: Probe>(
             if !offscreen {
                 window.orderFrontRegardless();
             }
-            probe.startup("window_ready")?;
         } else {
             window.makeKeyAndOrderFront(None);
             app.activate();
+        }
+        // Submit the initial layer changes once. Otherwise Core Animation can
+        // commit them during the first timed wait in our manually driven loop,
+        // even though AppKit layout is already current. This does not fetch events.
+        unsafe {
+            let _: () = msg_send![class!(CATransaction), flush];
+        }
+        if P::ENABLED {
+            probe.startup("window_ready")?;
         }
         let ui = root.ivars().get().unwrap();
         let clock = Instant::now();
@@ -551,17 +570,20 @@ fn mount_workspace<P: Probe>(
     let root = EditorView::new(frame, mtm);
     let canvas = graph.canvas();
     let count = workspace.preview.frame_count();
+    let bitmap = canvas_bitmap(canvas)?;
+    // Use the same staged raster for frame zero and subsequent updates, instead
+    // of rendering through a separate preview surface before the first update.
     if P::ENABLED {
         probe.startup("initial_raster_begin")?;
     }
-    let pixels = workspace.preview.render()?;
+    copy_frame_to_bitmap(&bitmap, workspace)?;
     if P::ENABLED {
         probe.startup("initial_raster_end")?;
     }
     let clip = NSView::initWithFrame(NSView::alloc(mtm), rect([0.; 4]));
     clip.setClipsToBounds(true);
     root.addSubview(&clip);
-    let (image, bitmap) = image_view(canvas, pixels, mtm)?;
+    let image = image_view(canvas, &bitmap, mtm);
     clip.addSubview(&image);
 
     label(&root, "Trazempo", [16., 14., 82., 23.], 16., TEXT);
@@ -722,28 +744,26 @@ fn alert(title: &str, detail: &str) {
     }
 }
 
-fn image_view(
-    canvas: Canvas,
-    rgba: &[u8],
-    mtm: MainThreadMarker,
-) -> RenderResult<(Retained<NSImageView>, Retained<NSBitmapImageRep>)> {
+fn canvas_bitmap(canvas: Canvas) -> RenderResult<Retained<NSBitmapImageRep>> {
     let (w, h) = (canvas.width as isize, canvas.height as isize);
     // Null planes request AppKit-owned, packed premultiplied RGBA8 storage.
-    let rep = unsafe { NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+    unsafe { NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
         NSBitmapImageRep::alloc(), ptr::null_mut(), w, h, 8, 4, true, false, NSDeviceRGBColorSpace, w * 4, 32,
-    ) }.ok_or("cannot allocate the editor canvas bitmap")?;
-    let dest = rep.bitmapData();
-    if dest.is_null() || rgba.len() != (w * h * 4) as usize {
-        return Err("invalid editor canvas buffer".into());
-    }
-    unsafe { ptr::copy_nonoverlapping(rgba.as_ptr(), dest, rgba.len()) };
-    let size = NSSize::new(w as f64, h as f64);
+    ) }.ok_or_else(|| "cannot allocate the editor canvas bitmap".into())
+}
+
+fn image_view(
+    canvas: Canvas,
+    rep: &NSBitmapImageRep,
+    mtm: MainThreadMarker,
+) -> Retained<NSImageView> {
+    let size = NSSize::new(f64::from(canvas.width), f64::from(canvas.height));
     let image = NSImage::initWithSize(NSImage::alloc(), size);
-    image.addRepresentation(&rep);
+    image.addRepresentation(rep);
     let view = NSImageView::initWithFrame(NSImageView::alloc(mtm), rect([0.; 4]));
     view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
     view.setImage(Some(&image));
-    Ok((view, rep))
+    view
 }
 
 fn install_menu(app: &NSApplication, mtm: MainThreadMarker) {

@@ -62,6 +62,37 @@ fn transport_and_ruler_follow_the_96_exported_samples() {
 }
 
 #[test]
+fn initial_and_replayed_frame_zero_keep_the_same_pixels() {
+    let graph = Graph::parse(
+        br#"{
+        "version":3,"canvas":{"width":4,"height":4},"duration":4,"fps":24,
+        "nodes":[{"id":"square","parent":null,"order":0,
+            "shape":{"geometry":{"kind":"rect","origin":[0,0],"size":[1,1]},"fill":[255,0,0,128]},
+            "motion":{"x":[[0,0,"hold"],[0.01,2,"hold"]]}}]
+    }"#,
+    )
+    .unwrap();
+    let mut ws = Workspace::new(&graph).unwrap();
+    let initial = ws.preview.render().unwrap().to_vec();
+    let mut pixels = [0; 4 * 4 * 4];
+    ws.copy_frame(&mut pixels).unwrap();
+    assert_eq!(pixels.as_slice(), &initial);
+
+    ws.transport(Transport::Toggle, Duration::ZERO);
+    ws.preview.tick(Duration::from_millis(42));
+    assert_eq!(ws.preview.frame(), 1);
+    ws.copy_frame(&mut pixels).unwrap();
+    assert_ne!(pixels.as_slice(), &initial);
+    ws.preview.tick(Duration::from_secs(4));
+    assert_eq!(ws.preview.frame(), 95);
+    assert!(!ws.preview.playing());
+    ws.transport(Transport::Toggle, Duration::from_secs(4));
+    assert_eq!(ws.preview.frame(), 0);
+    ws.copy_frame(&mut pixels).unwrap();
+    assert_eq!(pixels.as_slice(), &initial);
+}
+
+#[test]
 fn selected_property_lanes_keep_coincident_keys_and_adjustment_only_tracks() {
     let path = std::env::temp_dir().join(format!("trazempo-editor-lanes-{}", std::process::id()));
     fs::create_dir(&path).unwrap();
