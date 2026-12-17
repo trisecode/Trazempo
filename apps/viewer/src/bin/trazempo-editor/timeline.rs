@@ -1,9 +1,10 @@
 //! Editor timeline: ruler geometry mapped to the preview's exported frame grid.
-use super::Workspace;
+use super::{
+    Workspace,
+    properties::{PROPERTIES, track},
+};
 use std::time::Duration;
 use trazempo_pose::{graph::NodeMotion, timeline::Key};
-
-pub const PROPERTIES: [&str; 5] = ["X", "Y", "Rotation", "Scale", "Opacity"];
 
 pub struct Lane<'a> {
     pub generated: &'a [Key<f64>],
@@ -54,6 +55,7 @@ impl<'a> Workspace<'a> {
     }
 
     pub fn transport(&mut self, action: Transport, now: Duration) {
+        self.cancel_drag();
         match action {
             Transport::Toggle => self.preview.toggle(now),
             Transport::Back | Transport::Next => {
@@ -68,9 +70,14 @@ impl<'a> Workspace<'a> {
         if self.preview.playing() {
             self.preview.toggle(now);
         }
+        self.seek_frame(target);
+    }
+
+    pub fn seek_frame(&mut self, target: u32) {
+        self.cancel_drag();
         // Move the existing preview cursor without sampling intermediate poses.
         // A long backward seek can start at zero when it is closer.
-        if target < self.preview.frame() / 2 {
+        if self.preview.playing() || target < self.preview.frame() / 2 {
             self.preview.restart();
         }
         let current = self.preview.frame();
@@ -79,19 +86,22 @@ impl<'a> Workspace<'a> {
         }
     }
 
-    pub fn lanes(&self) -> Option<[Lane<'a>; 5]> {
-        let node = self.graph.node(self.selected_id()?)?;
-        let keys = |motion: Option<&'a NodeMotion>| {
-            motion.map_or([&[][..]; 5], |m| {
-                [&m.x, &m.y, &m.rotation, &m.scale, &m.opacity]
-                    .map(|channel| channel.as_ref().map(|c| c.keys()).unwrap_or_default())
-            })
-        };
+    pub fn lanes(&self) -> Option<[Lane<'_>; 5]> {
+        let graph = self.current_graph();
+        let node = graph.node(self.selected_id()?)?;
         let generated = keys(node.motion());
-        let adjusted = keys(self.graph.edit_motion(node.id()));
+        let adjusted = keys(graph.edit_motion(node.id()));
         Some(std::array::from_fn(|i| Lane {
             generated: generated[i],
             adjusted: adjusted[i],
         }))
     }
+}
+
+fn keys(motion: Option<&NodeMotion>) -> [&[Key<f64>]; 5] {
+    PROPERTIES.map(|property| {
+        motion
+            .and_then(|m| track(m, property))
+            .map_or(&[][..], |c| c.keys())
+    })
 }

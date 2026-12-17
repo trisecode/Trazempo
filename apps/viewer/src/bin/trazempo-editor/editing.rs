@@ -1,0 +1,256 @@
+//! Validated snapshot transactions for the v3 graph workspace.
+use super::{
+    ViewTransform, Workspace,
+    properties::{PROPERTIES, Property, value_at, with_value},
+};
+use trazempo_pose::{
+    Point,
+    graph::{Graph, Transform},
+};
+use trazempo_viewer::RenderResult;
+
+#[path = "gesture.rs"]
+mod gesture;
+use gesture::Gesture;
+pub use gesture::{Handle, Handles};
+
+#[derive(Default)]
+pub(super) struct Edits {
+    committed: Option<Graph>,
+    undo: Vec<Option<Graph>>,
+    redo: Vec<Option<Graph>>,
+    drag: Option<Drag>,
+}
+
+struct Drag {
+    gesture: Gesture,
+    last: (f64, f64),
+    valid: bool,
+    draft: Option<Graph>,
+}
+
+impl Edits {
+    pub(super) fn current(&self) -> Option<&Graph> {
+        self.drag
+            .as_ref()
+            .and_then(|drag| drag.draft.as_ref())
+            .or(self.committed.as_ref())
+    }
+
+    fn commit(&mut self, graph: Graph) {
+        self.undo.push(self.committed.replace(graph));
+        self.redo.clear();
+    }
+}
+
+impl Workspace<'_> {
+    pub fn local_values(&self) -> Option<[f64; 5]> {
+        let id = self.selected_id()?;
+        let graph = self.current_graph();
+        let progress = self.seconds() / graph.duration();
+        Some(PROPERTIES.map(|property| value_at(graph, id, progress, property)))
+    }
+
+    pub fn edit_value(&mut self, property: Property, text: &str) -> RenderResult<bool> {
+        self.require_paused()?;
+        if self.dragging() {
+            return Err("Finish or cancel the drag before editing a value.".into());
+        }
+        let id = self
+            .selected_id()
+            .ok_or("Select an unlocked layer to edit.")?;
+        let value = text.trim().parse::<f64>().unwrap_or(f64::NAN);
+        let seconds = self.seconds();
+        let Some(graph) = with_value(self.current_graph(), id, seconds, property, value)? else {
+            return Ok(false);
+        };
+        self.validate_edit(&graph)?;
+        self.edits.commit(graph);
+        Ok(true)
+    }
+
+    pub fn begin_drag(&mut self, view: ViewTransform, point: (f64, f64)) -> RenderResult<bool> {
+        if self.dragging() {
+            return Ok(false);
+        }
+        let Some((world_pivot, parent)) = self.handle_pose()? else {
+            return Ok(false);
+        };
+        let Some(handles) = project_handles(&view, world_pivot) else {
+            return Ok(false);
+        };
+        let Some(kind) = handles.hit(&view, point) else {
+            return Ok(false);
+        };
+        let gesture = Gesture::new(
+            view,
+            kind,
+            parent,
+            point,
+            handles.center(Handle::Move),
+            self.local_values().unwrap(),
+        )?;
+        self.edits.drag = Some(Drag {
+            gesture,
+            last: point,
+            valid: true,
+            draft: None,
+        });
+        Ok(true)
+    }
+
+    pub fn dragging(&self) -> bool {
+        self.edits.drag.is_some()
+    }
+
+    pub fn drag_rejected(&self) -> bool {
+        self.edits.drag.as_ref().is_some_and(|drag| !drag.valid)
+    }
+
+    pub fn drag_view_changed(&self, view: ViewTransform) -> bool {
+        self.edits
+            .drag
+            .as_ref()
+            .is_some_and(|drag| drag.gesture.view != view)
+    }
+
+    pub fn drag_to(&mut self, point: (f64, f64)) -> RenderResult<bool> {
+        let Some(mut drag) = self.edits.drag.take() else {
+            return Ok(false);
+        };
+        let result = self.update_drag(&mut drag, point);
+        self.edits.drag = Some(drag);
+        result
+    }
+
+    fn update_drag(&mut self, drag: &mut Drag, point: (f64, f64)) -> RenderResult<bool> {
+        if point == drag.last {
+            return Ok(false);
+        }
+        drag.last = point;
+        drag.valid = false;
+        if !point.0.is_finite() || !point.1.is_finite() {
+            return Err("Drag coordinates must be finite.".into());
+        }
+        let Some(id) = self.selected_id() else {
+            return Ok(false);
+        };
+        let seconds = self.seconds();
+        // Rebuild from the pre-gesture snapshot on every event. X and Y are
+        // staged together; neither becomes visible if the other is rejected.
+        let base = self.current_graph();
+        let mut candidate = None;
+        for (property, desired, original) in drag.gesture.values(point) {
+            if (desired - original).abs() <= 1e-10 {
+                continue;
+            }
+            if let Some(graph) = with_value(
+                candidate.as_ref().unwrap_or(base),
+                id,
+                seconds,
+                property,
+                desired,
+            )? {
+                candidate = Some(graph);
+            }
+        }
+        if let Some(graph) = &candidate {
+            self.validate_edit(graph)?;
+        }
+        let changed = drag.draft.is_some() || candidate.is_some();
+        drag.draft = candidate;
+        drag.valid = true;
+        Ok(changed)
+    }
+
+    pub fn finish_drag(&mut self) -> bool {
+        if let Some(Drag {
+            valid: true,
+            draft: Some(graph),
+            ..
+        }) = self.edits.drag.take()
+        {
+            self.edits.commit(graph);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn cancel_drag(&mut self) -> bool {
+        self.edits.drag.take().is_some()
+    }
+
+    pub fn history_availability(&self) -> (bool, bool) {
+        (!self.edits.undo.is_empty(), !self.edits.redo.is_empty())
+    }
+
+    pub fn undo(&mut self) -> RenderResult<bool> {
+        self.restore(false)
+    }
+
+    pub fn redo(&mut self) -> RenderResult<bool> {
+        self.restore(true)
+    }
+
+    fn restore(&mut self, redo: bool) -> RenderResult<bool> {
+        self.require_paused()?;
+        if self.dragging() {
+            return Err("Finish or cancel the drag before using history.".into());
+        }
+        let edits = &mut self.edits;
+        let (from, to) = if redo {
+            (&mut edits.redo, &mut edits.undo)
+        } else {
+            (&mut edits.undo, &mut edits.redo)
+        };
+        let Some(snapshot) = from.last() else {
+            return Ok(false);
+        };
+        // Validate at the current frame, not the frame where the action began.
+        super::validate_raster(
+            snapshot.as_ref().unwrap_or(self.graph),
+            &self.layers,
+            self.preview.frame(),
+            &mut self.scratch,
+        )?;
+        to.push(std::mem::replace(&mut edits.committed, from.pop().unwrap()));
+        Ok(true)
+    }
+
+    fn require_paused(&self) -> RenderResult<()> {
+        if self.preview.playing() {
+            Err("Pause playback to edit.".into())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn validate_edit(&mut self, graph: &Graph) -> RenderResult<()> {
+        super::validate_raster(graph, &self.layers, self.preview.frame(), &mut self.scratch)
+    }
+
+    pub fn handle_pivot(&self) -> RenderResult<Option<Point>> {
+        Ok(self.handle_pose()?.map(|(pivot, _)| pivot))
+    }
+
+    fn handle_pose(&self) -> RenderResult<Option<(Point, Transform)>> {
+        let Some(row) = self.selected_row().filter(|_| !self.preview.playing()) else {
+            return Ok(None);
+        };
+        let entries = self.current_graph().sample(self.seconds())?;
+        let entry = entries[row];
+        let parent = self
+            .selected_parent()
+            .map_or(Transform::IDENTITY, |p| entries[p].world_transform);
+        Ok(Some((
+            entry.world_transform.map_point(entry.node.pivot()),
+            parent,
+        )))
+    }
+}
+
+pub fn project_handles(view: &ViewTransform, Point(x, y): Point) -> Option<Handles> {
+    let [left, top, _, _] = view.image;
+    Handles::new((left + view.scale * x, top + view.scale * y), view)
+}

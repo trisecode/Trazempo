@@ -7,6 +7,10 @@ use trazempo_viewer::{
     graph_stage::editor as raster,
 };
 
+#[path = "editing.rs"]
+pub mod editing;
+#[path = "properties.rs"]
+pub mod properties;
 #[path = "timeline.rs"]
 pub mod timeline;
 
@@ -43,6 +47,7 @@ pub enum ZoomAction {
     Fit,
 }
 
+#[derive(Clone, Copy, PartialEq)]
 pub struct ViewTransform {
     pub image: Rect,
     pub scale: f64,
@@ -72,11 +77,16 @@ impl Zoom {
 }
 
 impl ViewTransform {
+    pub fn in_viewport(&self, (x, y): (f64, f64)) -> bool {
+        let [_, _, w, h] = self.viewport;
+        (0. ..w).contains(&x) && (0. ..h).contains(&y)
+    }
+
     /// Convert a visible viewport point to top-down native canvas pixels.
     pub fn canvas_point(&self, (x, y): (f64, f64)) -> Option<(f64, f64)> {
         let inside = |[l, t, w, h]: Rect| x >= l && x < l + w && y >= t && y < t + h;
         let [left, top, _, _] = self.image;
-        (inside(self.viewport) && inside(self.image))
+        (self.in_viewport((x, y)) && inside(self.image))
             .then(|| ((x - left) / self.scale, (y - top) / self.scale))
     }
 
@@ -113,6 +123,8 @@ struct Layer<'a> {
 pub struct Workspace<'a> {
     pub preview: GraphPreview<'a>,
     graph: &'a Graph,
+    edits: editing::Edits,
+    scratch: Vec<u8>,
     layers: Vec<Layer<'a>>,
     selected: Option<usize>,
 }
@@ -135,9 +147,15 @@ impl<'a> Workspace<'a> {
         Ok(Self {
             preview: GraphPreview::new(graph)?,
             graph,
+            edits: editing::Edits::default(),
+            scratch: Vec::new(),
             layers,
             selected: None,
         })
+    }
+
+    pub fn current_graph(&self) -> &Graph {
+        self.edits.current().unwrap_or(self.graph)
     }
 
     pub fn canvas(&self) -> Canvas {
@@ -170,15 +188,17 @@ impl<'a> Workspace<'a> {
     }
 
     pub fn select_row(&mut self, row: usize) {
+        self.cancel_drag();
         if self.layers[row].effective.selectable() {
             self.selected = Some(row);
         }
     }
 
     pub fn pick(&mut self, view: &ViewTransform, point: (f64, f64)) -> RenderResult<()> {
+        self.cancel_drag();
         self.selected = match view.canvas_point(point) {
             Some(point) => raster::pick(
-                &self.graph.sample(self.seconds())?,
+                &self.current_graph().sample(self.seconds())?,
                 point,
                 |i| self.layers[i].effective.selectable(),
                 |i| self.layers[i].parent,
@@ -203,20 +223,31 @@ impl<'a> Workspace<'a> {
     }
 
     pub fn render_layers(&self, pixels: &mut [u8]) -> RenderResult<()> {
-        let sample = self.graph.sample(self.seconds())?;
-        let entries = sample
-            .into_iter()
-            .zip(&self.layers)
-            .filter(|(_, layer)| !layer.effective.hidden)
-            .map(|(entry, _)| (entry, true));
-        raster::render(self.canvas(), pixels, entries)
+        render(
+            self.current_graph(),
+            &self.layers,
+            self.preview.frame(),
+            pixels,
+        )
+    }
+
+    /// Stage the native view's frame so a failed sample never replaces its bitmap.
+    pub fn copy_frame(&mut self, pixels: &mut [u8]) -> RenderResult<()> {
+        let mut scratch = std::mem::take(&mut self.scratch);
+        let result = resize_raster(self.canvas(), &mut scratch)
+            .and_then(|()| self.render_layers(&mut scratch));
+        if result.is_ok() {
+            pixels.copy_from_slice(&scratch);
+        }
+        self.scratch = scratch;
+        result
     }
 
     pub fn selection_bounds(&self) -> RenderResult<Option<Rect>> {
         let Some(row) = self.selected else {
             return Ok(None);
         };
-        let entries = self.graph.sample(self.seconds())?;
+        let entries = self.current_graph().sample(self.seconds())?;
         let ancestors: Vec<_> =
             std::iter::successors(self.selected_parent(), |&i| self.layers[i].parent).collect();
         let children = entries[row + 1..]
@@ -248,6 +279,7 @@ impl<'a> Workspace<'a> {
     }
 
     fn refresh_flags(&mut self) {
+        self.cancel_drag();
         for i in 0..self.layers.len() {
             let (own, inherited) = self.flags(i);
             self.layers[i].effective = LayerFlags {
@@ -259,4 +291,34 @@ impl<'a> Workspace<'a> {
             .selected
             .filter(|&i| self.layers[i].effective.selectable());
     }
+}
+
+fn render(graph: &Graph, layers: &[Layer<'_>], frame: u32, pixels: &mut [u8]) -> RenderResult<()> {
+    let seconds = f64::from(frame) / f64::from(graph.fps());
+    let sample = graph.sample(seconds)?;
+    let entries = sample
+        .into_iter()
+        .zip(layers)
+        .filter(|(_, layer)| !layer.effective.hidden)
+        .map(|(entry, _)| (entry, true));
+    raster::render(graph.canvas(), pixels, entries)
+}
+
+fn validate_raster(
+    graph: &Graph,
+    layers: &[Layer<'_>],
+    frame: u32,
+    scratch: &mut Vec<u8>,
+) -> RenderResult<()> {
+    resize_raster(graph.canvas(), scratch)?;
+    render(graph, layers, frame, scratch)
+}
+
+fn resize_raster(canvas: Canvas, scratch: &mut Vec<u8>) -> RenderResult<()> {
+    let len = canvas.width as usize * canvas.height as usize * 4;
+    if scratch.len() != len {
+        scratch.try_reserve_exact(len)?;
+        scratch.resize(len, 0);
+    }
+    Ok(())
 }

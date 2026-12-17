@@ -1,6 +1,9 @@
 //! Native transport and a lightweight ruler with fixed per-property lanes.
 use super::*;
-use crate::workspace::timeline::{PROPERTIES, Ruler};
+use crate::workspace::{
+    properties::{PROPERTIES, property_name},
+    timeline::Ruler,
+};
 use std::cell::RefCell;
 
 const GOLD: u32 = 0xffcc84;
@@ -89,7 +92,7 @@ impl TimelineView {
         let properties = std::array::from_fn(|i| {
             let field = label(
                 &view,
-                PROPERTIES[i],
+                property_name(PROPERTIES[i]),
                 [16., lane_y(i) + 1., 68., 18.],
                 11.,
                 MUTED,
@@ -157,7 +160,7 @@ impl TimelineView {
     pub fn sync_lanes(&self, ws: &Workspace) {
         let ui = self.ivars().get().unwrap();
         let selected = ws.selected_row();
-        if ui.selected.replace(selected) == selected {
+        if ui.selected.replace(selected).is_none() && selected.is_none() {
             return;
         }
         ui.hint.setHidden(selected.is_some());
