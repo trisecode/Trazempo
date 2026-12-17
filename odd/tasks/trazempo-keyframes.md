@@ -17,8 +17,8 @@ T2 · S2 · done · inline · 4231445 (8 passed)
 T3 · S3 · done · inline · 8989527 (10 passed)
 T4 · S4 · done · inline · 3460473 (11 passed)
 T5 · S5 · done · integration · bd1168b + b0ebf78 (38 passed; bounds verified; review-8cc968be5caa1284 approved)
-T6 · S6 · running · integration · pending
-T7 · S7 · pending · integration · pending
+T6 · S6 · done · integration · 4c68cf0 (8 passed; review-74f32f19456b199b approved)
+T7 · S7 · running · integration · pending
 T8 · S8 · pending · integration · pending
 
 ## Log

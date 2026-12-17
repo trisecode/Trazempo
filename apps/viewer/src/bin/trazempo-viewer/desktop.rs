@@ -354,6 +354,7 @@ fn rect(x: f64, y: f64, width: f64, height: f64) -> NSRect {
 #[derive(Default)]
 struct Presentation {
     renderer: Option<Skia>,
+    stage: Option<trazempo_viewer::stage::Stage>,
     viewport: Option<Viewport>,
     shown: Option<(u32, bool)>,
 }
@@ -379,16 +380,30 @@ impl Presentation {
             return Ok(());
         }
         if self.viewport.map(|v| v.pixels) != Some(viewport.pixels) {
-            self.renderer = Some(Skia::new(viewport.canvas())?);
+            if editor.has_motion() {
+                self.stage = Some(trazempo_viewer::stage::Stage::new(viewport.pixels)?);
+            } else {
+                self.renderer = Some(Skia::new(viewport.canvas())?);
+            }
         }
-        let frame = editor.sample(playback.seconds());
-        let renderer = self.renderer.as_mut().unwrap();
-        let rgba = if playback.playing() {
-            renderer.render(&frame)?
-        } else {
-            renderer.render_annotated(&frame, |target| {
-                handles::draw(target, &frame, viewport, editor.selected())
+        let rgba = if let Some(stage) = &mut self.stage {
+            let character = editor.character(playback.seconds());
+            stage.render(&character, playback.seconds() as f32, |target| {
+                if !playback.playing() && character.opacity > 0. && character.scale > 0. {
+                    let frame = trazempo_viewer::stage::handles(&character, viewport.pixels);
+                    handles::draw(target, &frame, viewport, editor.selected());
+                }
             })?
+        } else {
+            let frame = editor.sample(playback.seconds());
+            let renderer = self.renderer.as_mut().unwrap();
+            if playback.playing() {
+                renderer.render(&frame)?
+            } else {
+                renderer.render_annotated(&frame, |target| {
+                    handles::draw(target, &frame, viewport, editor.selected())
+                })?
+            }
         };
         let image = frame_image(viewport.pixels, points, rgba)?;
         view.setImage(Some(&image));

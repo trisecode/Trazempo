@@ -54,7 +54,11 @@ impl Editor {
         }
     }
 
-    pub fn sample(&self, time: f64) -> Frame {
+    pub fn has_motion(&self) -> bool {
+        self.wave.project().has_motion()
+    }
+
+    pub fn character(&self, time: f64) -> trazempo_pose::motion::CharacterFrame {
         let preview = self
             .drag
             .as_ref()
@@ -64,7 +68,16 @@ impl Editor {
         } else {
             self.adjustments(preview)
         };
-        self.wave.sample_with(time, &adjustments)
+        self.wave
+            .project()
+            .sample_with(time, &adjustments, !self.compare)
+    }
+
+    pub fn sample(&self, time: f64) -> Frame {
+        let character = self.character(time);
+        Frame {
+            links: trazempo_pose::JOINTS.map(|j| character.pose.world(j)),
+        }
     }
 
     fn adjustments<'a>(&'a self, preview: Option<&'a Correction>) -> Vec<Adjustment<'a>> {
@@ -86,12 +99,7 @@ impl Editor {
 
     fn rebuild(&self, preview: Option<&Correction>) -> Result<Project, ProjectError> {
         let source = self.wave.project();
-        Project::new(
-            &source.rig(),
-            &source.action(),
-            source.duration(),
-            &self.adjustments(preview),
-        )
+        source.with_adjustments(&self.adjustments(preview))
     }
 
     pub fn press(&mut self, view: Viewport, point: Point, time: f64) {
@@ -99,7 +107,17 @@ impl Editor {
             return;
         }
         self.cancel();
-        self.selected = view.hit(&self.sample(time), point);
+        let frame = if self.has_motion() {
+            let character = self.character(time);
+            if character.opacity == 0. || character.scale == 0. {
+                self.selected = None;
+                return;
+            }
+            trazempo_viewer::stage::handles(&character, view.pixels)
+        } else {
+            self.sample(time)
+        };
+        self.selected = view.hit(&frame, point);
         self.drag = self.selected.map(|joint| Drag {
             joint,
             start: point.0,

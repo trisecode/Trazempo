@@ -52,7 +52,7 @@ cargo build --locked --manifest-path apps/viewer/Cargo.toml --bin scout-frames
 apps/viewer/target/debug/scout-frames --help
 ```
 
-The frame stream is headerless, top-down RGBA8 at 1920 × 1080 and 24 fps: exactly 240 opaque frames, sampled from `0` through `239/24` seconds. Pipe stdout to a raw-video reader configured with these parameters. Keep diagnostics on stderr and write generated media to a new directory outside Git.
+The frame stream is headerless, top-down RGBA8 at 1920 × 1080 and 24 fps. Legacy projects use exactly 240 opaque frames, sampled from `0` through `239/24` seconds. With `motion` or body edits, the viewer and exporter instead share a letterboxed 16:9 Skia raster stage, centered on Scout's (149, 171) pivot. The exporter writes `ceil(duration × 24)` frames, without handles or a duplicate endpoint. Try `apps/viewer/target/debug/trazempo-viewer target/scout-v02/jump-4s` from the repository root. The first frame is intentionally transparent over the landscape. Pipe stdout to a raw-video reader configured with these parameters. Keep diagnostics on stderr and write generated media to a new directory outside Git.
 
 ## Offscreen renderer comparison
 

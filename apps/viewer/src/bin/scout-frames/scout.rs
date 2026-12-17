@@ -1,8 +1,8 @@
 use std::f32::consts::PI;
 
+use crate::Frame;
 use skia_safe::{Canvas, Color};
 use trazempo_pose::Point;
-use trazempo_viewer::Frame;
 
 use super::draw::*;
 
@@ -37,6 +37,15 @@ pub(super) fn draw(c: &Canvas, t: f32, frame: &Frame) {
     head(c, t, smile);
     project_arm(c, frame);
     c.restore();
+}
+
+pub(super) fn keyed(c: &Canvas, t: f32, frame: &Frame) {
+    leg(c, 167., 0., foot(0., false), false);
+    leg(c, 135., 0., foot(0., true), true);
+    free_arm(c, 0.);
+    torso(c, t);
+    head(c, t, 1.);
+    project_arm(c, frame);
 }
 
 fn steps(t: f32) -> f32 {

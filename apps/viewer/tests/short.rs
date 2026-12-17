@@ -150,3 +150,26 @@ fn streams_opaque_top_down_frames_and_samples_saved_edit_at_24_fps() {
         "saved shoulder correction at frame 144: {gold:?}"
     );
 }
+
+#[test]
+fn keyed_export_matches_unannotated_stage_at_each_frame() {
+    use trazempo_viewer::{Wave, stage::Stage};
+    let d = Scratch::new();
+    let input=SCENE.replace("\"duration\":10",r#""duration":0.08,"motion":{"opacity":[[0,0,"linear"],[1,1,"hold"]],"rotation":[[0,0,"ease_in"],[1,360,"hold"]]}"#);
+    fs::write(d.0.join("scene.json"), input).unwrap();
+    let wave = Wave::load(&d.0).unwrap();
+    let mut stage = Stage::new((1920, 1080)).unwrap();
+    let output = scout().arg(&d.0).output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stderr, b"");
+    assert_eq!(output.stdout.len(), 2 * WIDTH * HEIGHT * 4);
+    for (i, bytes) in output.stdout.chunks_exact(WIDTH * HEIGHT * 4).enumerate() {
+        let t = i as f64 / 24.;
+        assert!(
+            bytes
+                == stage
+                    .render(&wave.project().sample(t), t as f32, |_| {})
+                    .unwrap()
+        );
+    }
+}

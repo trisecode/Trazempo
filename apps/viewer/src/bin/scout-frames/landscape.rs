@@ -1,5 +1,5 @@
+use crate::RenderResult;
 use skia_safe::{Canvas, Image, ImageInfo, surfaces};
-use trazempo_viewer::RenderResult;
 
 use super::draw::*;
 

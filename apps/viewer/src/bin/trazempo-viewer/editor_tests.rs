@@ -376,3 +376,51 @@ fn editor_dispatches_native_mouse_and_shortcut_events_without_a_window() {
         assert!(!playback.playing());
     });
 }
+
+#[test]
+fn motion_preview_and_saved_copy_share_transformed_wrist() {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("jump");
+    fs::create_dir(&path).unwrap();
+    fs::write(path.join("scene.json"),r#"{"character":"scout","action":"jump","duration":4,"pivots":[[192,171],[0,-45],[0,-35]],"rotation":[[],[],[]],"motion":{"x":[[0,10,"hold"]],"opacity":[[0,0,"linear"],[1,1,"hold"]]}}"#).unwrap();
+    fs::write(
+        path.join("edits.json"),
+        r#"[{"character":"scout","action":"jump","property":"x","delta":[[0,0],[0.5,8],[1,0]]}]"#,
+    )
+    .unwrap();
+    let mut editor = Editor::new(Wave::load(&path).unwrap(), path);
+    let view = Viewport::new((1920., 1080.), 1.).unwrap();
+    let mut playback = Playback::new(4.);
+    playback.toggle(std::time::Duration::ZERO);
+    playback.toggle(std::time::Duration::from_secs(2));
+    assert!(!playback.playing());
+    assert_eq!(playback.frame(), 48);
+    playback.step(false);
+    assert!(editor.character(playback.seconds()).opacity < 0.5);
+    playback.step(true);
+    let mid = editor.character(playback.seconds());
+    assert_eq!(mid.opacity, 0.5);
+    let hand = trazempo_viewer::stage::handles(&mid, view.pixels).links[2];
+    let Point(x, y) = view.canvas().pixel_point(hand.pivot);
+    assert_eq!((x, y), (960. + 61. * 3.375, 540. - 80. * 3.375));
+    editor.press(view, Point(x, 1080. - y), 2.);
+    editor.drag_to(x + 60.);
+    editor.finish().unwrap();
+    let saved = Project::load(&editor.save().unwrap()).unwrap();
+    assert_eq!(saved.sample(2.).translation.0, 18.);
+    assert_eq!(saved.sample(2.).pose.local(Joint::Wrist).degrees, 30.);
+    editor.toggle_compare();
+    assert_eq!(editor.character(2.).translation.0, 10.);
+    let mut stage = trazempo_viewer::stage::Stage::new((480, 270)).unwrap();
+    let pixels = |a| {
+        let mut f = saved.sample(2.);
+        f.opacity = a;
+        f
+    };
+    let mut render = |a| stage.render(&pixels(a), 2., |_| {}).unwrap().to_vec();
+    let (bg, half, full) = (render(0.), render(0.5), render(1.));
+    assert_ne!(bg, full);
+    for ((a, b), c) in bg.iter().zip(full).zip(half) {
+        assert!((i16::from(*a) + i16::from(b) - 2 * i16::from(c)).abs() <= 4);
+    }
+}

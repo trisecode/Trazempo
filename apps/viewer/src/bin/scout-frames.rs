@@ -5,15 +5,7 @@ use std::{
     process::ExitCode,
 };
 
-use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
-use trazempo_viewer::{RenderResult, Wave};
-
-#[path = "scout-frames/draw.rs"]
-mod draw;
-#[path = "scout-frames/landscape.rs"]
-mod landscape;
-#[path = "scout-frames/scout.rs"]
-mod scout;
+use trazempo_viewer::{RenderResult, Wave, stage::Stage};
 
 const USAGE: &str = "Usage: scout-frames PROJECT";
 const WIDTH: usize = 1920;
@@ -41,29 +33,21 @@ fn main() -> ExitCode {
 
 fn render(directory: &Path, mut output: impl Write) -> RenderResult<()> {
     let wave = Wave::load(directory)?;
-    let info = ImageInfo::new(
-        (WIDTH as i32, HEIGHT as i32),
-        ColorType::RGBA8888,
-        AlphaType::Opaque,
-        None,
-    );
-    let landscape = landscape::Landscape::new(&info)?;
-    let mut rgba = vec![0; WIDTH * HEIGHT * 4];
-    for i in 0..SECONDS * FPS {
+    let project = wave.project();
+    let frames = if project.has_motion() {
+        (project.duration() * FPS as f64).ceil() as usize
+    } else {
+        SECONDS * FPS
+    };
+    let mut stage = Stage::new((WIDTH as u32, HEIGHT as u32))?;
+    for i in 0..frames {
         let t = i as f64 / FPS as f64;
-        let push = draw::ease(((t - 3.45) / 5.9) as f32);
-        let zoom = 1.0 + 0.24 * push;
-        {
-            let mut surface = surfaces::wrap_pixels(&info, &mut rgba, Some(WIDTH * 4), None)
-                .ok_or("cannot wrap Scout frame buffer")?;
-            let canvas = surface.canvas();
-            canvas.translate((980.0 * (1.0 - zoom), 520.0 * (1.0 - zoom)));
-            canvas.scale((zoom, zoom));
-            landscape.draw(canvas, t as f32);
-            scout::draw(canvas, t as f32, &wave.sample(t));
-            landscape.foreground(canvas, t as f32, push);
-        }
-        output.write_all(&rgba)?;
+        let rgba = if project.has_motion() {
+            stage.render(&project.sample(t), t as f32, |_| {})?
+        } else {
+            stage.walk(&wave.sample(t), t)?
+        };
+        output.write_all(rgba)?;
     }
     output.flush()?;
     Ok(())

@@ -2,6 +2,7 @@
 
 mod art;
 mod skia;
+pub mod stage;
 mod vello;
 
 pub use skia::Skia;
