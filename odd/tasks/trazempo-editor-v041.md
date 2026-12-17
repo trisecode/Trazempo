@@ -11,8 +11,8 @@ S6. “Crear salidas privadas, coordinar la cancelación con el momento en que a
 S7. “Repetir la edición, guardado, reapertura y exportación. Verificar los 816 cuadros de referencia, los 288 PNG editados y los tiempos y píxeles de los MP4 con tolerancia de compresión. Publicar en el informe local la comparación de fluidez y memoria, y las limitaciones pendientes.”
 
 ## Tasks
-T1 · S1 · running · worker · pending
-T2 · S2 · pending · worker · pending
+T1 · S1 · done · worker · eeffd33 + 840e215 (review-494f72f5a906d7f5 approved; 120 passes, 60 movies decoded, see trazempo-v041-measurements.md)
+T2 · S2 · running · worker · pending
 T3 · S3 · pending · worker · pending
 T4 · S4 · pending · worker · pending
 T5 · S5 · pending · worker · pending
