@@ -13,9 +13,9 @@ S7. “Repetir la edición, guardado, reapertura y exportación. Verificar los 8
 ## Tasks
 T1 · S1 · done · worker · eeffd33 + 840e215 (review-494f72f5a906d7f5 approved; 120 passes, 60 movies decoded, see trazempo-v041-measurements.md)
 T2 · S2 · done · worker · 3be0e97 (review-c37e6e0b7b8f6e97 approved; 120/120 full coverage, 60 movies decoded)
-T3 · S3 · running · worker · pending
-T4 · S4 · pending · worker · pending
-T5 · S5 · pending · worker · pending
+T3 · S3 · done · worker + parent · 61a1c19 (16 actions, 12 scrub events in focused windows; no reproduction)
+T4 · S4 · done · worker · 72d58fc (review-e86033502c6b3f7d approved; both sizes offscreen, live at 1200×760, isolated clipboard)
+T5 · S5 · running · worker · pending
 T6 · S6 · pending · worker · pending
 T7 · S7 · pending · parent · pending
 
