@@ -1,11 +1,14 @@
+#[cfg(feature = "persistence")]
 use serde::{Deserialize, Serialize};
 
 /// Pivots are in SVG coordinates (positive y points down).
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "persistence", derive(Deserialize, Serialize))]
 pub struct Point(pub f64, pub f64);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "persistence", derive(Deserialize, Serialize))]
+#[cfg_attr(feature = "persistence", serde(rename_all = "lowercase"))]
 pub enum Joint {
     Shoulder,
     Elbow,

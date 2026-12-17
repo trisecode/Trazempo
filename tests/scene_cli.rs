@@ -1,3 +1,5 @@
+#![cfg(feature = "persistence")]
+
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};

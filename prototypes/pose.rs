@@ -1,13 +1,19 @@
 //! Built-in greeting artwork and the save/load example CLI.
 
-use std::path::Path;
-use std::process::ExitCode;
-use trazempo_pose::Project;
+#[cfg(feature = "persistence")]
+use std::{path::Path, process::ExitCode};
+#[cfg(feature = "persistence")]
+use trazempo_pose as pose;
+
+#[cfg(not(feature = "persistence"))]
+#[path = "../crates/trazempo-pose/src/pose.rs"]
+pub mod pose;
 
 mod demo {
+    use super::pose::*;
     use std::fmt::Write;
-    use trazempo_pose::*;
 
+    const DURATION: f64 = 2.0;
     const ROBOT: Rig<'_> = Rig {
         character: "trazempo-scout",
         pivots: [Point(192.0, 171.0), Point(0.0, -45.0), Point(0.0, -35.0)],
@@ -150,18 +156,24 @@ mod demo {
         svg.push_str("    </g>\n");
     }
 
+    #[cfg(feature = "persistence")]
     pub fn greeting() -> Project {
-        Project::new(&ROBOT, &WAVE, 2.0, &[WRIST_EDIT]).expect("valid built-in greeting")
+        Project::new(&ROBOT, &WAVE, DURATION, &[WRIST_EDIT]).expect("valid built-in greeting")
     }
 
-    pub fn svg(project: &Project) -> String {
-        let rig = project.rig();
-        let action = project.action();
-        let duration = project.duration();
-        let edits: Vec<_> = project
-            .adjustments()
+    pub fn greeting_svg() -> String {
+        svg(&ROBOT, &WAVE, DURATION, [WRIST_EDIT])
+    }
+
+    pub fn svg<'a>(
+        rig: &Rig<'_>,
+        action: &Action<'_>,
+        duration: f64,
+        edits: impl IntoIterator<Item = Adjustment<'a>>,
+    ) -> String {
+        let edits: Vec<_> = edits
             .into_iter()
-            .filter(|edit| edit.applies_to(&rig, &action) && !edit.rotation.is_empty())
+            .filter(|edit| edit.applies_to(rig, action) && !edit.rotation.is_empty())
             .collect();
         let (description, corrected, retimed) = match edits.as_slice() {
             [edit] if *edit == WRIST_EDIT => (
@@ -207,33 +219,43 @@ mod demo {
             },
         ];
         for (index, spec) in panels.into_iter().enumerate() {
-            panel(&mut svg, index, spec, &rig, &action);
+            panel(&mut svg, index, spec, rig, action);
         }
         svg.push_str("  </g>\n</svg>\n");
         svg
     }
 }
 
+#[cfg(feature = "persistence")]
 const HELP: &str = "\
 Usage: pose [save DIR | load DIR | --help]\n\n\
 No arguments  Print the built-in greeting SVG.\n\
 save DIR      Save scene.json and edits.json in a new directory.\n\
 load DIR      Print the saved greeting SVG; missing edits.json means no edits.\n";
 
+#[cfg(feature = "persistence")]
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
-        [] => print!("{}", demo::svg(&demo::greeting())),
+        [] => print!("{}", demo::greeting_svg()),
         [flag] if flag == "--help" => print!("{HELP}"),
         [command, dir] if command == "save" => demo::greeting().save(Path::new(dir))?,
         [command, dir] if command == "load" => {
-            print!("{}", demo::svg(&Project::load(Path::new(dir))?))
+            let project = pose::Project::load(Path::new(dir))?;
+            let svg = demo::svg(
+                &project.rig(),
+                &project.action(),
+                project.duration(),
+                project.adjustments(),
+            );
+            print!("{svg}");
         }
         _ => return Err("expected save DIR, load DIR, or --help".into()),
     }
     Ok(())
 }
 
+#[cfg(feature = "persistence")]
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
@@ -244,13 +266,18 @@ fn main() -> ExitCode {
     }
 }
 
+#[cfg(not(feature = "persistence"))]
+fn main() {
+    print!("{}", demo::greeting_svg());
+}
+
 #[cfg(test)]
 mod tests {
     use super::demo;
 
     #[test]
     fn svg_names_all_three_panels() {
-        let svg = demo::svg(&demo::greeting());
+        let svg = demo::greeting_svg();
         for label in ["Trazempo", "Original", "Corrected", "Retimed"] {
             assert!(svg.contains(label), "missing {label} label");
         }
@@ -260,7 +287,7 @@ mod tests {
 
     #[test]
     fn svg_has_three_animated_joints_per_panel_with_the_expected_timing() {
-        let svg = demo::svg(&demo::greeting());
+        let svg = demo::greeting_svg();
         let animations: Vec<_> = svg
             .lines()
             .filter(|line| line.contains("<animateTransform "))

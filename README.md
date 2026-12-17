@@ -9,6 +9,17 @@ cargo run --offline -- load greeting > greeting.svg
 
 Open `greeting.svg` in a browser. `save` requires a new directory and never overwrites an existing one. `load` leaves the saved files untouched. With no arguments, `cargo run --offline` still prints the original greeting SVG. Run `cargo run --offline -- --help` for usage. Offline runs require the locked dependencies to be in Cargo's local cache.
 
+## Run without Cargo
+
+The standalone prototype renders the built-in greeting and runs the six original tests. Save and load still require Cargo.
+
+```sh
+tmp=$(mktemp -d)
+rustc --edition 2024 --test prototypes/pose.rs -o "$tmp/tests" && "$tmp/tests"
+rustc --edition 2024 -D warnings prototypes/pose.rs -o "$tmp/pose"
+"$tmp/pose" > "$tmp/greeting.svg"
+```
+
 ## Retime or remove the correction
 
 - In `greeting/scene.json`, change `duration` from `2.0` to `4.0` and load again. The original and corrected panels now loop in 4 seconds. The retimed panel always takes twice as long. The +30° wrist correction still peaks halfway through each corrected loop.

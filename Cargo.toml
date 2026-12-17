@@ -16,8 +16,12 @@ publish = false
 name = "pose"
 path = "prototypes/pose.rs"
 
+[features]
+default = ["persistence"]
+persistence = ["trazempo-pose/persistence"]
+
 [dependencies]
-trazempo-pose = { path = "crates/trazempo-pose" }
+trazempo-pose = { path = "crates/trazempo-pose", default-features = false }
 
 [dev-dependencies]
 serde_json.workspace = true
