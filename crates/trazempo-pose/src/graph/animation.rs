@@ -54,14 +54,28 @@ pub(super) fn validate(node: &Node) -> Result<(), GraphError> {
             node.id()
         )));
     }
-    if let Some(motion) = node.motion() {
-        for (field, channel, range) in [
-            ("x", &motion.x, -PIXELS..=PIXELS),
-            ("y", &motion.y, -PIXELS..=PIXELS),
-            ("rotation", &motion.rotation, -DEGREES..=DEGREES),
-            ("scale", &motion.scale, 0.0..=PIXELS),
-            ("opacity", &motion.opacity, 0.0..=1.0),
+    if let Some(field) = node
+        .motion()
+        .and_then(|motion| motion.invalid_channel(false))
+    {
+        return Err(GraphError::Invalid(format!(
+            "node '{}' motion '{field}' exceeds supported limits",
+            node.id()
+        )));
+    }
+    Ok(())
+}
+
+impl NodeMotion {
+    pub(super) fn invalid_channel(&self, is_delta: bool) -> Option<&'static str> {
+        for (field, channel, min, max) in [
+            ("x", &self.x, -PIXELS, PIXELS),
+            ("y", &self.y, -PIXELS, PIXELS),
+            ("rotation", &self.rotation, -DEGREES, DEGREES),
+            ("scale", &self.scale, 0., PIXELS),
+            ("opacity", &self.opacity, 0., 1.),
         ] {
+            let range = (if is_delta { -max } else { min })..=max;
             if let Some(channel) = channel {
                 let keys = channel.keys();
                 if keys.len() > MAX_KEYS
@@ -71,15 +85,12 @@ pub(super) fn validate(node: &Node) -> Result<(), GraphError> {
                         if y1.abs() > BEZIER_Y || y2.abs() > BEZIER_Y)
                     })
                 {
-                    return Err(GraphError::Invalid(format!(
-                        "node '{}' motion '{field}' exceeds supported limits",
-                        node.id()
-                    )));
+                    return Some(field);
                 }
             }
         }
+        None
     }
-    Ok(())
 }
 
 /// An affine transform in row order with an implicit final row `[0, 0, 1]`.
@@ -131,25 +142,37 @@ impl Transform {
 }
 
 impl NodeMotion {
-    fn sample(&self, Point(px, py): Point, progress: f64) -> (Transform, f64) {
-        let sample = |track: &Option<Channel<f64>>, default| {
-            track
-                .as_ref()
-                .map_or(default, |channel| channel.sample(progress))
+    fn sample(
+        base: Option<&Self>,
+        deltas: Option<&Self>,
+        Point(px, py): Point,
+        progress: f64,
+    ) -> (Transform, f64) {
+        if base.is_none() && deltas.is_none() {
+            return (Transform::IDENTITY, 1.);
+        }
+        let sample = |track: fn(&Self) -> &Option<Channel<f64>>, default| {
+            let channel = |motion| track(motion).as_ref();
+            let base = base
+                .and_then(channel)
+                .map_or(default, |c| c.sample(progress));
+            deltas
+                .and_then(channel)
+                .map_or(base, |c| base + c.sample(progress))
         };
-        let (sin, cos) = sample(&self.rotation, 0.).to_radians().sin_cos();
-        let scale = sample(&self.scale, 1.).max(0.);
+        let (sin, cos) = sample(|m| &m.rotation, 0.).to_radians().sin_cos();
+        let scale = sample(|m| &m.scale, 1.).max(0.);
         let (s, c) = (sin * scale, cos * scale);
         // T(translation) * T(pivot) * R(rotation) * S(scale) * T(-pivot).
         let local = Transform {
             xx: c,
             xy: -s,
-            tx: sample(&self.x, 0.) + (1. - c) * px + s * py,
+            tx: sample(|m| &m.x, 0.) + (1. - c) * px + s * py,
             yx: s,
             yy: c,
-            ty: sample(&self.y, 0.) + (1. - c) * py - s * px,
+            ty: sample(|m| &m.y, 0.) + (1. - c) * py - s * px,
         };
-        (local, sample(&self.opacity, 1.).clamp(0., 1.))
+        (local, sample(|m| &m.opacity, 1.).clamp(0., 1.))
     }
 }
 
@@ -178,10 +201,12 @@ impl Graph {
         let mut sampled: Vec<SampledNode<'_>> = Vec::with_capacity(self.draw_order.len());
         for entry in &self.draw_order {
             let node = &self.nodes[entry.index];
-            let (local_transform, local_opacity) =
-                node.motion().map_or((Transform::IDENTITY, 1.), |motion| {
-                    motion.sample(node.pivot(), progress)
-                });
+            let (local_transform, local_opacity) = NodeMotion::sample(
+                node.motion(),
+                self.edits.get(node.id()),
+                node.pivot(),
+                progress,
+            );
             let (world_transform, world_opacity) = match entry.parent {
                 Some(index) => {
                     let parent = &sampled[index];

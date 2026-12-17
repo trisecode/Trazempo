@@ -1,6 +1,6 @@
 # Author and load a v3 scene graph
 
-Place `graph.json` in the scene directory and load it with `trazempo_pose::graph::Graph::load`. The module is available with the `persistence` feature. Loading is read-only: it does not open, create, or update legacy `scene.json` or `edits.json`, and it does not fall back to them if `graph.json` is missing.
+Place `graph.json` (and optionally `graph-edits.json`) in the scene directory and load it with `trazempo_pose::graph::Graph::load`. The module is available with the `persistence` feature. Loading is read-only: it does not open, create, or update legacy `scene.json` or `edits.json`, and it does not fall back to them if `graph.json` is missing.
 
 ## Author from Python
 
@@ -15,7 +15,7 @@ python3 -B examples/duo.py --validator target/debug/examples/validate_graph "$sc
 target/debug/examples/validate_graph "$scratch/duo"
 ```
 
-The validator takes one project directory, calls `Graph::load`, and writes nothing on success. On rejection it prints an error on stderr and exits with status `1`; incorrect argument count exits with status `2`. It validates the graph file, not its rendered frames.
+The validator takes one project directory and calls `Graph::load`. On success it exits `0` with empty stdout; any orphan edit warnings go to stderr as `warning: graph edit targets missing node 'ID'`. On rejection it prints an error on stderr and exits `1`; incorrect argument count exits `2`. It validates the input files, not rendered frames.
 
 ```python
 from trazempo.graph import SceneGraph, Template, rect
@@ -41,7 +41,7 @@ scene.save("new-project", validator="target/debug/examples/validate_graph")
 - `instantiate(template, namespace, *, parent=None, order=0)` adds a wrapper group named `namespace`. Each template node ID becomes `namespace--localID`, and each template parent must be another local ID (or `None` for a template root). The returned mapping gives the instance's node IDs, e.g. `left["body"] == "left--body"`. Use only ASCII letters, digits, or underscores in the namespace; the full IDs must fit the 64-character limit. Changing insertion or draw order does not change IDs. A duplicate ID rejects the addition rather than renumbering anything.
 - Use `set_fill(id, rgba)` to override a fillable shape. `set_keyframes(id, channel, keys)` replaces just one track. Keys are `(seconds, value, outgoing_curve)` in increasing time between `0` and the scene duration. The SDK stores seconds and divides by the destination duration at serialization, so a template authored at `1` second keeps that time in scenes of different lengths.
 - Instances copy their template at creation. Later template edits and overrides on one instance do not affect other instances. `snapshot()` returns a deep copy of the v3 document; `to_json()` returns stable JSON text with nodes sorted by ID and object keys sorted. Neither call invokes Rust.
-- `save(directory, validator=...)` writes only `graph.json` to a temporary sibling, asks Rust to validate it, then publishes the directory with the same exclusive rename used by the legacy SDK. The parent must exist, and an existing directory or symlink is never replaced. A validator rejection raises `trazempo.graph.GraphError`; an executable or filesystem failure raises `OSError`. If exclusive directory rename is unavailable, save fails rather than falling back to a replacement.
+- `save(directory, validator=..., edits=None, edits_from=None)` stages `graph.json` and any sidecar in a temporary sibling, asks Rust to validate them, then publishes both with one exclusive rename. The parent must exist, and an existing directory or symlink is never replaced. A validator rejection raises `trazempo.graph.GraphError`; an executable or filesystem failure raises `OSError`. If exclusive directory rename is unavailable, save fails rather than falling back to a replacement.
 
 ## `graph.json`
 
@@ -101,6 +101,25 @@ Curves can overshoot their key values. At sampling, negative scale is clamped to
 
 Finite times outside the scene hold the first or last scene sample. Non-finite sample times, or a world matrix outside the finite `f32` range (for example, from multiplying large scales down a chain), reject the whole sample with `GraphError::Invalid`. Composition itself is in `f64`.
 
+## `graph-edits.json`: manual corrections
+
+Place this optional file beside `graph.json`:
+
+```json
+{
+  "version": 3,
+  "nodes": [
+    { "id": "hand", "deltas": { "rotation": [[0, 0, "linear"], [0.5, -12, "hold"]] } }
+  ]
+}
+```
+
+IDs match exactly and are independent of node and layer order. Each optional property is an additive delta track in normalized time, with the same key and curve rules as node motion. The inclusive key bounds are ±10,000 for `x`, `y`, and `scale`; ±3,600 for `rotation`; and ±1 for `opacity`. Omitted properties add nothing. Deltas are added to sampled authored values (or defaults) before the usual scale/opacity clamps, pivot transforms, and parent composition. An edit at `0.5` applies at 2 seconds in a 4-second scene and at 4 seconds in an 8-second scene.
+
+The sidecar is limited to 1 MiB and 4,096 unique node IDs. Unknown or duplicate fields, duplicate IDs, and invalid tracks reject the project, even for missing nodes. Valid edits for missing nodes are retained but not applied. Warnings list each missing ID once, in ascending order; if the ID returns, its edits apply again.
+
+Use `scene.save(new_dir, validator=..., edits_from=old_dir)` to carry the optional sidecar byte for byte without changing the source. Alternatively, pass the example's `nodes` list as `edits=[{"id": "hand", "deltas": {"rotation": [[0, -12, "hold"]]}}]` to author the sidecar from Python. Pass only one of the two options. Deltas passed to `edits` are already normalized, unlike `set_keyframes`. The SDK exposes orphan diagnostics as `trazempo.graph.GraphEditWarning` before publishing (so a warning promoted to an error also prevents publication).
+
 ## Vector shapes
 
 ```json
@@ -140,7 +159,7 @@ In Python, pass the same shape object as a dictionary to `SceneGraph.shape(...)`
 
 ## Rust API
 
-Use `Graph::load(dir: &Path)` for `dir/graph.json`, or `Graph::parse(bytes: &[u8])` for an in-memory document. Both return `Result<Graph, GraphError>`. `GraphError::Read` wraps I/O errors (including a missing file), `GraphError::Json` wraps decoding and schema errors, and `GraphError::Invalid` reports graph validation or resource-limit errors.
+Use `Graph::load(dir: &Path)` for `graph.json` and its optional sidecar, or `Graph::parse(bytes: &[u8])` for an in-memory graph without edits. Both return `Result<Graph, GraphError>`. `GraphError::Read` and `GraphError::Json` wrap graph I/O and decoding errors; `GraphError::EditsRead` and `GraphError::EditsJson` do the same for the sidecar. `GraphError::Invalid` reports validation or resource-limit errors.
 
 | API | Use |
 |---|---|
@@ -148,6 +167,7 @@ Use `Graph::load(dir: &Path)` for `dir/graph.json`, or `Graph::parse(bytes: &[u8
 | `Graph::canvas() -> Canvas` | Read `width` and `height` (`u32`). |
 | `Graph::duration() -> f64`, `Graph::fps() -> u32` | Read timing metadata in seconds and frames per second. |
 | `Graph::node(id: &str) -> Option<&Node>` | Resolve a stable ID, e.g. a parent reference or a correction target. |
+| `Graph::warnings() -> impl Iterator<Item = String> + '_` | Read orphan-edit diagnostics without the `warning: ` prefix. Loading and sampling do not print. |
 | `Graph::draw_order() -> impl ExactSizeIterator<Item = &Node>` | Walk parents before children, in drawing order. |
 | `Graph::sample(seconds: f64) -> Result<Vec<SampledNode<'_>>, GraphError>` | Read each node, its depth, and its local and world `Transform` and opacity. |
 | `Node::id() -> &str`, `Node::parent() -> Option<&str>`, `Node::order() -> i32` | Read identity, parent ID, and sibling order. |
@@ -157,7 +177,7 @@ Use `Graph::load(dir: &Path)` for `dir/graph.json`, or `Graph::parse(bytes: &[u8
 | `trazempo_viewer::graph_stage::GraphStage::new(graph: &Graph)` | Create the offscreen Skia CPU stage at the graph's native size. |
 | `GraphStage::render(seconds: f64) -> RenderResult<&[u8]>` | Sample and rasterize over transparent black into tightly packed, top-down, premultiplied RGBA8. Author an opaque root shape for a solid backdrop. |
 
-The stage limits simultaneously active opacity layers to 256 MiB of worst-case RGBA storage, separate from the base canvas. Manual corrections and viewer/export routing are not part of this API. Legacy `Project` and Scout drawing remain separate.
+The stage limits simultaneously active opacity layers to 256 MiB of worst-case RGBA storage, separate from the base canvas. Viewer/export routing, including where to display the loader's warnings, is separate. Legacy `Project` and Scout drawing remain unchanged.
 
 ### Preview the stickman fixture
 

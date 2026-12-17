@@ -7,10 +7,14 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 from typing import Any, Iterable, Optional, Sequence
+import warnings
 
-from . import _Path, _publish_project, _write_project
+from . import _Path, _encode_json, _publish_project, _write_project
 
-__all__ = ["GraphError", "SceneGraph", "Template", "ellipse", "line", "path", "rect", "stroke"]
+__all__ = ["GraphEditWarning", "GraphError", "SceneGraph", "Template", "ellipse", "line",
+           "path", "rect", "stroke"]
+
+_EDITS = "graph-edits.json"
 
 _Point = Sequence[float]
 _Color = Sequence[int]
@@ -21,6 +25,10 @@ _Key = tuple[float, float, object]
 
 class GraphError(RuntimeError):
     """The Rust graph validator rejected the staged project."""
+
+
+class GraphEditWarning(RuntimeWarning):
+    """A graph edit was retained but its target ID is missing."""
 
 
 def stroke(color: _Color, width: float) -> _Stroke:
@@ -155,9 +163,26 @@ class SceneGraph(_Nodes):
         """Encode the snapshot as deterministic JSON, without running the validator."""
         return json.dumps(self.snapshot(), sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
 
-    def save(self, directory: _Path, *, validator: _Path) -> Path:
-        """Validate with the Rust executable, then publish a new project directory."""
+    def save(self, directory: _Path, *, validator: _Path,
+             edits: Optional[Sequence[dict[str, Any]]] = None,
+             edits_from: Optional[_Path] = None) -> Path:
+        """Validate and publish a new project with optional normalized edit deltas."""
+        if edits is not None and edits_from is not None:
+            raise ValueError("pass edits or edits_from, not both")
         files = {"graph.json": self.to_json().encode("utf-8")}
+        if edits is not None:
+            files[_EDITS] = _encode_json({"version": 3, "nodes": list(edits)})
+        if edits_from is not None:
+            source = Path(edits_from)
+            if not source.is_dir():
+                raise NotADirectoryError(f"edits source is not a directory: {source}")
+            sidecar = source / _EDITS
+            try:
+                with sidecar.open("rb") as stream:
+                    files[_EDITS] = stream.read(1024 * 1024 + 1)
+            except FileNotFoundError:
+                if sidecar.is_symlink():
+                    raise
         target = Path(directory)
         with TemporaryDirectory(prefix=".trazempo-", dir=target.parent) as scratch:
             staged = Path(scratch) / "project"
@@ -165,9 +190,12 @@ class SceneGraph(_Nodes):
             _write_project(staged, files)
             command = [str(Path(validator).absolute()), staged]
             try:
-                subprocess.run(command, capture_output=True, check=True)
+                result = subprocess.run(command, capture_output=True, check=True)
             except subprocess.CalledProcessError as error:
                 message = error.stderr.decode("utf-8", errors="replace").rstrip("\r\n")
                 raise GraphError(message or f"validate_graph exited with status {error.returncode}") from error
+            for line in result.stderr.decode("utf-8", errors="replace").splitlines():
+                if line.startswith("warning: "):
+                    warnings.warn(line[len("warning: "):], GraphEditWarning, stacklevel=2)
             _publish_project(staged, target)
         return target

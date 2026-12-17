@@ -1,6 +1,7 @@
 //! Read-only scene graph persistence and sampling, independent of legacy `Project` files.
 
 mod animation;
+mod edits;
 mod font;
 mod shapes;
 
@@ -13,6 +14,7 @@ use serde::{
     de::{MapAccess, Visitor, value::MapAccessDeserializer},
 };
 use std::{
+    collections::BTreeMap,
     error::Error,
     fmt,
     fs::File,
@@ -31,6 +33,8 @@ pub const VERSION: u32 = 3;
 pub enum GraphError {
     Read(io::Error),
     Json(serde_json::Error),
+    EditsRead(io::Error),
+    EditsJson(serde_json::Error),
     Invalid(String),
 }
 
@@ -39,6 +43,8 @@ impl fmt::Display for GraphError {
         f.write_str(match self {
             Self::Read(_) => "cannot read graph.json",
             Self::Json(_) => "invalid JSON in graph.json",
+            Self::EditsRead(_) => "cannot read graph-edits.json",
+            Self::EditsJson(_) => "invalid JSON in graph-edits.json",
             Self::Invalid(message) => message,
         })
     }
@@ -47,8 +53,8 @@ impl fmt::Display for GraphError {
 impl Error for GraphError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Read(error) => Some(error),
-            Self::Json(error) => Some(error),
+            Self::Read(error) | Self::EditsRead(error) => Some(error),
+            Self::Json(error) | Self::EditsJson(error) => Some(error),
             Self::Invalid(_) => None,
         }
     }
@@ -122,6 +128,7 @@ pub struct Graph {
     fps: u32,
     nodes: Vec<Node>, // Sorted by stable ID, independently of drawing order.
     draw_order: Vec<DrawEntry>,
+    edits: BTreeMap<String, NodeMotion>,
 }
 
 #[derive(Debug)]
@@ -132,14 +139,17 @@ struct DrawEntry {
 }
 
 impl Graph {
-    /// Read `dir/graph.json` without modifying the directory or opening legacy files.
+    /// Read `dir/graph.json` and optional `graph-edits.json` without modifying the
+    /// directory or opening legacy files.
     pub fn load(dir: &Path) -> Result<Self, GraphError> {
         let file = File::open(dir.join(FILE_NAME)).map_err(GraphError::Read)?;
         let mut bytes = Vec::new();
         file.take(MAX_FILE_BYTES as u64 + 1)
             .read_to_end(&mut bytes)
             .map_err(GraphError::Read)?;
-        Self::parse(&bytes)
+        let mut graph = Self::parse(&bytes)?;
+        graph.edits = edits::load(dir)?;
+        Ok(graph)
     }
 
     /// Parse a complete version-3 JSON document and validate its metadata and forest.
@@ -204,6 +214,7 @@ impl Graph {
             fps,
             nodes,
             draw_order,
+            edits: BTreeMap::new(),
         })
     }
 

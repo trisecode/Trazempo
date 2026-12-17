@@ -13,7 +13,12 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     match Graph::load(Path::new(&directory)) {
-        Ok(_) => ExitCode::SUCCESS,
+        Ok(graph) => {
+            for warning in graph.warnings() {
+                eprintln!("warning: {warning}");
+            }
+            ExitCode::SUCCESS
+        }
         Err(error) => {
             if let Some(source) = error.source() {
                 eprintln!("error: {error}: {source}");
