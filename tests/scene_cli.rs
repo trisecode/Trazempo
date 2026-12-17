@@ -387,3 +387,35 @@ fn malformed_or_nonfinite_json_does_not_change_the_project() {
     rejects_files(&infinite, &edits.to_string(), "invalid JSON in scene.json");
     rejects_files(&scene.to_string(), "null", "invalid JSON in edits.json");
 }
+
+#[test]
+fn motion_respects_property_bounds() {
+    for (property, value) in [("wrist", 3601), ("opacity", 2)] {
+        let dir = Scratch::new();
+        let (mut scene, _) = fixture();
+        scene["motion"] = json!({(property): [[0, value, "linear"]]});
+        write_json(&dir.0, "scene.json", &scene);
+        let before = snapshot(&dir.0);
+        assert_rejected(
+            in_dir("load", &dir.0),
+            "error: motion keys exceed supported limits\n",
+        );
+        assert_eq!(snapshot(&dir.0), before);
+    }
+}
+#[test]
+fn coordinate_corrections_are_not_angles() {
+    let dir = Scratch::new();
+    let (scene, _) = fixture();
+    let edits = json!([{"character":scene["character"],"action":scene["action"],"property":"x","delta":[[0,4000]]}]);
+    write_json(&dir.0, "scene.json", &scene);
+    let svg = success(in_dir("load", &dir.0));
+    write_json(&dir.0, "edits.json", &edits);
+    let before = snapshot(&dir.0);
+    assert_eq!(success(in_dir("load", &dir.0)), svg);
+    assert_eq!(
+        Project::load(&dir.0).unwrap().sample(1.).translation.0,
+        4000.
+    );
+    assert_eq!(snapshot(&dir.0), before);
+}

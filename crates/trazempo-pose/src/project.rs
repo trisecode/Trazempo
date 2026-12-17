@@ -307,7 +307,7 @@ impl Project {
             ));
         }
         for track in &scene.rotation {
-            validate_track(track, "scene")?;
+            validate_track(track, "scene", 3600.)?;
         }
         if edits.len() > MAX_EDITS {
             return Err(ProjectError::invalid(format!(
@@ -315,20 +315,21 @@ impl Project {
             )));
         }
         if let Some(m) = &scene.motion {
-            for ch in [
-                &m.x,
-                &m.y,
-                &m.rotation,
-                &m.scale,
-                &m.opacity,
-                &m.shoulder,
-                &m.elbow,
-                &m.wrist,
-            ]
-            .into_iter()
-            .flatten()
-            {
-                if ch.keys().len()>MAX_KEYS || ch.keys().iter().any(|k| !in_range(k.1,10000.) || matches!(k.2,Curve::Bezier([_,a,_,b]) if !in_range(a,10.) || !in_range(b,10.))) {
+            for (track, range) in [
+                (&m.x, -10000.0..=10000.),
+                (&m.y, -10000.0..=10000.),
+                (&m.rotation, -3600.0..=3600.),
+                (&m.scale, 0.0..=10000.),
+                (&m.opacity, 0.0..=1.),
+                (&m.shoulder, -3600.0..=3600.),
+                (&m.elbow, -3600.0..=3600.),
+                (&m.wrist, -3600.0..=3600.),
+            ] {
+                let Some(ch) = track else { continue };
+                let invalid=ch.keys().iter().any(|k| {
+                    !range.contains(&k.1) || matches!(k.2,Curve::Bezier([_,a,_,b]) if !in_range(a,10.) || !in_range(b,10.))
+                });
+                if ch.keys().len() > MAX_KEYS || invalid {
                     return Err(ProjectError::invalid("motion keys exceed supported limits"));
                 }
             }
@@ -341,7 +342,15 @@ impl Project {
             if !valid_id(character) || !valid_id(action) {
                 return Err(ProjectError::invalid("invalid edit identity"));
             }
-            validate_track(track, "edit")?;
+            let limit = match edit {
+                Edit::Joint(_) => 3600.,
+                Edit::Body(e) => match e.property {
+                    Property::Rotation => 3600.,
+                    Property::Opacity => 1.,
+                    _ => 10000.,
+                },
+            };
+            validate_track(track, "edit", limit)?;
         }
         Ok(Self { scene, edits })
     }
@@ -358,7 +367,7 @@ fn in_range(value: f64, magnitude: f64) -> bool {
     (-magnitude..=magnitude).contains(&value)
 }
 
-fn validate_track(track: Track<'_>, kind: &str) -> Result<(), ProjectError> {
+fn validate_track(track: Track<'_>, kind: &str, limit: f64) -> Result<(), ProjectError> {
     if track.len() > MAX_KEYS {
         return Err(ProjectError::invalid(format!(
             "at most {MAX_KEYS} keys per track are allowed"
@@ -371,7 +380,12 @@ fn validate_track(track: Track<'_>, kind: &str) -> Result<(), ProjectError> {
                 "{kind} key times must be strictly increasing in [0, 1]"
             )));
         }
-        if !in_range(angle, 3600.0) {
+        if !in_range(angle, limit) {
+            if limit != 3600. {
+                return Err(ProjectError::invalid(format!(
+                    "edit delta must be within ±{limit}"
+                )));
+            }
             return Err(ProjectError::invalid(format!(
                 "{kind} angles must be within ±3600 degrees"
             )));
