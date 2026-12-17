@@ -198,6 +198,17 @@ let pose = candidate.sample(seconds)?;
 
 An exact time match replaces only the delta and keeps the outgoing curve, including Bézier controls. New keys use a linear outgoing curve. The target must exist, but other manual keys and orphan tracks are preserved. The candidate is validated with the existing sidecar rules; rejection leaves the original graph untouched. These APIs do not read or write files.
 
+For explicit timeline edits, use these methods on `Graph`; each returns `Result<Graph, GraphError>` and leaves the receiver and files unchanged:
+
+| Method | Effect on a manual track |
+|---|---|
+| `with_inserted_adjustment_key(id, property, time, delta)` | Insert a linear key; reject an exact time collision instead of replacing. |
+| `with_moved_adjustment_key(id, property, from, to)` | Move an existing key with its delta and outgoing curve. Reject an occupied destination; a move to itself preserves the exact snapshot. |
+| `with_deleted_adjustment_key(id, property, time)` | Delete an existing key. If it was the last key, omit that track and omit the target entry if it has no other tracks. |
+| `with_adjustment_curve(id, property, time, curve)` | Set an existing key's outgoing `timeline::Curve`, including `Bezier([x1, y1, x2, y2])` controls. |
+
+Use finite normalized times in `[0, 1]`; no snapping to frame boundaries occurs. Lookup is by exact time on a manual track, not authored motion. Only the chosen node and property are edited; other tracks, including those for missing nodes, keep their values and curves. The same sidecar bounds apply to new deltas and curves.
+
 Use the candidate as the graph for sampling, rendering, and manual timeline lanes. Keep the pre-gesture graph or copy its optional `adjustment_bytes()` for cancellation and undo; store the committed candidate's bytes for redo or a later save. A loaded or restored snapshot retains its exact input bytes; a key edit creates newly encoded bytes. The caller owns gesture grouping and disk publication.
 
 ### Preview the stickman fixture

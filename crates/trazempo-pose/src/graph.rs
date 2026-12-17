@@ -4,6 +4,7 @@ mod adjustments;
 mod animation;
 mod edits;
 mod font;
+mod keys;
 mod shapes;
 
 pub use adjustments::AdjustmentProperty;

@@ -1,5 +1,5 @@
-use super::{Graph, GraphError, edits};
-use crate::timeline::{Channel, Curve, Key};
+use super::{Graph, GraphError, edits, keys::KeyEdit};
+use crate::timeline::Channel;
 use std::{collections::BTreeMap, sync::Arc};
 
 /// A property with an additive manual adjustment track.
@@ -43,6 +43,15 @@ impl Graph {
         time: f64,
         delta: f64,
     ) -> Result<Self, GraphError> {
+        self.edit_adjustment_key(id, property, KeyEdit::Upsert(time, delta))
+    }
+
+    pub(super) fn edit_adjustment_key(
+        &self,
+        id: &str,
+        property: AdjustmentProperty,
+        edit: KeyEdit,
+    ) -> Result<Self, GraphError> {
         if self.node(id).is_none() {
             return Err(GraphError::Invalid(format!(
                 "graph edit targets missing node '{id}'"
@@ -77,14 +86,19 @@ impl Graph {
         let mut keys = deltas
             .get(property)
             .map_or_else(Vec::new, |channel| channel.keys().to_vec());
-        let index = keys.partition_point(|key| key.0 < time);
-        if let Some(key) = keys.get_mut(index).filter(|key| key.0 == time) {
-            key.1 = delta;
-        } else {
-            keys.insert(index, Key(time, delta, Curve::Linear));
+        if !edit.apply(&mut keys)? {
+            return self.with_adjustments(self.adjustment_bytes());
         }
-        let channel = Channel::new(keys).map_err(|message| GraphError::Invalid(message.into()))?;
-        deltas.insert(property, &channel);
+        let channel;
+        if keys.is_empty() {
+            deltas.remove(property);
+            if deltas.is_empty() {
+                nodes.remove(id);
+            }
+        } else {
+            channel = Channel::new(keys).map_err(|message| GraphError::Invalid(message.into()))?;
+            deltas.insert(property, &channel);
+        }
         self.with_adjustments(Some(&edits::encode(nodes)?))
     }
 }
