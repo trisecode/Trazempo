@@ -19,6 +19,7 @@ const PORTRAIT: Canvas = Canvas {
 const EDITOR: &str = env!("CARGO_BIN_EXE_trazempo-editor");
 const SCENE: &str = r#"{"version":3,"canvas":{"width":8,"height":4},"duration":4,"fps":24,
     "nodes":[{"id":"left-wing","parent":"owl","order":0,
+        "motion":{"x":[[0,0,"hold"],[0.5,4,"hold"],[0.98,6,"hold"]]},
         "shape":{"geometry":{"kind":"rect","origin":[0,0],"size":[2,2]},"fill":[255,0,0,128]}},
         {"id":"owl","parent":null,"order":0},{"id":"sky","parent":null,"order":-1}]}"#;
 const EDITS: &str = r#"{"version":3,"nodes":[{"id":"left-wing","deltas":{"y":[[0,1,"hold"]]}}]}"#;
@@ -58,16 +59,16 @@ impl Drop for Project {
 #[test]
 fn resize_preserves_the_four_panes_and_recenters_fit() {
     let large = Layout::new(1200., 760.);
-    let small = Layout::new(840., 460.);
-    assert_eq!(large.layers, [0., 48., 212., 608.]);
-    assert_eq!(large.viewport, [213., 48., 766., 608.]);
-    assert_eq!(large.inspector, [980., 48., 220., 608.]);
-    assert_eq!(large.timeline, [0., 656., 1200., 104.]);
+    let small = Layout::new(840., 540.);
+    assert_eq!(large.layers, [0., 48., 212., 528.]);
+    assert_eq!(large.viewport, [213., 48., 766., 528.]);
+    assert_eq!(large.inspector, [980., 48., 220., 528.]);
+    assert_eq!(large.timeline, [0., 576., 1200., 184.]);
     assert_eq!(small.viewport, [213., 48., 406., 308.]);
     let fit = Zoom::default();
     assert_eq!(
-        fit.transform(LANDSCAPE, (766., 608.)).image,
-        [20., 122.5, 726., 363.]
+        fit.transform(LANDSCAPE, (766., 528.)).image,
+        [20., 82.5, 726., 363.]
     );
     assert_eq!(
         fit.transform(LANDSCAPE, (406., 308.)).image,
@@ -150,6 +151,24 @@ fn workspace_shows_actual_project_and_matches_native_export_pixels() {
     assert_eq!(native, &export.stdout[..8 * 4 * 4]);
     assert_eq!(&native[..4], &[0; 4]);
     assert_eq!(&native[8 * 4..8 * 4 + 4], &[128, 0, 0, 128]);
+    let mut pixels = vec![0; 8 * 4 * 4];
+    let stride = pixels.len();
+    assert_ne!(
+        export.stdout[..stride],
+        export.stdout[48 * stride..49 * stride]
+    );
+    assert_ne!(
+        export.stdout[48 * stride..49 * stride],
+        export.stdout[95 * stride..]
+    );
+    for frame in [95, 48, 1, 0] {
+        let x = workspace.ruler(840.).x(f64::from(frame) / 96.);
+        workspace.scrub(840., x, std::time::Duration::ZERO);
+        assert_eq!(workspace.preview.frame(), frame);
+        workspace.render_layers(&mut pixels).unwrap();
+        let offset = frame as usize * pixels.len();
+        assert_eq!(pixels, export.stdout[offset..offset + pixels.len()]);
+    }
     project.assert_unchanged(SCENE);
 }
 
@@ -162,7 +181,7 @@ fn cli_help_and_rejections_do_not_start_appkit() {
         assert_eq!(
             output.stdout,
             format!(
-                "{usage}\nOpen a v3 graph project on macOS. Use −, +, or Fit to frame the canvas.\nClick the canvas or layer tree to select. Use H and L to hide or lock layers in the editor.\n"
+                "{usage}\nOpen a v3 graph project on macOS. Use −, +, or Fit to frame the canvas.\nClick the canvas or layer tree to select. Use H and L to hide or lock layers in the editor.\nDrag the timeline ruler to seek, or use Back 1, Play / Pause, and Next 1.\n"
             )
             .as_bytes()
         );

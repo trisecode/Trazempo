@@ -2,6 +2,9 @@
 use super::workspace::{Layout, Rect, ViewTransform, Workspace, Zoom, ZoomAction};
 #[path = "selection_ui.rs"]
 mod selection_ui;
+#[path = "timeline_ui.rs"]
+mod timeline_ui;
+use super::workspace::timeline::Transport;
 use objc2::{
     AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, class, define_class, msg_send,
     rc::{Retained, autoreleasepool},
@@ -21,7 +24,9 @@ use std::{
     cell::{Cell, OnceCell},
     path::Path,
     ptr,
+    time::Instant,
 };
+use timeline_ui::TimelineView;
 use trazempo_pose::graph::{Canvas, Graph, VERSION};
 use trazempo_viewer::RenderResult;
 
@@ -42,9 +47,8 @@ struct Controls {
     marker_bounds: Cell<Option<Rect>>,
     layer_action: Cell<Option<isize>>,
     inspector: Retained<EditorView>,
-    timeline: Retained<EditorView>,
-    last: u32,
-    marks: Vec<(u32, Retained<NSTextField>)>,
+    timeline: Retained<TimelineView>,
+    transport: Cell<Option<Transport>>,
     buttons: [Retained<NSControl>; 3],
     scale: Retained<NSTextField>,
 }
@@ -70,6 +74,17 @@ define_class!(
         fn change_layer(&self, sender: &NSControl) {
             if let Some(ui) = self.ivars().get() {
                 ui.layer_action.set(Some(sender.tag()));
+            }
+        }
+
+        #[unsafe(method(changeTransport:))]
+        fn change_transport(&self, sender: &NSControl) {
+            if let Some(ui) = self.ivars().get() {
+                ui.transport.set(Some(match sender.tag() {
+                    0 => Transport::Back,
+                    1 => Transport::Toggle,
+                    _ => Transport::Next,
+                }));
             }
         }
 
@@ -107,7 +122,6 @@ impl EditorView {
 
     fn arrange(&self) {
         let Some(ui) = self.ivars().get() else { return };
-        let (width, _) = self.size();
         let layout = self.layout();
         let [_, _, w, h] = layout.viewport;
         ui.clip.setFrame(rect(layout.viewport));
@@ -119,10 +133,7 @@ impl EditorView {
             .scroll
             .setFrame(rect([0., 84., layout.layers[2], (h - 44.).max(0.)]));
         ui.inspector.setFrame(rect(layout.inspector));
-        ui.timeline.setFrame(rect(layout.timeline));
-        for (frame, label) in &ui.marks {
-            label.setFrame(rect([ruler_x(*frame, ui.last, width) - 8., 79., 58., 17.]));
-        }
+        ui.timeline.arrange(layout.timeline);
         let x = layout.inspector[0] - 185.;
         for (i, button) in ui.buttons.iter().enumerate() {
             button.setFrame(rect([
@@ -166,18 +177,8 @@ impl EditorView {
             [vx - 1., vy, 1., vh],
             [vx + vw, vy, 1., vh],
             [0., y, w, 1.],
-            [24., y + 72., w - 72., 1.],
         ] {
             fill(EDGE, rule);
-        }
-        for frame in (0..=ui.last).step_by(ui.last.div_ceil(96).max(1) as usize) {
-            fill(EDGE, [ruler_x(frame, ui.last, w), y + 68., 1., 4.]);
-        }
-        for (frame, _) in &ui.marks {
-            fill(
-                if *frame == 0 { MINT } else { MUTED },
-                [ruler_x(*frame, ui.last, w), y + 61., 1., 12.],
-            );
         }
     }
 }
@@ -193,14 +194,28 @@ fn position_marker(ui: &Controls, transform: &ViewTransform) {
 fn refresh_selection(root: &EditorView, ws: &Workspace, reveal: bool) -> RenderResult<()> {
     let ui = root.ivars().get().unwrap();
     ui.selection.sync(ws, reveal);
+    ui.timeline.sync_lanes(ws);
+    refresh_marker(root, ws)
+}
+
+fn refresh_marker(root: &EditorView, ws: &Workspace) -> RenderResult<()> {
+    let ui = root.ivars().get().unwrap();
     ui.marker_bounds.set(ws.selection_bounds()?);
     let [_, _, w, h] = root.layout().viewport;
     position_marker(ui, &ui.zoom.get().transform(ui.canvas, (w, h)));
     Ok(())
 }
 
-fn ruler_x(frame: u32, last: u32, width: f64) -> f64 {
-    24. + (width - 72.) * f64::from(frame) / f64::from(last.max(1))
+fn refresh_raster(ui: &Controls, ws: &Workspace) -> RenderResult<()> {
+    let len = (ui.canvas.width * ui.canvas.height * 4) as usize;
+    // AppKit owns this packed bitmap; drawing and writes are main-thread only.
+    let rgba = unsafe { std::slice::from_raw_parts_mut(ui.bitmap.bitmapData(), len) };
+    ws.render_layers(rgba)?;
+    if let Some(image) = ui.image.image() {
+        image.recache();
+    }
+    NSView::setNeedsDisplay(&ui.image, true);
+    Ok(())
 }
 
 pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
@@ -277,27 +292,7 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
             label(&inspector, value, [93., y, 111., 20.], 12., TEXT);
         }
         let selection = SelectionUi::new(&root, &clip, &inspector, &workspace);
-        let timeline = EditorView::new([0.; 4], mtm);
-        root.addSubview(&timeline);
-        label(&timeline, "TIMELINE", [16., 13., 80., 19.], 11., MINT);
-        label(
-            &timeline,
-            &format!("Frame 0 / {}   ·   {} fps", count - 1, graph.fps()),
-            [108., 13., 238., 19.],
-            12.,
-            MUTED,
-        );
-        let last = count - 1;
-        let marks = (0..last)
-            .step_by(last.div_ceil(6).max(1) as usize)
-            .chain([last])
-            .map(|frame| {
-                (
-                    frame,
-                    label(&timeline, &frame.to_string(), [0.; 4], 11., MUTED),
-                )
-            })
-            .collect();
+        let timeline = TimelineView::new(&root, &workspace, graph.fps());
         let buttons = [("−", "Zoom out"), ("+", "Zoom in"), ("Fit", "Fit canvas")]
             .map(|(title, name)| button(&root, title, name, sel!(changeZoom:)));
         for (i, button) in buttons.iter().enumerate() {
@@ -316,8 +311,7 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
             layer_action: Cell::new(None),
             inspector,
             timeline,
-            last,
-            marks,
+            transport: Cell::new(None),
             buttons,
             scale,
         });
@@ -326,41 +320,78 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
         window.center();
         window.makeKeyAndOrderFront(None);
         app.activate();
+        let ui = root.ivars().get().unwrap();
+        let clock = Instant::now();
+        let mut shown = 0;
+        let mut scrubbing = false;
         while window.isVisible() || window.isMiniaturized() || app.isHidden() {
-            autoreleasepool(|_| {
+            autoreleasepool(|_| -> RenderResult<()> {
+                let now = clock.elapsed();
+                if workspace.preview.playing() && (window.isMiniaturized() || app.isHidden()) {
+                    workspace.preview.toggle(now);
+                }
+                workspace.preview.tick(now);
+                let frame = workspace.preview.frame();
+                if frame != shown {
+                    refresh_raster(ui, &workspace)?;
+                    refresh_marker(&root, &workspace)?;
+                    shown = frame;
+                }
+                ui.timeline.update(frame, workspace.preview.playing());
                 app.updateWindows();
+                let until = workspace
+                    .preview
+                    .deadline()
+                    .map_or_else(NSDate::distantFuture, |at| {
+                        NSDate::dateWithTimeIntervalSinceNow(
+                            at.saturating_sub(clock.elapsed()).as_secs_f64(),
+                        )
+                    });
                 let Some(event) = app.nextEventMatchingMask_untilDate_inMode_dequeue(
                     NSEventMask::Any,
-                    Some(&NSDate::distantFuture()),
+                    Some(&until),
                     unsafe { NSDefaultRunLoopMode },
                     true,
                 ) else {
-                    return Ok::<_, Box<dyn std::error::Error>>(());
+                    return Ok(());
                 };
-                app.sendEvent(&event);
-                let ui = root.ivars().get().unwrap();
-                if event.r#type() == NSEventType::LeftMouseDown
-                    && event.windowNumber() == window.windowNumber()
-                {
+                let kind = event.r#type();
+                let own_mouse = event.windowNumber() == window.windowNumber()
+                    && matches!(
+                        kind,
+                        NSEventType::LeftMouseDown
+                            | NSEventType::LeftMouseDragged
+                            | NSEventType::LeftMouseUp
+                    );
+                if own_mouse {
                     let p = root.convertPoint_fromView(event.locationInWindow(), None);
+                    if kind == NSEventType::LeftMouseDown {
+                        scrubbing = window.isKeyWindow() && ui.timeline.ruler_hit(p.y);
+                    }
+                    if scrubbing {
+                        workspace.scrub(root.size().0, p.x, clock.elapsed());
+                        scrubbing = kind != NSEventType::LeftMouseUp;
+                        return Ok(());
+                    }
                     let [x, y, w, h] = root.layout().viewport;
-                    if p.x >= x && p.x < x + w && p.y >= y && p.y < y + h {
+                    if kind == NSEventType::LeftMouseDown
+                        && p.x >= x
+                        && p.x < x + w
+                        && p.y >= y
+                        && p.y < y + h
+                    {
                         workspace
                             .pick(&ui.zoom.get().transform(canvas, (w, h)), (p.x - x, p.y - y))?;
-                        return refresh_selection(&root, &workspace, true);
+                        refresh_selection(&root, &workspace, true)?;
                     }
+                }
+                app.sendEvent(&event);
+                if let Some(action) = ui.transport.take() {
+                    workspace.transport(action, clock.elapsed());
                 }
                 if let Some(tag) = ui.layer_action.take() {
                     if ui.selection.apply(tag, &mut workspace) {
-                        let len = (canvas.width * canvas.height * 4) as usize;
-                        // AppKit owns this packed bitmap; all drawing and access are on the main thread.
-                        let rgba =
-                            unsafe { std::slice::from_raw_parts_mut(ui.bitmap.bitmapData(), len) };
-                        workspace.render_layers(rgba)?;
-                        if let Some(image) = ui.image.image() {
-                            image.recache();
-                        }
-                        NSView::setNeedsDisplay(&ui.image, true);
+                        refresh_raster(ui, &workspace)?;
                     }
                     refresh_selection(&root, &workspace, tag < 0 || tag % 3 == 0)?;
                 }
@@ -384,13 +415,7 @@ fn button(root: &EditorView, title: &str, name: &str, action: Sel) -> Retained<N
     control
 }
 
-fn label(
-    parent: &EditorView,
-    text: &str,
-    frame: Rect,
-    size: f64,
-    rgb: u32,
-) -> Retained<NSTextField> {
+fn label(parent: &NSView, text: &str, frame: Rect, size: f64, rgb: u32) -> Retained<NSTextField> {
     let text = NSString::from_str(text);
     let label = NSTextField::labelWithString(&text, parent.mtm());
     let weight: f64 = if size == 11. || size >= 16. { 0.23 } else { 0. };

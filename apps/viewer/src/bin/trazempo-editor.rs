@@ -13,7 +13,8 @@ fn main() -> ExitCode {
     match args.as_slice() {
         [help] if help == "--help" || help == "-h" => println!(
             "{USAGE}\n\nOpen a v3 graph project on macOS. Use −, +, or Fit to frame the canvas.\n\
-             Click the canvas or layer tree to select. Use H and L to hide or lock layers in the editor."
+             Click the canvas or layer tree to select. Use H and L to hide or lock layers in the editor.\n\
+             Drag the timeline ruler to seek, or use Back 1, Play / Pause, and Next 1."
         ),
         [project] if !project.as_encoded_bytes().starts_with(b"-") => {
             let path = Path::new(project);

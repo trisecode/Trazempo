@@ -7,6 +7,9 @@ use trazempo_viewer::{
     graph_stage::editor as raster,
 };
 
+#[path = "timeline.rs"]
+pub mod timeline;
+
 pub type Rect = [f64; 4];
 
 pub struct Layout {
@@ -17,10 +20,10 @@ pub struct Layout {
 }
 
 impl Layout {
-    pub const MIN_SIZE: (f64, f64) = (840., 460.);
+    pub const MIN_SIZE: (f64, f64) = (840., 540.);
 
     pub fn new(width: f64, height: f64) -> Self {
-        let (top, bottom, left, right) = (48., 104., 212., 220.);
+        let (top, bottom, left, right) = (48., 184., 212., 220.);
         let middle = (height - top - bottom).max(0.);
         Self {
             layers: [0., top, left, middle],

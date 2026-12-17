@@ -80,6 +80,11 @@ pub(super) fn load(dir: &Path) -> Result<BTreeMap<String, NodeMotion>, GraphErro
 }
 
 impl Graph {
+    /// Read-only, validated adjustment channels loaded from the sidecar.
+    pub fn edit_motion(&self, id: &str) -> Option<&NodeMotion> {
+        self.edits.get(id)
+    }
+
     /// One diagnostic per sidecar ID absent from the scene, in ascending ID order.
     pub fn warnings(&self) -> impl Iterator<Item = String> + '_ {
         self.edits

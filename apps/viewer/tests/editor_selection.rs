@@ -63,8 +63,11 @@ fn picks_paint_not_bounds_in_sampled_draw_order_at_fit_and_zoom() {
         let [x, y, w, h] = ws.selection_bounds().unwrap().unwrap();
         assert!(x <= 19. && y <= 19. && x + w >= 27. && y + h >= 31.);
     }
-    ws.preview.step(true);
-    ws.preview.step(true);
+    let rotated_bounds = ws.selection_bounds().unwrap().unwrap();
+    ws.scrub(840., ws.ruler(840.).x(0.5), std::time::Duration::ZERO);
+    assert_eq!(ws.selected_id(), Some("wing"));
+    let moved_bounds = ws.selection_bounds().unwrap().unwrap();
+    assert!(moved_bounds[0] > rotated_bounds[0]);
     click(&mut ws, Zoom::default(), (22.5, 25.5));
     assert_eq!(ws.selected_id(), Some("back"));
     click(&mut ws, Zoom::default(), (34.5, 19.5));

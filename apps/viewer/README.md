@@ -94,7 +94,11 @@ Pass a project directory containing `graph.json` and, optionally, `graph-edits.j
 
 Click a painted object to select the frontmost visible, unlocked layer at that pixel. Click empty canvas space to clear it. The Layers pane scrolls to the selected row, the Inspector shows its exact ID, and the canvas outlines its painted bounds. Click a layer or group name directly, or click **Select Parent** in the Inspector to move from a detail (such as the owl’s wing feathers) to its group.
 
-Click **H** beside a layer to hide it or **L** to lock it. Both apply to descendants. Locked layers stay visible but neither they nor their descendants can be selected; clicking through them can select paint behind them. Toggle the original button off to restore availability. These settings last only for the current window: the editor does not save or change the project, and its selections, visibility, and zoom do not affect `graph-frames` output. Use the existing `graph-viewer` for playback.
+Click **H** beside a layer to hide it or **L** to lock it. Both apply to descendants. Locked layers stay visible but neither they nor their descendants can be selected; clicking through them can select paint behind them. Toggle the original button off to restore availability. These settings last only for the current window: the editor does not save or change the project, and its selections, visibility, and zoom do not affect `graph-frames` output.
+
+Use **Back 1** and **Next 1** to pause and step by one frame. **Play** becomes **Pause** during playback; playback stops on the last exported frame, and playing again from there starts at frame 0. Click or drag the timeline ruler to pause and scrub; dragging past either end holds the first or last frame. The four-second owl scene spans frames **0–95 at 24 fps**.
+
+Select a layer to show its X, Y, Rotation, Scale, and Opacity lanes. Generated motion keys appear as mint squares in the upper half of a lane; manual adjustment keys appear as amber bars in the lower half, even when both are at the same time. Lanes show the selected node’s own keys, not inherited motion. The canvas and selection outline follow the current frame.
 
 ## Offscreen renderer comparison
 
