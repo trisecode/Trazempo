@@ -12,8 +12,8 @@ S7. “Usar la misma pose en el visor y la exportación” — “Integrar el ev
 S8. “Exportar y verificar el corto de prueba” — “4 s, 24 fps, 96 PNG y MP4 Full HD. Comparar poses del visor y la exportación, inspeccionar el giro y el saludo, y repetir a 8 s para comprobar la corrección.”
 
 ## Tasks
-T1 · S1 · running · inline · pending
-T2 · S2 · pending · inline · pending
+T1 · S1 · done · inline · f867e68 (2 characterization tests passed)
+T2 · S2 · running · inline · pending
 T3 · S3 · pending · inline · pending
 T4 · S4 · pending · inline · pending
 T5 · S5 · pending · integration · pending

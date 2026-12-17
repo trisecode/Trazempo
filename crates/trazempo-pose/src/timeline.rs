@@ -1,0 +1,67 @@
+//! Stateless channels in normalized time. The left key owns each segment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Curve {
+    Linear,
+    Hold,
+}
+
+impl Curve {
+    fn weight(self, t: f64) -> f64 {
+        match self {
+            Self::Linear => t,
+            Self::Hold => 0.,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Key<T>(pub f64, pub T, pub Curve);
+
+pub trait Value: Copy {
+    fn finite(self) -> bool;
+    fn mix(self, other: Self, t: f64) -> Self;
+}
+impl Value for f64 {
+    fn finite(self) -> bool {
+        self.is_finite()
+    }
+    fn mix(self, other: Self, t: f64) -> Self {
+        self * (1. - t) + other * t
+    }
+}
+impl<const N: usize> Value for [f64; N] {
+    fn finite(self) -> bool {
+        self.into_iter().all(f64::is_finite)
+    }
+    fn mix(self, other: Self, t: f64) -> Self {
+        std::array::from_fn(|i| self[i].mix(other[i], t))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Channel<T>(Vec<Key<T>>);
+impl<T: Value> Channel<T> {
+    pub fn new(keys: Vec<Key<T>>) -> Result<Self, &'static str> {
+        if keys.is_empty()
+            || keys
+                .iter()
+                .any(|k| !(0.0..=1.0).contains(&k.0) || !k.1.finite())
+            || keys.windows(2).any(|w| w[0].0 >= w[1].0)
+        {
+            return Err("expected finite keys with strictly increasing times in [0, 1]");
+        }
+        Ok(Self(keys))
+    }
+    /// Hold the nearest endpoint outside the keyed interval.
+    pub fn sample(&self, progress: f64) -> T {
+        let next = self.0.partition_point(|k| k.0 <= progress);
+        if next == 0 {
+            return self.0[0].1;
+        }
+        let Key(start, from, curve) = self.0[next - 1];
+        let Some(&Key(end, to, _)) = self.0.get(next) else {
+            return from;
+        };
+        from.mix(to, curve.weight((progress - start) / (end - start)))
+    }
+}
