@@ -1,0 +1,207 @@
+//! Routes AppKit events to the editor controller without storing project data in views.
+use super::*;
+use objc2_app_kit::NSEvent;
+use std::time::Duration;
+
+#[derive(Default)]
+pub(super) struct Input {
+    scrubbing: bool,
+}
+
+impl Input {
+    pub fn refresh(
+        &mut self,
+        root: &EditorView,
+        window: &NSWindow,
+        ws: &mut Workspace,
+        shown: &mut (u32, bool),
+    ) {
+        let ui = root.ivars().get().unwrap();
+        if ws.dragging() && (!window.isKeyWindow() || ws.drag_view_changed(root.viewport(ui))) {
+            cancel_drag(root, ws);
+        }
+        let (frame, playing) = (ws.preview.frame(), ws.preview.playing());
+        if frame != shown.0 {
+            if let Err(error) = refresh_raster(ui, ws) {
+                ws.seek_frame(shown.0);
+                report(ui, refresh_pose(root, ws));
+                ui.editing
+                    .feedback(Some(&format!("Frame {frame} unavailable: {error}")), "");
+                *shown = (shown.0, false);
+                return;
+            }
+        }
+        if (frame, playing) != *shown {
+            ui.editing.end_field_edit(window);
+            if playing != shown.1 {
+                ui.editing.context(ws);
+            }
+            report(ui, refresh_pose(root, ws));
+            *shown = (frame, playing);
+        }
+    }
+
+    pub fn intercept(
+        &mut self,
+        root: &EditorView,
+        window: &NSWindow,
+        ws: &mut Workspace,
+        event: &NSEvent,
+        now: Duration,
+    ) -> bool {
+        let ui = root.ivars().get().unwrap();
+        let kind = event.r#type();
+        if kind == NSEventType::KeyDown
+            && event.keyCode() == 53
+            && ws.dragging()
+            && window.isKeyWindow()
+        {
+            cancel_drag(root, ws);
+            return true;
+        }
+        if !matches!(
+            kind,
+            NSEventType::LeftMouseDown | NSEventType::LeftMouseDragged | NSEventType::LeftMouseUp
+        ) || event.windowNumber() != window.windowNumber()
+        {
+            return false;
+        }
+        let p = root.convertPoint_fromView(event.locationInWindow(), None);
+        let [x, y, _, _] = root.layout().viewport;
+        let point = (p.x - x, p.y - y);
+        if ws.dragging() && kind != NSEventType::LeftMouseDown {
+            let result = ws.drag_to(point);
+            let ending = kind == NSEventType::LeftMouseUp;
+            let rejected = ws.drag_rejected();
+            let committed = ending && ws.finish_drag();
+            if let Err(error) = &result {
+                ui.editing.feedback(Some(&error.to_string()), "");
+            } else if committed {
+                ui.editing
+                    .feedback(None, "Adjustment keyed at the current frame.");
+            } else if ending && !rejected {
+                ui.editing.context(ws);
+            } else if !rejected {
+                ui.editing
+                    .feedback(None, "Release to key this pose. Esc cancels.");
+            }
+            if ending || matches!(result, Ok(true)) {
+                report(ui, refresh_edit(root, ws));
+            }
+            return true;
+        }
+        if kind == NSEventType::LeftMouseDown {
+            self.scrubbing = window.isKeyWindow() && ui.timeline.ruler_hit(p.y);
+            if self.scrubbing {
+                ui.editing.end_field_edit(window);
+            }
+        }
+        if self.scrubbing {
+            ws.scrub(root.size().0, p.x, now);
+            self.scrubbing = kind != NSEventType::LeftMouseUp;
+            return true;
+        }
+        let view = root.viewport(ui);
+        if kind != NSEventType::LeftMouseDown || !view.in_viewport(point) {
+            return false;
+        }
+        ui.editing.end_field_edit(window);
+        if window.isKeyWindow() {
+            match ws.begin_drag(view, point) {
+                Ok(true) => {
+                    ui.editing.sync(ws);
+                    ui.editing
+                        .feedback(None, "Release to key this pose. Esc cancels.");
+                    return true;
+                }
+                Err(error) => {
+                    ui.editing.feedback(Some(&error.to_string()), "");
+                    return true;
+                }
+                Ok(false) => {}
+            }
+        }
+        let result = ws
+            .pick(&view, point)
+            .and_then(|()| refresh_selection(root, ws, true));
+        ui.editing.context(ws);
+        report(ui, result);
+        false
+    }
+
+    pub fn actions(
+        &mut self,
+        root: &EditorView,
+        window: &NSWindow,
+        ws: &mut Workspace,
+        now: Duration,
+    ) {
+        let ui = root.ivars().get().unwrap();
+        if let Some(action) = ui.transport.take() {
+            ui.editing.end_field_edit(window);
+            if ws.dragging() {
+                cancel_drag(root, ws);
+            }
+            ws.transport(action, now);
+            ui.editing.context(ws);
+        }
+        if let Some(tag) = ui.layer_action.take() {
+            ui.editing.end_field_edit(window);
+            if ws.dragging() {
+                cancel_drag(root, ws);
+            }
+            let redraw = ui.selection.apply(tag, ws);
+            ui.editing.context(ws);
+            let result = if redraw {
+                refresh_raster(ui, ws)
+            } else {
+                Ok(())
+            }
+            .and_then(|()| refresh_selection(root, ws, tag < 0 || tag % 3 == 0));
+            report(ui, result);
+        }
+        if let Some(action) = ui.edit_action.take() {
+            ui.editing.end_field_edit(window);
+            let (result, success) = match action {
+                EditAction::Value(property, text) => (
+                    ws.edit_value(property, &text),
+                    "Adjustment keyed at the current frame.",
+                ),
+                EditAction::Undo => (ws.undo(), "Adjustment undone."),
+                EditAction::Redo => (ws.redo(), "Adjustment redone."),
+            };
+            match result {
+                Ok(true) => {
+                    ui.editing.feedback(None, success);
+                    report(ui, refresh_edit(root, ws));
+                }
+                Ok(false) => ui.editing.sync(ws),
+                Err(error) => {
+                    ui.editing.sync(ws);
+                    ui.editing.feedback(Some(&error.to_string()), "");
+                }
+            }
+        }
+    }
+}
+
+fn cancel_drag(root: &EditorView, ws: &mut Workspace) {
+    let ui = root.ivars().get().unwrap();
+    if ws.cancel_drag() {
+        ui.editing.feedback(None, "Drag canceled. Pose unchanged.");
+        report(ui, refresh_edit(root, ws));
+    }
+}
+
+fn refresh_edit(root: &EditorView, ws: &mut Workspace) -> RenderResult<()> {
+    let ui = root.ivars().get().unwrap();
+    refresh_raster(ui, ws)?;
+    ui.timeline.sync_lanes(ws);
+    refresh_pose(root, ws)
+}
+
+fn report(ui: &Controls, result: RenderResult<()>) {
+    if let Err(error) = result {
+        ui.editing.feedback(Some(&error.to_string()), "");
+    }
+}

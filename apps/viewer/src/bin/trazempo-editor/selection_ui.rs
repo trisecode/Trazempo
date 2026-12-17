@@ -83,18 +83,8 @@ impl SelectionUi {
             })
             .collect();
         body.setFrameSize(NSSize::new(width, height));
-        // NSScrollView and NSButton are available without enabling more bindings.
-        let scroll: Retained<NSView> = unsafe { msg_send![class!(NSScrollView), new] };
-        unsafe {
-            let _: () = msg_send![&scroll, setDrawsBackground: false];
-            let _: () = msg_send![&scroll, setHasHorizontalScroller: true];
-            let _: () = msg_send![&scroll, setHasVerticalScroller: true];
-            let _: () = msg_send![&scroll, setAutohidesScrollers: true];
-            let _: () = msg_send![&scroll, setDocumentView: &*body];
-        }
-        root.addSubview(&scroll);
-        label(inspector, "SELECTION", [16., 241., 188., 18.], 10., MINT);
-        let id = label(inspector, "No selection", [16., 259., 190., 20.], 12., TEXT);
+        let scroll = scroll_view(root, &body, true);
+        let id = label(inspector, "No selection", [16., 36., 186., 20.], 12., TEXT);
         id.setSelectable(true);
         let parent = layer_button(
             root,
@@ -102,7 +92,7 @@ impl SelectionUi {
             "Select Parent",
             "Select Parent",
             SELECT_PARENT,
-            [16., 281., 112., 23.],
+            [16., 58., 112., 23.],
         );
         parent.setEnabled(false);
         let marker = Marker::new(root.mtm());
@@ -211,7 +201,7 @@ define_class!(
     #[unsafe(super(NSView))]
     #[name = "TrazempoSelectionMarker"]
     #[thread_kind = MainThreadOnly]
-    #[ivars = Cell<Option<Rect>>]
+    #[ivars = Cell<(Option<Rect>, Option<editing_ui::Handles>)>]
     pub(super) struct Marker;
 
     impl Marker {
@@ -220,12 +210,16 @@ define_class!(
 
         #[unsafe(method(drawRect:))]
         fn draw(&self, _: NSRect) {
-            if let Some([x, y, w, h]) = self.ivars().get() {
+            let (bounds, handles) = self.ivars().get();
+            if let Some([x, y, w, h]) = bounds {
                 let frame = rect([x - 1., y - 1., w + 2., h + 2.]);
                 color(GRAPHITE).setFill();
                 NSFrameRectWithWidth(frame, 3.);
                 color(MINT).setFill();
                 NSFrameRectWithWidth(rect([x, y, w.max(1.), h.max(1.)]), 1.);
+            }
+            if let Some(handles) = handles {
+                editing_ui::paint_handles(handles);
             }
         }
     }
@@ -233,12 +227,12 @@ define_class!(
 
 impl Marker {
     fn new(mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(Cell::new(None));
+        let this = Self::alloc(mtm).set_ivars(Cell::new((None, None)));
         unsafe { msg_send![super(this), initWithFrame: rect([0.; 4])] }
     }
 
-    pub fn update(&self, bounds: Option<Rect>) {
-        self.ivars().set(bounds);
+    pub fn update(&self, bounds: Option<Rect>, handles: Option<editing_ui::Handles>) {
+        self.ivars().set((bounds, handles));
         self.setNeedsDisplay(true);
     }
 }

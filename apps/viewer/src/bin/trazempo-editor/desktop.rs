@@ -1,10 +1,17 @@
 //! AppKit adapter: native controls and display-only composition of the graph raster.
-use super::workspace::{Layout, Rect, ViewTransform, Workspace, Zoom, ZoomAction};
+use super::workspace::{
+    Layout, Rect, ViewTransform, Workspace, Zoom, ZoomAction, editing::project_handles,
+};
+#[path = "editing_ui.rs"]
+mod editing_ui;
+#[path = "input.rs"]
+mod input;
 #[path = "selection_ui.rs"]
 mod selection_ui;
 #[path = "timeline_ui.rs"]
 mod timeline_ui;
 use super::workspace::timeline::Transport;
+use editing_ui::{EditAction, EditingUi, property_for_sender};
 use objc2::{
     AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, class, define_class, msg_send,
     rc::{Retained, autoreleasepool},
@@ -27,7 +34,10 @@ use std::{
     time::Instant,
 };
 use timeline_ui::TimelineView;
-use trazempo_pose::graph::{Canvas, Graph, VERSION};
+use trazempo_pose::{
+    Point,
+    graph::{Canvas, Graph, VERSION},
+};
 use trazempo_viewer::RenderResult;
 
 const GRAPHITE: u32 = 0x121417;
@@ -46,7 +56,10 @@ struct Controls {
     selection: SelectionUi,
     marker_bounds: Cell<Option<Rect>>,
     layer_action: Cell<Option<isize>>,
-    inspector: Retained<EditorView>,
+    handle_pivot: Cell<Option<Point>>,
+    inspector: Retained<NSView>,
+    editing: EditingUi,
+    edit_action: Cell<Option<EditAction>>,
     timeline: Retained<TimelineView>,
     transport: Cell<Option<Transport>>,
     buttons: [Retained<NSControl>; 3],
@@ -74,6 +87,20 @@ define_class!(
         fn change_layer(&self, sender: &NSControl) {
             if let Some(ui) = self.ivars().get() {
                 ui.layer_action.set(Some(sender.tag()));
+            }
+        }
+
+        #[unsafe(method(changeValue:))]
+        fn change_value(&self, sender: &NSTextField) {
+            if let (Some(ui), Some(property)) = (self.ivars().get(), property_for_sender(sender)) {
+                ui.edit_action.set(Some(EditAction::Value(property, sender.stringValue().to_string())));
+            }
+        }
+
+        #[unsafe(method(changeHistory:))]
+        fn change_history(&self, sender: &NSControl) {
+            if let Some(ui) = self.ivars().get() {
+                ui.edit_action.set(Some(if sender.tag() == 0 { EditAction::Undo } else { EditAction::Redo }));
             }
         }
 
@@ -118,6 +145,11 @@ impl EditorView {
     fn layout(&self) -> Layout {
         let (w, h) = self.size();
         Layout::new(w, h)
+    }
+
+    fn viewport(&self, ui: &Controls) -> ViewTransform {
+        let [_, _, w, h] = self.layout().viewport;
+        ui.zoom.get().transform(ui.canvas, (w, h))
     }
 
     fn arrange(&self) {
@@ -188,6 +220,9 @@ fn position_marker(ui: &Controls, transform: &ViewTransform) {
         ui.marker_bounds
             .get()
             .and_then(|r| transform.visible_bounds(r)),
+        ui.handle_pivot
+            .get()
+            .and_then(|p| project_handles(transform, p)),
     );
 }
 
@@ -195,22 +230,25 @@ fn refresh_selection(root: &EditorView, ws: &Workspace, reveal: bool) -> RenderR
     let ui = root.ivars().get().unwrap();
     ui.selection.sync(ws, reveal);
     ui.timeline.sync_lanes(ws);
-    refresh_marker(root, ws)
+    refresh_pose(root, ws)
 }
 
-fn refresh_marker(root: &EditorView, ws: &Workspace) -> RenderResult<()> {
+fn refresh_pose(root: &EditorView, ws: &Workspace) -> RenderResult<()> {
     let ui = root.ivars().get().unwrap();
-    ui.marker_bounds.set(ws.selection_bounds()?);
-    let [_, _, w, h] = root.layout().viewport;
-    position_marker(ui, &ui.zoom.get().transform(ui.canvas, (w, h)));
-    Ok(())
+    let bounds = ws.selection_bounds();
+    ui.marker_bounds
+        .set(bounds.as_ref().ok().copied().flatten());
+    ui.handle_pivot.set(ws.handle_pivot()?);
+    position_marker(ui, &root.viewport(ui));
+    ui.editing.sync(ws);
+    bounds.map(|_| ())
 }
 
-fn refresh_raster(ui: &Controls, ws: &Workspace) -> RenderResult<()> {
+fn refresh_raster(ui: &Controls, ws: &mut Workspace) -> RenderResult<()> {
     let len = (ui.canvas.width * ui.canvas.height * 4) as usize;
     // AppKit owns this packed bitmap; drawing and writes are main-thread only.
     let rgba = unsafe { std::slice::from_raw_parts_mut(ui.bitmap.bitmapData(), len) };
-    ws.render_layers(rgba)?;
+    ws.copy_frame(rgba)?;
     if let Some(image) = ui.image.image() {
         image.recache();
     }
@@ -252,69 +290,7 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
         let (w, h) = Layout::MIN_SIZE;
         window.setContentMinSize(NSSize::new(w, h));
         window.setTitle(&NSString::from_str(&format!("{name} — Trazempo Editor")));
-        let root = EditorView::new(frame, mtm);
-        let canvas = graph.canvas();
-        let count = workspace.preview.frame_count();
-        let pixels = workspace.preview.render()?;
-        let clip = NSView::initWithFrame(NSView::alloc(mtm), rect([0.; 4]));
-        clip.setClipsToBounds(true);
-        root.addSubview(&clip);
-        let (image, bitmap) = image_view(canvas, pixels, mtm)?;
-        clip.addSubview(&image);
-
-        label(&root, "Trazempo", [16., 14., 82., 23.], 16., TEXT);
-        label(&root, "GRAPH WORKSPACE", [108., 17., 150., 16.], 10., MUTED);
-        label(&root, "LAYERS", [16., 61., 64., 19.], 11., MINT);
-        label(
-            &root,
-            "H Hide  ·  L Lock",
-            [82., 61., 120., 19.],
-            11.,
-            MUTED,
-        );
-        let inspector = EditorView::new([0.; 4], mtm);
-        root.addSubview(&inspector);
-        label(&inspector, "INSPECTOR", [16., 13., 186., 19.], 11., MINT);
-        label(&inspector, "PROJECT", [16., 47., 186., 18.], 10., MUTED);
-        label(&inspector, &name, [16., 67., 186., 22.], 16., TEXT);
-        for (i, (key, value)) in [
-            ("Format", format!("Graph v{VERSION}")),
-            ("Canvas", format!("{} × {} px", canvas.width, canvas.height)),
-            ("Duration", format!("{} s", graph.duration())),
-            ("Frame rate", format!("{} fps", graph.fps())),
-            ("Frames", count.to_string()),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let y = 108. + i as f64 * 27.;
-            label(&inspector, key, [16., y, 75., 20.], 12., MUTED);
-            label(&inspector, value, [93., y, 111., 20.], 12., TEXT);
-        }
-        let selection = SelectionUi::new(&root, &clip, &inspector, &workspace);
-        let timeline = TimelineView::new(&root, &workspace, graph.fps());
-        let buttons = [("−", "Zoom out"), ("+", "Zoom in"), ("Fit", "Fit canvas")]
-            .map(|(title, name)| button(&root, title, name, sel!(changeZoom:)));
-        for (i, button) in buttons.iter().enumerate() {
-            button.setTag(i as isize);
-            root.addSubview(button);
-        }
-        let scale = label(&root, "", [0.; 4], 12., MINT);
-        let _ = root.ivars().set(Controls {
-            canvas,
-            zoom: Cell::new(Zoom::default()),
-            clip,
-            image,
-            bitmap,
-            selection,
-            marker_bounds: Cell::new(None),
-            layer_action: Cell::new(None),
-            inspector,
-            timeline,
-            transport: Cell::new(None),
-            buttons,
-            scale,
-        });
+        let root = mount_workspace(frame, &mut workspace, graph, &name, mtm)?;
         window.setContentView(Some(&root));
         root.arrange();
         window.center();
@@ -322,8 +298,8 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
         app.activate();
         let ui = root.ivars().get().unwrap();
         let clock = Instant::now();
-        let mut shown = 0;
-        let mut scrubbing = false;
+        let mut shown = (0, false);
+        let mut input = input::Input::default();
         while window.isVisible() || window.isMiniaturized() || app.isHidden() {
             autoreleasepool(|_| -> RenderResult<()> {
                 let now = clock.elapsed();
@@ -331,13 +307,9 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
                     workspace.preview.toggle(now);
                 }
                 workspace.preview.tick(now);
-                let frame = workspace.preview.frame();
-                if frame != shown {
-                    refresh_raster(ui, &workspace)?;
-                    refresh_marker(&root, &workspace)?;
-                    shown = frame;
-                }
-                ui.timeline.update(frame, workspace.preview.playing());
+                input.refresh(&root, &window, &mut workspace, &mut shown);
+                ui.timeline
+                    .update(workspace.preview.frame(), workspace.preview.playing());
                 app.updateWindows();
                 let until = workspace
                     .preview
@@ -355,51 +327,119 @@ pub fn run(graph: &Graph, project: &Path) -> RenderResult<()> {
                 ) else {
                     return Ok(());
                 };
-                let kind = event.r#type();
-                let own_mouse = event.windowNumber() == window.windowNumber()
-                    && matches!(
-                        kind,
-                        NSEventType::LeftMouseDown
-                            | NSEventType::LeftMouseDragged
-                            | NSEventType::LeftMouseUp
-                    );
-                if own_mouse {
-                    let p = root.convertPoint_fromView(event.locationInWindow(), None);
-                    if kind == NSEventType::LeftMouseDown {
-                        scrubbing = window.isKeyWindow() && ui.timeline.ruler_hit(p.y);
-                    }
-                    if scrubbing {
-                        workspace.scrub(root.size().0, p.x, clock.elapsed());
-                        scrubbing = kind != NSEventType::LeftMouseUp;
-                        return Ok(());
-                    }
-                    let [x, y, w, h] = root.layout().viewport;
-                    if kind == NSEventType::LeftMouseDown
-                        && p.x >= x
-                        && p.x < x + w
-                        && p.y >= y
-                        && p.y < y + h
-                    {
-                        workspace
-                            .pick(&ui.zoom.get().transform(canvas, (w, h)), (p.x - x, p.y - y))?;
-                        refresh_selection(&root, &workspace, true)?;
-                    }
+                if !input.intercept(&root, &window, &mut workspace, &event, clock.elapsed()) {
+                    app.sendEvent(&event);
                 }
-                app.sendEvent(&event);
-                if let Some(action) = ui.transport.take() {
-                    workspace.transport(action, clock.elapsed());
-                }
-                if let Some(tag) = ui.layer_action.take() {
-                    if ui.selection.apply(tag, &mut workspace) {
-                        refresh_raster(ui, &workspace)?;
-                    }
-                    refresh_selection(&root, &workspace, tag < 0 || tag % 3 == 0)?;
-                }
+                input.actions(&root, &window, &mut workspace, clock.elapsed());
                 Ok(())
             })?;
         }
         Ok(())
     })
+}
+
+fn mount_workspace(
+    frame: Rect,
+    workspace: &mut Workspace,
+    graph: &Graph,
+    name: &str,
+    mtm: MainThreadMarker,
+) -> RenderResult<Retained<EditorView>> {
+    let root = EditorView::new(frame, mtm);
+    let canvas = graph.canvas();
+    let count = workspace.preview.frame_count();
+    let pixels = workspace.preview.render()?;
+    let clip = NSView::initWithFrame(NSView::alloc(mtm), rect([0.; 4]));
+    clip.setClipsToBounds(true);
+    root.addSubview(&clip);
+    let (image, bitmap) = image_view(canvas, pixels, mtm)?;
+    clip.addSubview(&image);
+
+    label(&root, "Trazempo", [16., 14., 82., 23.], 16., TEXT);
+    label(&root, "GRAPH WORKSPACE", [108., 17., 150., 16.], 10., MUTED);
+    label(&root, "LAYERS", [16., 61., 64., 19.], 11., MINT);
+    label(
+        &root,
+        "H Hide  ·  L Lock",
+        [82., 61., 120., 19.],
+        11.,
+        MUTED,
+    );
+    let inspector_body = EditorView::new([0., 0., 206., 516.], mtm);
+    let inspector = scroll_view(&root, &inspector_body, false);
+    label(
+        &inspector_body,
+        "INSPECTOR",
+        [16., 13., 186., 19.],
+        11.,
+        MINT,
+    );
+    label(
+        &inspector_body,
+        "PROJECT",
+        [16., 321., 186., 18.],
+        10.,
+        MUTED,
+    );
+    label(&inspector_body, name, [16., 343., 186., 22.], 16., TEXT);
+    for (i, (key, value)) in [
+        ("Format", format!("Graph v{VERSION}")),
+        ("Canvas", format!("{} × {} px", canvas.width, canvas.height)),
+        ("Duration", format!("{} s", graph.duration())),
+        ("Frame rate", format!("{} fps", graph.fps())),
+        ("Frames", count.to_string()),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 379. + i as f64 * 25.;
+        label(&inspector_body, key, [16., y, 75., 20.], 12., MUTED);
+        label(&inspector_body, value, [93., y, 111., 20.], 12., TEXT);
+    }
+    let selection = SelectionUi::new(&root, &clip, &inspector_body, workspace);
+    let editing = EditingUi::new(&root, &inspector_body);
+    editing.sync(workspace);
+    let timeline = TimelineView::new(&root, workspace, graph.fps());
+    let buttons = [("−", "Zoom out"), ("+", "Zoom in"), ("Fit", "Fit canvas")]
+        .map(|(title, name)| button(&root, title, name, sel!(changeZoom:)));
+    for (i, button) in buttons.iter().enumerate() {
+        button.setTag(i as isize);
+        root.addSubview(button);
+    }
+    let scale = label(&root, "", [0.; 4], 12., MINT);
+    let _ = root.ivars().set(Controls {
+        canvas,
+        zoom: Cell::new(Zoom::default()),
+        clip,
+        image,
+        bitmap,
+        selection,
+        marker_bounds: Cell::new(None),
+        layer_action: Cell::new(None),
+        handle_pivot: Cell::new(None),
+        inspector,
+        editing,
+        edit_action: Cell::new(None),
+        timeline,
+        transport: Cell::new(None),
+        buttons,
+        scale,
+    });
+    Ok(root)
+}
+
+fn scroll_view(root: &EditorView, body: &EditorView, horizontal: bool) -> Retained<NSView> {
+    // NSScrollView is available at runtime without enabling additional bindings.
+    let view: Retained<NSView> = unsafe { msg_send![class!(NSScrollView), new] };
+    unsafe {
+        let _: () = msg_send![&view, setDrawsBackground: false];
+        let _: () = msg_send![&view, setHasHorizontalScroller: horizontal];
+        let _: () = msg_send![&view, setHasVerticalScroller: true];
+        let _: () = msg_send![&view, setAutohidesScrollers: true];
+        let _: () = msg_send![&view, setDocumentView: body];
+    }
+    root.addSubview(&view);
+    view
 }
 
 fn button(root: &EditorView, title: &str, name: &str, action: Sel) -> Retained<NSControl> {

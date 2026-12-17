@@ -100,6 +100,14 @@ Use **Back 1** and **Next 1** to pause and step by one frame. **Play** becomes *
 
 Select a layer to show its X, Y, Rotation, Scale, and Opacity lanes. Generated motion keys appear as mint squares in the upper half of a lane; manual adjustment keys appear as amber bars in the lower half, even when both are at the same time. Lanes show the selected node’s own keys, not inherited motion. The canvas and selection outline follow the current frame.
 
+### Adjust the current pose
+
+Pause on the frame to edit and select a visible, unlocked layer. For the owl, scrub to frame **48** and select the `wing--1` group in Layers. Drag the **+** at its pivot to move it, the **circle** to rotate it, or the **square** to scale it uniformly. The controls follow the authored pivot, even under a rotated or scaled parent and at different zoom levels. If the pivot is outside the canvas pane, use the Inspector instead.
+
+In the Inspector, type a local **X** or **Y** (parent-space pixels), **Rotation** (clockwise degrees), **Scale** (uniform multiplier), or **Opacity** (0–1), then press **Return**. Unlike world values, these do not include a parent’s transform or opacity. Invalid input shows an explanation and restores the previous value.
+
+Release a drag to create an adjustment key at the playhead. One drag is one undoable action, including both channels of a diagonal move. Press **Esc** before releasing to cancel. **Undo** and **Redo** step through the window’s completed actions. The editor replaces an existing key at the same time without changing its curve; otherwise it adds a linear key. Like existing graph adjustment tracks, a lone key holds its delta throughout the clip. All of these adjustments are **in memory only**; closing the editor discards them, and `graph-frames` still uses the files on disk.
+
 ## Offscreen renderer comparison
 
 Skia used less time and process peak RSS than Vello for this small offscreen wave on an Apple M5. Both rendered the same corrected poses on Metal. This is a latency comparison **with CPU readback**, not a GPU-throughput claim.

@@ -181,7 +181,9 @@ fn cli_help_and_rejections_do_not_start_appkit() {
         assert_eq!(
             output.stdout,
             format!(
-                "{usage}\nOpen a v3 graph project on macOS. Use −, +, or Fit to frame the canvas.\nClick the canvas or layer tree to select. Use H and L to hide or lock layers in the editor.\nDrag the timeline ruler to seek, or use Back 1, Play / Pause, and Next 1.\n"
+                "{usage}\nOpen a v3 graph project on macOS. Use −, +, or Fit to frame the canvas.\nClick the canvas or layer tree to select. Use H and L to hide or lock layers in the editor.\nDrag the timeline ruler to seek, or use Back 1, Play / Pause, and Next 1.\n\
+                 While paused, drag the canvas handles or enter local values in the Inspector.\n\
+                 Press Esc to cancel a drag. Use Undo / Redo to step through in-memory adjustments.\n"
             )
             .as_bytes()
         );
