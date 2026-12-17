@@ -39,6 +39,7 @@ This graph traverses `actor`, `hand`, then `title`, regardless of the order in t
 | `nodes[].order` | Signed 32-bit integer. Siblings may share an order. |
 | `nodes[].pivot` | Optional `[x, y]` in node-local pixels, each −10,000 to 10,000 inclusive. Defaults to `[0, 0]`. |
 | `nodes[].motion` | Optional object with channels `x`, `y`, `rotation`, `scale`, and `opacity`. Each channel is optional. |
+| `nodes[].shape` | Optional vector shape, drawn before its children. A node without a shape can still transform and fade its subtree. |
 
 All other fields are required, including `parent` on roots. Omit optional fields rather than setting them to `null`. Unknown and duplicate fields, positional arrays in place of objects, trailing values, and malformed JSON are rejected. The UTF-8 document is limited to 1 MiB (1,048,576 bytes), including whitespace. The node limit also bounds hierarchy depth; neither loading nor sampling recurses through parent links.
 
@@ -55,9 +56,29 @@ A channel is an array of 1–256 `[time, value, curve]` keys. Finite key times i
 
 Curves can overshoot their key values. At sampling, negative scale is clamped to zero and opacity to `[0, 1]`. Translation, rotation, and positive scale preserve curve overshoot. With column vectors, the local matrix is `T(x,y) × T(pivot) × R(rotation) × S(scale) × T(-pivot)`: the pivot is fixed by scale/rotation, then moves with translation. A pivot alone does not place a node; use constant `x` and `y` channels to position a joint relative to its parent. The world matrix is `parent.world × local`, and world opacity is `parent.world_opacity × local_opacity` (roots use their local values).
 
-`Graph::sample(seconds)` returns entries in draw order, with roots at depth 0. A renderer using nested Skia groups can pop to the entry's depth before pushing its local matrix and local opacity; for each next sibling the prior subtree is already complete. A renderer drawing directly in scene coordinates can instead use the world matrix and opacity. Multiplying opacity per draw is not equivalent to isolated group opacity for overlapping draws. For Skia, the matrix rows are `[xx, xy, tx]`, `[yx, yy, ty]`, `[0, 0, 1]`.
+`Graph::sample(seconds)` returns entries in draw order, with roots at depth 0. The CPU stage uses the sampled world matrix for placement and local opacity to composite each subtree as a group. A node's shape and descendants are drawn together before its opacity is applied. Multiplying opacity per draw would change how overlapping shapes look. For Skia, the matrix rows are `[xx, xy, tx]`, `[yx, yy, ty]`, `[0, 0, 1]`.
 
 Finite times outside the scene hold the first or last scene sample. Non-finite sample times, or a world matrix outside the finite `f32` range (for example, from multiplying large scales down a chain), reject the whole sample with `GraphError::Invalid`. Composition itself is in `f64`.
+
+## Vector shapes
+
+```json
+"shape": {
+  "geometry": { "kind": "ellipse", "origin": [-8, -37], "size": [16, 16] },
+  "fill": [252, 211, 139, 255],
+  "stroke": { "color": [21, 43, 55, 255], "width": 3 }
+}
+```
+
+| `geometry.kind` | Required geometry fields |
+|---|---|
+| `line` | `from`, `to`: two points. Requires `stroke` and forbids `fill`. |
+| `ellipse`, `rect` | `origin`: top-left point of the bounding rectangle; `size`: `[width, height]`. |
+| `path` | `commands`: 1–256 ordered command objects (see below). |
+
+Points are `[x, y]` in node-local pixels: each coordinate is −10,000 to 10,000 inclusive. Sizes and stroke widths are 0.001 to 10,000 inclusive. Except for lines, supply `fill`, `stroke`, or both. Colors are `[red, green, blue, alpha]` with integer channels from 0 to 255. The antialiased raster stage draws the fill first, then a centered stroke with round caps and joins.
+
+Each path subpath starts with `{ "op": "move_to", "to": [x, y] }`, followed by at least one segment. Segment objects have `op` and `to`: `line_to` needs no other fields, `quad_to` also takes `control`, and `cubic_to` takes `control1` and `control2` (all points). `{ "op": "close" }` closes a subpath; start another with `move_to`. Fills use the nonzero winding rule and implicitly close open subpaths; strokes close only on `close`.
 
 ## Rust API
 
@@ -73,6 +94,19 @@ Use `Graph::load(dir: &Path)` for `dir/graph.json`, or `Graph::parse(bytes: &[u8
 | `Graph::sample(seconds: f64) -> Result<Vec<SampledNode<'_>>, GraphError>` | Read each node, its depth, and its local and world `Transform` and opacity. |
 | `Node::id() -> &str`, `Node::parent() -> Option<&str>`, `Node::order() -> i32` | Read identity, parent ID, and sibling order. |
 | `Node::pivot() -> Point`, `Node::motion() -> Option<&NodeMotion>` | Read the effective pivot and any authored `timeline::Channel<f64>` values. |
+| `Node::shape() -> Option<&Shape>` | Read the drawable's `geometry()`, `fill()`, and `stroke()`. |
 | `Transform::map_point(Point) -> Point` | Apply the affine matrix to one point. |
+| `trazempo_viewer::graph_stage::GraphStage::new(graph: &Graph)` | Create the offscreen Skia CPU stage at the graph's native size. |
+| `GraphStage::render(seconds: f64) -> RenderResult<&[u8]>` | Sample and rasterize over transparent black into tightly packed, top-down, premultiplied RGBA8. Author an opaque root shape for a solid backdrop. |
 
-This API does not draw shapes or text, store manual corrections, or route viewer and export requests. Legacy `Project` remains separate.
+The stage limits simultaneously active opacity layers to 256 MiB of worst-case RGBA storage, separate from the base canvas. Text, manual corrections, and viewer/export routing are not part of this API. Legacy `Project` and Scout drawing remain separate.
+
+### Preview the stickman fixture
+
+From the repository root on macOS, opt in to the integration test's four-frame contact sheet. The output path must be in the system temp directory and must not exist yet. The original fixture authors an opaque background, so the premultiplied output can be converted directly:
+
+```sh
+preview=$(mktemp -d)
+TRAZEMPO_STICKMAN_CONTACT_RGBA="$preview/stickman-contact.rgba" cargo test --locked --offline --manifest-path apps/viewer/Cargo.toml --test graph_stage stickman_walks_and_waves_from_authored_data -- --exact
+ffmpeg -f rawvideo -pixel_format rgba -video_size 768x128 -i "$preview/stickman-contact.rgba" -frames:v 1 -update 1 "$preview/stickman-contact.png"
+```

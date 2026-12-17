@@ -1,6 +1,7 @@
 //! Shared Trazempo greeting drawing and synchronous offscreen renderers for macOS.
 
 mod art;
+pub mod graph_stage;
 mod skia;
 pub mod stage;
 mod vello;

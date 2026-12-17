@@ -1,8 +1,10 @@
 //! Read-only scene graph persistence and sampling, independent of legacy `Project` files.
 
 mod animation;
+mod shapes;
 
 pub use animation::{NodeMotion, SampledNode, Transform};
+pub use shapes::{Geometry, PathCommand, Shape, Stroke};
 
 use crate::Point;
 use serde::{
@@ -70,10 +72,11 @@ pub struct Node {
     pivot: Option<Point>,
     #[serde(default, deserialize_with = "animation::present")]
     motion: Option<Object<NodeMotion>>,
+    #[serde(default, deserialize_with = "animation::present")]
+    shape: Option<Shape>,
 }
 
-// The pivot decoder and Channel's constructor reject NaN, and these fields
-// cannot be mutated through Node's public API.
+// The pivot, motion, and shape decoders reject NaN; Node exposes no mutation.
 impl Eq for Node {}
 
 impl Node {
@@ -93,6 +96,10 @@ impl Node {
     }
     pub fn motion(&self) -> Option<&NodeMotion> {
         self.motion.as_ref().map(|Object(motion)| motion)
+    }
+    /// An optional vector shape drawn before the node's children.
+    pub fn shape(&self) -> Option<&Shape> {
+        self.shape.as_ref()
     }
 }
 
