@@ -1,9 +1,16 @@
 //! Own the encoder and publish only after both outputs finish successfully.
 use super::project::{Stage, publish_sibling};
 use std::{
-    fs::{self, File},
+    fs::{self, DirBuilder, Permissions},
     io::{self, Read, Write},
-    path::PathBuf,
+    os::{
+        fd::OwnedFd,
+        unix::{
+            fs::{DirBuilderExt, PermissionsExt},
+            net::UnixStream,
+        },
+    },
+    path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, ExitStatus, Stdio},
     sync::{
         Arc, Mutex,
@@ -34,9 +41,21 @@ impl State {
     }
 
     fn kill_encoders(&self) {
-        for child in self.children.lock().unwrap().iter_mut().flatten() {
-            let _ = child.kill();
-        }
+        kill(&mut self.children.lock().unwrap());
+    }
+
+    fn cancel(&self) {
+        let mut gate = self.children.lock().unwrap();
+        self.canceled.store(true, Relaxed);
+        kill(&mut gate);
+    }
+
+    fn publish(&self, media: &Path, source: &Path) -> RenderResult<PathBuf> {
+        // Cancellation and the exclusive rename share the same gate. If the
+        // rename wins, close must leave the already-published media alone.
+        let _gate = self.children.lock().unwrap();
+        self.check_canceled()?;
+        publish_sibling(media, source, "-export")
     }
 }
 
@@ -89,9 +108,8 @@ impl ExportJob {
 impl Drop for ExportJob {
     fn drop(&mut self) {
         if let Some(worker) = self.worker.take() {
-            self.state.canceled.store(true, Relaxed);
             // Kill before joining: the worker might be blocked writing to the encoder's pipe.
-            self.state.kill_encoders();
+            self.state.cancel();
             let _ = worker.join();
         }
     }
@@ -100,26 +118,16 @@ impl Drop for ExportJob {
 struct Encoders<'a>(&'a State);
 
 impl Encoders<'_> {
-    fn spawn(&self, index: usize, cmd: &mut Command) -> RenderResult<ChildStdin> {
+    fn spawn(&self, index: usize, cmd: &mut Command) -> RenderResult<(ChildStdin, UnixStream)> {
+        let (reader, writer) = UnixStream::pair()?;
+        reader.set_nonblocking(true)?;
         let mut children = self.0.children.lock().unwrap();
         self.0.check_canceled()?;
-        let child = cmd
-            .spawn()
-            .map_err(|error| format!("Cannot start FFmpeg (check PATH): {error}"))?;
-        Ok(children[index].insert(child).stdin.take().unwrap())
-    }
-
-    fn wait(&self, index: usize) -> io::Result<ExitStatus> {
-        loop {
-            {
-                let mut children = self.0.children.lock().unwrap();
-                if let Some(status) = children[index].as_mut().unwrap().try_wait()? {
-                    children[index] = None;
-                    return Ok(status);
-                }
-            }
-            thread::sleep(Duration::from_millis(10));
-        }
+        let child = cmd.stderr(OwnedFd::from(writer)).spawn();
+        // Command retains its copy of the writer after spawn.
+        cmd.stderr(Stdio::null());
+        let child = child.map_err(|error| format!("Cannot start FFmpeg (check PATH): {error}"))?;
+        Ok((children[index].insert(child).stdin.take().unwrap(), reader))
     }
 }
 
@@ -129,6 +137,58 @@ impl Drop for Encoders<'_> {
         let children = std::mem::take(&mut *self.0.children.lock().unwrap());
         for mut child in children.into_iter().flatten() {
             let _ = child.wait();
+        }
+    }
+}
+
+fn kill(children: &mut [Option<Child>; 2]) {
+    for child in children.iter_mut().flatten() {
+        let _ = child.kill();
+    }
+}
+
+fn watch(state: &State, mut stderr: [UnixStream; 2]) -> io::Result<[(ExitStatus, Vec<u8>); 2]> {
+    const LIMIT: usize = 4096;
+    let mut statuses = [None; 2];
+    let mut tails = [Vec::with_capacity(LIMIT), Vec::with_capacity(LIMIT)];
+    let mut buf = [0; LIMIT];
+    loop {
+        {
+            let mut children = state.children.lock().unwrap();
+            let mut failed = false;
+            for (child, status) in children.iter_mut().zip(&mut statuses) {
+                if let Some(exit) = child.as_mut().map(Child::try_wait).transpose()?.flatten() {
+                    *child = None;
+                    *status = Some(exit);
+                    failed |= !exit.success();
+                }
+            }
+            // A failed encoder can leave the frame writer blocked on its peer.
+            if failed {
+                kill(&mut children);
+            }
+        }
+
+        let mut drained = false;
+        for (stream, tail) in stderr.iter_mut().zip(&mut tails) {
+            match stream.read(&mut buf) {
+                Ok(0) => {}
+                Ok(n) => {
+                    tail.drain(..(tail.len() + n).saturating_sub(LIMIT));
+                    tail.extend_from_slice(&buf[..n]);
+                    drained = true;
+                }
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => drained = true,
+                Err(error) => return Err(error),
+            }
+        }
+        if !drained {
+            if let [Some(png), Some(mp4)] = statuses {
+                let [png_tail, mp4_tail] = tails;
+                return Ok([(png, png_tail), (mp4, mp4_tail)]);
+            }
+            thread::sleep(Duration::from_millis(5));
         }
     }
 }
@@ -186,19 +246,20 @@ fn export(
     let graph = Graph::parse(scene)?.with_adjustments(edits)?;
     let stage = Stage::new(&source, "export")?;
     let media = stage.0.join("media");
-    fs::create_dir(&media)?;
-    fs::create_dir(media.join("frames"))?;
-    let logs = [stage.0.join("png.log"), stage.0.join("mp4.log")];
+    let frames = media.join("frames");
+    let mut dirs = DirBuilder::new();
+    dirs.mode(0o700);
+    dirs.create(&media)?;
+    dirs.create(&frames)?;
     let canvas = graph.canvas();
     let size = format!("{}x{}", canvas.width, canvas.height);
     let fps = graph.fps().to_string();
-    for (cmd, log) in commands.iter_mut().zip(&logs) {
+    for cmd in &mut commands {
         // Relative output names avoid treating user paths as FFmpeg URLs or patterns.
         cmd.current_dir(&media)
             .env_remove("FFREPORT")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
-            .stderr(File::create(log)?)
             .args([
                 "-nostdin",
                 "-v",
@@ -239,27 +300,40 @@ fn export(
         "+faststart",
         "graph.mp4",
     ]);
-    let encoders = Encoders(state);
-    let png = encoders.spawn(0, &mut commands[0])?;
-    let mp4 = encoders.spawn(1, &mut commands[1])?;
-    let rendered = write_frames(
-        &graph,
-        FramePipe {
-            png,
-            mp4,
-            straight: Vec::new(),
-            state,
-        },
-    );
-    if rendered.is_err() {
-        state.kill_encoders();
-    }
+    let (rendered, statuses) = thread::scope(|scope| -> RenderResult<_> {
+        let encoders = Encoders(state);
+        let (png, png_err) = encoders.spawn(0, &mut commands[0])?;
+        let (mp4, mp4_err) = encoders.spawn(1, &mut commands[1])?;
+        // Drain and reap independently of both the output volume and frame writes.
+        let watcher = thread::Builder::new().spawn_scoped(scope, move || {
+            let result = watch(state, [png_err, mp4_err]);
+            if result.is_err() {
+                state.kill_encoders();
+            }
+            result
+        })?;
+        let rendered = write_frames(
+            &graph,
+            FramePipe {
+                png,
+                mp4,
+                straight: Vec::new(),
+                state,
+            },
+        );
+        if rendered.is_err() {
+            state.kill_encoders();
+        }
+        Ok((
+            rendered,
+            watcher
+                .join()
+                .map_err(|_| "FFmpeg monitor stopped unexpectedly")??,
+        ))
+    })?;
     let mut failures = Vec::new();
-    for (index, (format, log)) in ["PNG", "MP4"].into_iter().zip(logs).enumerate() {
-        let status = encoders.wait(index)?;
+    for (format, (status, detail)) in ["PNG", "MP4"].into_iter().zip(statuses) {
         if !status.success() {
-            let mut detail = Vec::new();
-            File::open(log)?.take(4096).read_to_end(&mut detail)?;
             failures.push(
                 format!(
                     "FFmpeg {format} failed ({status}). {}",
@@ -276,12 +350,21 @@ fn export(
     if !failures.is_empty() {
         return Err(failures.join("\n").into());
     }
-    let png_count =
-        fs::read_dir(media.join("frames"))?.try_fold(0, |count, entry| entry.map(|_| count + 1))?;
-    let movie = fs::metadata(media.join("graph.mp4"))?;
-    if png_count != total || !movie.is_file() || movie.len() == 0 {
-        return Err("FFmpeg did not produce all PNG frames and the MP4".into());
+    let incomplete = "FFmpeg did not produce all PNG frames and the MP4";
+    let mut png_count = 0;
+    for png in fs::read_dir(frames)? {
+        let png = png?;
+        if !png.file_type()?.is_file() {
+            return Err(incomplete.into());
+        }
+        fs::set_permissions(png.path(), Permissions::from_mode(0o600))?;
+        png_count += 1;
     }
-    state.check_canceled()?;
-    publish_sibling(&media, &source, "-export")
+    let movie = media.join("graph.mp4");
+    let metadata = fs::symlink_metadata(&movie)?;
+    if png_count != total || !metadata.is_file() || metadata.len() == 0 {
+        return Err(incomplete.into());
+    }
+    fs::set_permissions(movie, Permissions::from_mode(0o600))?;
+    state.publish(&media, &source)
 }
