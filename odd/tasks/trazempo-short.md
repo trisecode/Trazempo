@@ -7,9 +7,11 @@ S1. “vamos por lo sigueinte” — accepted sixth milestone: original full-bod
 S2. “vamos por lo sigueinte” — deliver a ten-second short at 24 fps with 240 PNG frames and MP4. Verify exact dimensions, count, timing, successful decode and visual appearance.
 
 ## Tasks
-T1 · S1 · in progress · parallel worker · native scene and raw frames · commit pending
-T2 · S2 · in progress · parallel worker · Python choreography and export, integration · commit pending
+T1 · S1 · done · parallel worker · native scene and raw frames · eb7f996
+T2 · S2 · done · parallel worker · Python choreography and export, integration · a7ad4e3
 
 ## Log
 L1. vamos por lo sigueinte
-L2. Baseline 310e073. Two independent surfaces; shared contract: apps/viewer binary scout-frames PROJECT writes exactly 240 top-down opaque RGBA8 frames 1920x1080 to stdout, 24 fps, at t=i/24. PROJECT is a 10s SDK wave with existing Scout pivots; right arm rotations in degrees, zero points UP, hangs near 165°, raise around 5s, greeting during 6–9s. Export into a new directory, no overwrites. Generated media outside Git. Keep benchmark and editor unchanged.
+L2. Baseline 5cb0ed2. Two independent surfaces; shared contract: apps/viewer binary scout-frames PROJECT writes exactly 240 top-down opaque RGBA8 frames 1920x1080 to stdout, 24 fps, at t=i/24. PROJECT is a 10s SDK wave with existing Scout pivots; right arm rotations in degrees, zero points UP, hangs near 165°, raise around 5s, greeting during 6–9s. Export into a new directory, no overwrites. Generated media outside Git. Keep benchmark and editor unchanged.
+L3. T1: 2 RED then GREEN, both Cargo suites passed. Isolated native scene, 1024 lines including tests, art, docs and tracking. Native medium, review not due.
+L4. T2: 6 RED then GREEN. Native review-ed3f30287284df7e approved; SIGTERM can leave temporary files. Full-size integration run outside fixture suite: target/hello-scout/hello-scout.mp4, H.264 1920x1080, 10s, 240 exact timestamps, min SSIM 0.996583 vs 240 PNGs. Visually checked 16 samples incl. walk, stop, smile, wave and push-in.
