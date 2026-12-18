@@ -93,9 +93,13 @@ class _Nodes:
         return node_id
 
     def arm(self, node_id: str, *, shoulder: _Point, lengths: _Point, bend: str,
-            parent: Optional[str] = None, order: int = 0,
-            max_stretch: Optional[float] = None) -> str:
-        """Add an x/y wrist target; max_stretch in [1, 8] opts into extension."""
+            parent: Optional[str] = None, order: int = 0, max_stretch: Optional[float] = None,
+            joint_limits: Optional[Sequence[float]] = None) -> str:
+        """Add an x/y wrist target; max_stretch in [1, 8] opts into extension.
+
+        For a fixed-length arm, joint_limits=(min, max) bounds the interior
+        elbow angle in degrees (0 folded, 180 straight), without changing bend.
+        """
         node = _node(node_id, parent, order, None)
         node["arm"] = {"shoulder": list(shoulder), "lengths": list(lengths), "bend": bend}
         if max_stretch is not None:
@@ -103,20 +107,25 @@ class _Nodes:
                     or not 1 <= max_stretch <= 8):
                 raise ValueError("max_stretch must be a number in [1, 8]")
             node["max_stretch"] = max_stretch
+        if joint_limits is not None:
+            node["arm"]["joint_limits"] = _joint_limits_pair(joint_limits)
+            if max_stretch is not None and max_stretch > 1:
+                raise ValueError("joint_limits cannot be combined with max_stretch > 1")
         self._insert({node_id: node})
         return node_id
 
     def leg(self, node_id: str, *, parent: str, hip_offset: _Point, lengths: _Point,
-            bend: str, order: int = 0) -> str:
+            bend: str, order: int = 0, joint_limits: Optional[Sequence[float]] = None) -> str:
         """Add a fixed-length leg directly under its hip and return its ID.
 
         The hip offset is hip-local. Thigh/shin lengths and the ankle target use
         the hip parent's frame (scene coordinates for a root hip). Use
         set_leg_targets to place the ankle; until then X and Y default to zero.
-        Direct children use the upper, forearm, and wrist sockets.
+        Direct children use the upper, forearm, and wrist sockets. The optional
+        joint_limits pair bounds the interior knee angle, as for an elbow.
         """
         leg = self.arm(node_id, parent=parent, shoulder=hip_offset, lengths=lengths,
-                       bend=bend, order=order)
+                       bend=bend, order=order, joint_limits=joint_limits)
         self._nodes[leg]["parent_space_target"] = True
         return leg
 
@@ -166,6 +175,18 @@ class _Nodes:
         if "shape" not in node:
             raise ValueError(f"node {node_id!r} has no shape")
         node["shape"]["fill"] = list(color)
+
+
+def _joint_limits_pair(value: Sequence[float]) -> list[float]:
+    error = "joint_limits must be two numbers with 0 <= min < max <= 180"
+    if (not isinstance(value, Sequence) or isinstance(value, (str, bytes, bytearray, memoryview))
+            or len(value) != 2):
+        raise ValueError(error)
+    lower, upper = value
+    if (any(isinstance(angle, bool) or not isinstance(angle, (int, float)) for angle in (lower, upper))
+            or not 0 <= lower < upper <= 180):
+        raise ValueError(error)
+    return [lower, upper]
 
 
 def _node(node_id: str, parent: Optional[str], order: int, pivot: Optional[_Point]) -> dict[str, Any]:
