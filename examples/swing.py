@@ -1,7 +1,7 @@
 """Author El último compás, a silent 120 BPM rubber-hose short, as an editable v3 graph."""
 
 import argparse
-from math import cos, radians, sin, tau
+from math import cos, hypot, radians, sin
 from pathlib import Path
 from random import Random
 
@@ -13,7 +13,7 @@ else:
     from cartoon import contour, oval, rgba, track
 
 WIDTH, HEIGHT, FPS, SECONDS = 1920, 1080, 24, 10
-FRAMES, BEAT = FPS * SECONDS, 12
+FRAMES = FPS * SECONDS
 INK, PAPER, ASH = "171717", "eeeeee", "333333"
 
 
@@ -147,18 +147,24 @@ def player(scene):
     cut(scene, "lop-ear", ASH, (-74, -334), (-121, -350, -159, -307, -158, -259),
         (-182, -181, -122, -179, -103, -223), (-83, -246, -77, -285), parent=ear)
     pen(scene, "ear-sheen", (-127, -303), (-149, -255, -144, -231), color="7c7c7c", width=6, parent=ear, order=1)
-    track(scene, ear, "rotation", (0, 0), (1.80, 5), (2.5, 15), (3.42, -8), (5.5, -12), (6.5, 45),
-          (6.75, 22), (7.21, -25), (7.5, 14), (8.02, 0), (8.8, 15), (9.42, -6), (10, 3))
+    on_frames(scene, ear, "rotation", (0, -4), (8, 19), (12, -17), (20, 23), (25, -10), (34, 13),
+              (46, -9), (52, 26), (57, -22), (66, 17), (79, -12), (93, 26), (105, -20),
+              (129, -13), (140, 6), (146, -19), (150, 51), (155, 35), (162, 25), (167, -30),
+              (173, 42), (179, -25), (185, 18), (195, -10), (200, 3), (212, 29), (220, -26),
+              (224, 11), (230, -9), (235, 2))
     cut(scene, "terrier-mask", PAPER, (-102, -308), (-92, -387, 26, -401, 77, -338),
         (100, -314, 83, -280, 107, -272), (122, -267, 152, -286, 168, -265),
         (190, -231, 146, -217, 121, -220), (104, -176, 8, -171, -36, -186),
         (-68, -194, -84, -216, -88, -246), (-105, -254, -116, -282, -102, -308), parent=head, order=2)
+    cap = scene.group("cap-follow-through", parent=head, pivot=(12, -353), order=6)
     cut(scene, "pageboy-cap", "acacac", (-109, -321), (-128, -387, -67, -421, 4, -412),
         (61, -414, 90, -390, 96, -352), (124, -355, 144, -341, 118, -328),
-        (57, -323, 20, -346, -38, -337), (-76, -333, -95, -315, -109, -321), parent=head, order=6)
-    pen(scene, "cap-stitching", (-91, -350), (-36, -387, 23, -395, 73, -374),
-        color=PAPER, width=5, parent=head, order=7)
-    pen(scene, "cap-band", (-111, -335), (-51, -362, 30, -364, 96, -349), width=6, parent=head, order=7)
+        (57, -323, 20, -346, -38, -337), (-76, -333, -95, -315, -109, -321), parent=cap)
+    pen(scene, "cap-stitching", (-91, -350), (-36, -387, 23, -395, 73, -374), color=PAPER, width=5, parent=cap, order=1)
+    pen(scene, "cap-band", (-111, -335), (-51, -362, 30, -364, 96, -349), width=6, parent=cap, order=1)
+    on_frames(scene, cap, "rotation", (0, 0), (10, -4), (21, 6), (30, 0), (51, -7), (56, 5),
+              (65, 0), (147, -4), (152, 9), (159, -5), (166, 9), (171, -10), (177, 5), (192, 0),
+              (210, -6), (219, 8), (224, -4), (231, 0))
     oval(scene, "nose", 148, -252, 29, 17, INK, parent=head, order=6)
     oval(scene, "nose-sheen", 151, -258, 12, 4, "d8d8d8", parent=head, order=7)
     smile = contour(scene, "grin", INK, (18, -243), (43, -220, 92, -220, 124, -235),
@@ -169,15 +175,29 @@ def player(scene):
     clench = cut(scene, "gritted-teeth", PAPER, (41, -218), (58, -243, 100, -245, 122, -233),
                  (113, -212, 65, -219, 41, -218), parent=head, order=4)
     pen(scene, "clenched-jaw", (62, -229), (89, -231, 113, -231), width=3, parent=clench, order=1)
-    states = ((0, smile), (2.50, shock), (3.17, smile), (4.13, clench), (5.96, shock), (7.38, smile))
+    states = ((0, smile), (49, shock), (71, clench), (91, shock), (104, clench), (144, shock),
+              (165, clench), (175, shock), (191, smile))
     for mouth in (smile, shock, clench):
-        track(scene, mouth, "opacity", *((t, int(state == mouth)) for t, state in states), curve="hold")
+        on_frames(scene, mouth, "opacity", *((f, int(state == mouth)) for f, state in states), curve="hold")
     for i, (x, y, s) in enumerate(((-24, -296, 1.05), (43, -298, .99))):
-        _, pupil = pie_eye(scene, f"terrier-eye-{i}", x, y, s, head)
-        track(scene, pupil, "x", (0, 4), (2, 4), (2.42, 8), (4, 7), (5.5, 9), (7.26, 5), (8.92, -8), (9.45, 4))
-        pen(scene, f"terrier-brow-{i}", (x - 22, y - 48), (x - 3, y - 63, x + 21, y - 49), parent=head, order=5)
-    track(scene, head, "rotation", (0, -5), (2.08, -7), (2.58, 13), (3.42, -10), (5.56, -15),
-          (6.16, 12), (6.75, 27), (7.21, -12), (7.75, 0), (8.5, 28), (9, -7), (10, 0))
+        eye, pupil = pie_eye(scene, f"terrier-eye-{i}", x, y, s, head)
+        lid = pen(scene, f"terrier-lid-{i}", (x - 23, y + 3), (x, y - 20, x + 23, y + 3),
+                  width=6, parent=head, order=5)
+        blink = ((0, 1), (14, 0), (16, 1), (72, 0), (74, 1), (164, 0), (167, 1), (207, 0), (216, 1))
+        on_frames(scene, eye, "opacity", *blink, curve="hold")
+        on_frames(scene, lid, "opacity", *((f, 1-v) for f, v in blink), curve="hold")
+        on_frames(scene, pupil, "x", (0, 1), (7, 6), (18, -5), (24, 5), (40, 1), (46, 8), (91, 7),
+                  (141, 4), (148, 8), (189, 3), (195, -7), (205, -6), (218, 7), (231, 2))
+        brow = pen(scene, f"terrier-brow-{i}", (x - 22, y - 48), (x - 3, y - 63, x + 21, y - 49),
+                   parent=head, order=5)
+        on_frames(scene, brow, "y", (0, 0), (44, -1), (50, -10 + 2*i), (60, -7), (73, 6), (92, -8),
+                  (106, 6), (141, 4), (147, -10), (159, -5), (165, 7), (174, -6), (189, 0),
+                  (199, -6*i), (218, 2), (226, -8*i), (234, 0))
+    on_frames(scene, head, "rotation", (0, -6), (5, 5), (9, -8), (15, 3), (20, -12), (25, 4),
+              (34, -4), (41, 8), (47, 11), (51, -17), (58, 15), (64, -2), (76, 15), (83, -3),
+              (92, 20), (101, 3), (108, 14), (125, 6), (135, -3), (141, 6), (146, -14), (151, -17),
+              (155, -6), (162, -4), (165, 14), (170, -12), (174, 13), (180, -14), (188, 5),
+              (196, -4), (201, -12), (210, 13), (215, 12), (220, -11), (224, 4), (232, -3), (240, -2))
     return root
 
 
@@ -224,11 +244,13 @@ def bass(scene):
             color="787878" if i % 2 else "f1f1f1", width=2.5, parent=root, order=4)
     for i, (x, y, s) in enumerate(((21, -116, .63), (65, -111, .68))):
         eye, gaze = pie_eye(scene, f"bass-eye-{i}", x, y, s, root, flip=True)
-        track(scene, gaze, "x", (0, -3), (1.46, -4), (2.2, 3), (3.3, 4), (5.46, -4), (7.58, -3), (9.25, 0))
+        on_frames(scene, gaze, "x", (0, -4), (13, -5), (20, 3), (33, -4), (42, 3), (53, 4), (65, -5),
+                  (78, 4), (89, -5), (116, -5), (127, 4), (138, -5), (151, -5), (170, -2),
+                  (192, 0), (201, -5), (218, -4), (226, -5), (235, 0))
         wink = pen(scene, f"bass-lid-{i}", (x - 16, y + 1), (x, y - 14, x + 16, y + 1), parent=root, order=5)
-        eyes = ((0, 1), (8.58, 0), (9.06, 1), (9.42, int(not i)), (9.75, 1))
-        track(scene, eye, "opacity", *eyes, curve="hold")
-        track(scene, wink, "opacity", *((t, 1-v) for t, v in eyes), curve="hold")
+        eyes = ((0, 1), (30, 0), (33, 1), (161, 0), (164, 1), (210, 0), (217, 1), (225, int(not i)), (231, 1))
+        on_frames(scene, eye, "opacity", *eyes, curve="hold")
+        on_frames(scene, wink, "opacity", *((f, 1-v) for f, v in eyes), curve="hold")
         pen(scene, f"bass-brow-{i}", (x - 13, y - 29), (x, y - 43, x + 16, y - 28), parent=root, order=5)
     cut(scene, "bass-smirk", INK, (17, -77), (44, -59, 75, -64, 85, -86),
         (82, -30, 38, -36, 17, -77), width=3, parent=root, order=5)
@@ -236,26 +258,57 @@ def bass(scene):
             (70, -57, 47, -53, 22, -73), parent=root, order=6)
     quiver = pen(scene, "plucked-string-quiver", (-40, -84), (-53, -64, -41, -48), (-6, -28, -21, 1),
                  color="ffffffb9", width=4, parent=root, order=4)
-    track(scene, quiver, "opacity", (0, 0), *((f/FPS, v) for n in range(0, FRAMES, BEAT)
-          for f, v in ((n + 8, 1), (n + 11, 0))), curve="hold")
+    on_frames(scene, quiver, "opacity", (0, 0), *((f, v) for note in NOTES
+              for f, v in ((note, 1), (note + 3, 0))), curve="hold")
     return root
 
 
-# Frame, then player (hip x, y, tilt) and bass (pin-body x, y, tilt).
-# One-bar introduction, tiptoe, resistance, slingshot and a joint bow.
-PHRASE = (
-    (0, 735, 687, 5, 1060, 668, -3), (23, 733, 682, 6, 1065, 665, -3),
-    (43, 730, 686, 2, 1066, 664, -6), (48, 726, 696, -2, 1067, 666, -7),
-    (57, 735, 685, 5, 1125, 649, 12), (70, 724, 689, 9, 1190, 662, 12),
-    (82, 706, 707, -10, 1290, 635, 18), (96, 667, 714, -18, 1387, 663, 13),
-    (108, 630, 722, -27, 1455, 648, 16), (120, 613, 718, -32, 1490, 633, 12),
-    (133, 617, 724, -35, 1510, 651, 11), (143, 642, 700, -19, 1475, 653, -9),
-    (151, 815, 609, 32, 1356, 586, -15), (159, 975, 572, 28, 1301, 568, -1),
-    (171, 902, 712, 14, 1261, 663, 12), (180, 821, 710, -17, 1170, 655, -11),
-    (191, 759, 679, 7, 1088, 661, -4), (202, 757, 691, 1, 1087, 665, -2),
-    (212, 776, 729, 24, 1089, 686, 22), (224, 751, 684, 4, 1081, 664, -4),
-    (240, 749, 690, 2, 1086, 664, -3),
+# Frame, x, y, tilt, scale. Stagger the two performances instead of moving them as a unit.
+# Opening riff; tiptoe escape; tug of war; slingshot, overshoot and recovery; bow and wink.
+PLAYER = (
+    (0, 735, 688, 2, 1), (5, 703, 713, -9, .95), (8, 727, 644, 14, 1.07), (12, 749, 703, 4, .97),
+    (16, 785, 719, 15, .94), (19, 754, 642, -12, 1.07), (24, 716, 697, -7, .98),
+    (29, 700, 720, -12, .95), (33, 737, 652, 11, 1.05), (38, 753, 687, 3, 1),
+    (43, 750, 686, 8, 1), (48, 744, 692, 9, .99), (51, 720, 710, -13, .94),
+    (55, 734, 658, 9, 1.05), (60, 750, 683, 12, 1), (65, 741, 706, 5, .96),
+    (70, 726, 675, -10, 1.02), (74, 684, 725, -24, .95), (78, 713, 678, -5, 1.03),
+    (84, 709, 695, -7, 1), (89, 689, 720, -15, .95), (94, 636, 721, -31, .96),
+    (99, 663, 690, -20, 1.02), (104, 636, 714, -26, .98), (110, 602, 743, -38, .94),
+    (116, 604, 729, -36, .98), (121, 628, 711, -22, 1.02), (125, 613, 737, -35, .95),
+    (131, 601, 739, -39, .94), (138, 601, 741, -39, .94), (143, 622, 750, -30, .92),
+    (146, 631, 749, -28, .92), (148, 781, 632, 14, 1.06), (151, 946, 557, 30, 1.04),
+    (154, 975, 554, 23, 1.01), (158, 965, 588, 15, 1.01), (162, 950, 701, 13, .99),
+    (165, 936, 766, 18, .89), (170, 885, 660, -16, 1.06), (174, 855, 726, -21, .95),
+    (178, 806, 717, -12, .97), (182, 790, 665, 8, 1.04), (187, 728, 719, -17, .96),
+    (191, 754, 660, 4, 1.04), (195, 750, 690, 2, 1), (200, 741, 686, -6, 1),
+    (204, 745, 686, -5, 1), (207, 757, 722, 18, .98), (211, 770, 749, 26, .96),
+    (215, 767, 747, 25, .96), (219, 739, 660, -6, 1.05), (223, 744, 701, 3, .98),
+    (228, 757, 685, 4, 1), (233, 753, 690, 2, 1), (240, 753, 691, 2, 1),
 )
+BASS = (
+    (0, 1060, 663, -3, 1), (4, 1067, 652, 1, 1.02), (9, 1062, 682, -5, .92), (13, 1060, 660, -3, 1),
+    (18, 1071, 643, 4, 1.04), (22, 1084, 673, 5, .94), (27, 1070, 673, -2, .95),
+    (31, 1067, 645, -8, 1.04), (36, 1054, 675, -7, .95), (42, 1065, 665, 1, 1),
+    (46, 1060, 682, 1, .92), (49, 1062, 681, 1, .92), (53, 1147, 613, 18, 1.06),
+    (58, 1173, 661, 15, .98), (62, 1176, 674, 11, .95), (66, 1253, 623, 20, 1.05),
+    (71, 1274, 665, 12, .97), (75, 1276, 676, 4, .94), (79, 1359, 625, 18, 1.05),
+    (84, 1384, 661, 8, .98), (88, 1387, 681, 2, .93), (92, 1456, 630, 18, 1.04),
+    (98, 1472, 660, 13, .98), (104, 1480, 678, 10, .93), (110, 1500, 649, 22, 1.03),
+    (116, 1479, 680, -1, .94), (122, 1513, 646, 18, 1.05), (127, 1505, 664, 12, .98),
+    (132, 1511, 663, 10, .99), (138, 1509, 664, 9, .99), (142, 1460, 673, -9, .97),
+    (146, 1387, 645, -15, 1.04), (150, 1355, 600, 9, .99), (154, 1338, 599, 14, .99),
+    (158, 1298, 646, 15, 1), (162, 1283, 710, 17, .84), (166, 1277, 627, -2, 1.06),
+    (171, 1214, 669, -7, .98), (176, 1165, 683, -5, .93), (180, 1131, 635, 10, 1.04),
+    (185, 1094, 676, -2, .94), (190, 1082, 658, -4, 1), (197, 1083, 665, -3, .99),
+    (203, 1088, 661, 2, 1), (208, 1098, 667, 10, .98), (213, 1108, 702, 30, .92),
+    (217, 1106, 690, 24, .94), (221, 1084, 643, -6, 1.04), (225, 1096, 650, 9, 1.02),
+    (229, 1088, 678, 1, .95), (233, 1086, 663, -3, 1), (240, 1087, 663, -3, 1),
+)
+NOTES = (8, 20, 32, 42, 54, 67, 79, 92, 110, 122, 180, 190, 226)
+
+
+def on_frames(scene, node, channel, *keys, curve="ease_in_out"):
+    track(scene, node, channel, *((f/FPS, v) for f, v in keys), curve=curve)
 
 
 def between(samples, frame):
@@ -267,32 +320,28 @@ def between(samples, frame):
     return tuple(samples[-1][1:])
 
 
-def pose_at(frame):
-    px, py, pa, bx, by, ba = between(PHRASE, frame)
-    phase = frame % BEAT
-    bounce, offbeat = between(((0, 8, 0), (3, -17, 0), (8, 1, 1), (11, -5, .15), (12, 8, 0)), phase)
-    quiet = .37 if 107 <= frame < 144 or frame >= 204 else 1
-    return (px, py + quiet*bounce, pa + quiet*(offbeat*5 - 2)), (bx, by - quiet*offbeat*9, ba + quiet*bounce*.17), offbeat
+def pluck(frame):
+    # Collect on the upbeat, strike quickly, then let the wrist ring out.
+    note = min(NOTES, key=lambda f: abs(frame - f))
+    return between(((-5, 0), (-2, -.63), (-1, -.82), (0, 1), (2, .23), (4, -.15), (6, 0)), frame - note)[0]
 
 
 def point(pose, x, y):
-    px, py, angle = pose
+    px, py, angle, *scale = pose
     c, s = cos(radians(angle)), sin(radians(angle))
-    return px + c*x - s*y, py + s*x + c*y
+    size = scale[0] if scale else 1
+    return px + size*(c*x - s*y), py + size*(s*x + c*y)
 
 
 def motion(scene, node, poses):
-    for index, channel in enumerate(("x", "y", "rotation")):
-        track(scene, node, channel, *((f/FPS, round(value[index], 2)) for f, value in enumerate(poses)), curve="linear")
+    for channel, values in zip(("x", "y", "rotation", "scale"), zip(*poses)):
+        # The hose endpoints use this same scale, so keep subpixel scale precision.
+        digits = 5 if channel == "scale" else 2
+        on_frames(scene, node, channel, *((f, round(v, digits)) for f, v in enumerate(values)), curve="linear")
 
 
-def hose(scene, tag, frame, a, b, arch, width, order, shoulder_lift=1):
+def hose(scene, tag, frame, a, control, width, order):
     """Expose a new hand-shaped curve on each frame; v3 has no path morph track."""
-    x, y = a
-    bx, by = b
-    dx, dy = bx - x, by - y
-    control = (x + dx*.17 + arch*.23, y + dy*.18 + arch*shoulder_lift,
-               x + dx*.83 - arch*.27, by - dy*.28 - arch*.62, bx, by)
     limb = pen(scene, f"{tag}-{frame:03d}", tuple(round(v, 2) for v in a),
                tuple(round(v, 2) for v in control), width=round(width, 2), order=order)
     keys = [(0, int(frame == 0))]
@@ -303,72 +352,124 @@ def hose(scene, tag, frame, a, b, arch, width, order, shoulder_lift=1):
     track(scene, limb, "opacity", *keys, curve="hold")
 
 
-def step_at(steps, frame):
-    for (a, x), (b, dest) in zip(steps, steps[1:]):
-        if frame <= b:
-            # Hold the planted shoe while the other foot swings.
-            a = max(a, b - 11)
-            if frame <= a or abs(x - dest) <= 12:
-                return x if frame < b else dest, 0
-            return between(((a, x), (b, dest)), frame)[0], sin(tau/2 * (frame-a)/(b-a))
-    return steps[-1][1], 0
+# Frame, floor mark, lift, roll. Repeat the same mark to hold a plant; a few low skids break up the steps.
+PLAYER_BACK = (
+    (0, 648, 0, 0), (8, 648, 0, 17), (12, 648, 0, 0), (15, 648, 0, 12), (18, 636, 67, -32),
+    (22, 636, 0, -8), (27, 636, 0, 0), (33, 636, 32, 21), (38, 649, 0, 0), (63, 649, 0, 0),
+    (69, 621, 40, 24), (74, 568, 0, -8), (80, 568, 0, 0), (89, 568, 0, 11), (92, 534, 36, 19),
+    (96, 500, 0, -11), (105, 500, 0, 0), (110, 508, 0, 12), (121, 508, 0, 0), (125, 477, 33, -10),
+    (130, 468, 0, 0), (145, 468, 0, 19), (148, 584, 90, -34), (151, 745, 175, -30),
+    (155, 858, 172, -19), (159, 852, 93, -26), (163, 862, 41, 10), (166, 854, 0, 0),
+    (168, 854, 0, 14), (171, 824, 72, -29), (174, 790, 0, -8), (176, 790, 0, 0),
+    (180, 744, 58, 14), (184, 714, 0, -8), (188, 714, 0, 0), (191, 676, 25, -12),
+    (194, 676, 0, 0), (207, 676, 0, 9), (215, 676, 0, 9), (222, 676, 0, 0),
+)
+PLAYER_FRONT = (
+    (0, 803, 0, 0), (5, 803, 0, 13), (7, 845, 60, -27), (9, 861, 52, -23), (12, 820, 0, -12),
+    (16, 820, 0, 0), (19, 820, 0, 20), (24, 820, 0, 0), (29, 820, 0, 12), (32, 851, 51, -33),
+    (36, 806, 0, -8), (43, 806, 0, 9), (50, 806, 0, 9), (54, 827, 46, -20), (58, 821, 0, 0),
+    (73, 821, 0, 14), (78, 788, 47, -19), (83, 773, 0, -9), (89, 773, 0, 12),
+    (94, 759, 24, -7), (98, 738, 0, 0), (105, 738, 0, 10), (110, 721, 23, -8), (115, 692, 0, 0),
+    (132, 692, 0, 0), (139, 692, 0, 11), (143, 725, 54, -20), (146, 735, 27, -15),
+    (149, 912, 148, -30), (152, 1058, 204, -22), (156, 1063, 162, -18), (160, 1050, 65, -23),
+    (164, 1040, 0, -17), (166, 1040, 0, 0), (170, 997, 85, 18), (174, 964, 31, 17),
+    (178, 930, 0, -9), (182, 930, 0, 14), (185, 867, 46, -24), (188, 824, 0, -11), (190, 824, 0, 0),
+    (199, 824, 0, 0), (203, 848, 20, -16), (206, 860, 0, -8), (214, 860, 0, 13), (216, 860, 0, 11),
+    (219, 844, 53, -26), (223, 822, 0, -10), (228, 822, 0, 0),
+)
+BASS_BACK = (
+    (0, 992, 0, 0), (8, 992, 0, 14), (13, 992, 0, 0), (17, 977, 36, 20), (22, 1004, 0, -8),
+    (28, 1004, 0, 0), (31, 988, 30, -25), (35, 997, 0, 0), (42, 997, 0, 13), (49, 997, 0, 13),
+    (53, 1065, 64, 22), (57, 1082, 0, -8), (62, 1082, 0, 12), (66, 1159, 57, 18), (70, 1190, 0, 0),
+    (75, 1190, 0, 12), (79, 1276, 60, 18), (83, 1300, 0, -8), (89, 1300, 0, 13), (93, 1373, 63, 21),
+    (97, 1401, 0, 0), (107, 1401, 0, 13), (111, 1439, 47, 22), (115, 1438, 0, -8), (133, 1438, 0, 0),
+    (139, 1438, 0, 10), (144, 1339, 51, -15), (150, 1185, 91, 21), (154, 1180, 107, 18),
+    (157, 1218, 73, -11), (162, 1215, 0, -13), (165, 1215, 0, 0), (168, 1174, 65, -20),
+    (173, 1133, 0, -8), (177, 1133, 0, 13), (182, 1026, 51, -20), (186, 1029, 0, 0),
+    (209, 1029, 0, 13), (216, 1029, 0, 13), (222, 1029, 0, 0),
+)
+BASS_FRONT = (
+    (0, 1125, 0, 0), (5, 1142, 30, -26), (10, 1125, 0, -9), (15, 1125, 0, 0), (19, 1125, 0, 17),
+    (25, 1125, 0, 0), (29, 1125, 0, 12), (37, 1130, 0, 0), (47, 1130, 0, 19), (49, 1130, 0, 19),
+    (52, 1180, 59, -25), (56, 1225, 0, -12), (61, 1225, 0, 14), (65, 1300, 74, -28),
+    (69, 1324, 0, -12), (74, 1324, 0, 17), (78, 1386, 76, -27), (82, 1435, 0, -9), (88, 1435, 0, 14),
+    (91, 1489, 77, -31), (96, 1512, 0, -9), (106, 1512, 0, 15), (109, 1540, 65, -28), (114, 1558, 0, -8),
+    (118, 1558, 0, 12), (122, 1574, 66, -22), (127, 1561, 0, 0), (138, 1561, 0, 15),
+    (142, 1521, 36, -15), (147, 1478, 68, -18), (151, 1490, 119, -31), (155, 1455, 100, -14),
+    (159, 1402, 20, -12), (161, 1389, 0, -12), (164, 1389, 0, 0), (167, 1358, 62, 21),
+    (172, 1301, 0, -11), (176, 1281, 0, 0), (180, 1232, 70, -28), (184, 1180, 0, -12), (191, 1156, 0, 0),
+    (214, 1156, 0, 10), (219, 1156, 0, 0), (222, 1192, 26, 29), (226, 1301, 89, -41),
+    (229, 1232, 39, -28), (232, 1157, 0, -10), (235, 1157, 0, 0),
+)
 
 
 def dance(scene, musician, instrument):
-    phrases = [pose_at(f) for f in range(FRAMES)]
-    for i, node in enumerate((musician, instrument)):
-        motion(scene, node, [pose[i] for pose in phrases])
+    bodies = [[between(keys, f) for f in range(FRAMES)] for keys in (PLAYER, BASS)]
+    for i, (node, poses) in enumerate(zip((musician, instrument), bodies)):
+        motion(scene, node, poses)
         shadow = oval(scene, f"dance-shadow-{i}", 0, 882, 158 if i else 185, 25, "23232371", order=-6+i)
-        track(scene, shadow, "x", *((f/FPS, row[i*3]) for f, *row in PHRASE))
-    for i, (tag, shoulder, string_y) in enumerate((("fretting", (58, -142), -265), ("plucking", (88, -100), -44))):
+        on_frames(scene, shadow, "x", *((f, x) for f, (x, _, _, _) in enumerate(poses)), curve="linear")
+        on_frames(scene, shadow, "opacity", *((f, max(.49, 1 - max(0, 676 - y)*.004))
+                  for f, (_, y, _, _) in enumerate(poses)), curve="linear")
+    for i, (tag, shoulder, string_y) in enumerate((("fretting", (57, -140), -261), ("plucking", (85, -106), -43))):
         palm = glove(scene, tag, 5+i)
         poses = []
-        for f, (m, b, offbeat) in enumerate(phrases):
-            y = string_y + (20 if i else -13)*offbeat
-            anchor = point(b, -115 + 110*(y + 386)/440, y)
-            angle = b[2] + (-13 + 33*offbeat if i else -16 - 10*offbeat)
-            start = point(m, *shoulder)
-            extended = min(1, abs(anchor[0] - start[0])/800)
-            arch = (104 + 63*offbeat + 85*extended) if i else (-105 - 67*offbeat - 119*extended)
-            hose(scene, tag, f, start, point((*anchor, angle), -36, 3), arch, 26 - 10*extended, 4 if i else 0,
-                 shoulder_lift=1 if i else .17 + extended*.55)
-            poses.append((*anchor, angle))
+        for f, (m, b) in enumerate(zip(*bodies)):
+            stroke = pluck(f)
+            if i:
+                y = string_y + 26*stroke
+            else:
+                slide, = between(((0, 0), (50, 0), (90, -18), (132, -31), (144, 31),
+                                   (157, 26), (183, 2), (210, 23), (232, 0)), f)
+                # When close together, fret lower so the forearm leaves the shoulder below the muzzle.
+                close = min(22, max(0, (480 - abs(b[0] - m[0]))*.16))
+                y = string_y + 12*stroke + slide + close
+            x = -115 + 110*(y + 386)/440
+            anchor = point(b, x + (15*stroke if i else 0), y)
+            angle = b[2] + (-14 + 32*stroke if i else -20 - 8*stroke)
+            hand = (*anchor, angle)
+            sx, sy = point(m, *shoulder)
+            wx, wy = point(hand, -32, 2)
+            dx, dy = wx - sx, wy - sy
+            reach = hypot(dx, dy)
+            stretch = min(1, reach/790)
+            # The last handle points into the cuff; changing string or wrist angle cannot open a seam.
+            cx, cy = point(hand, -32 - min(110, 16 + reach*.23), 2)
+            bow = (77 + 26*stroke + stretch*82) if i else (-25 - stretch*104)
+            hose(scene, tag, f, (sx, sy), (sx + dx*.24, sy + dy*.22 + bow, cx, cy, wx, wy),
+                 27 - 10*stretch, 4 if i else 0)
+            poses.append(hand)
         motion(scene, palm, poses)
     for i, (tag, hip, steps) in enumerate((
-        ("player-back", (-50, -9), ((0, 648), (77, 621), (100, 542), (124, 484), (144, 456), (157, 838),
-                                    (170, 812), (181, 734), (191, 678), (240, 678))),
-        ("player-front", (44, -10), ((0, 803), (39, 819), (84, 795), (106, 717), (132, 695), (145, 724),
-                                     (158, 1055), (175, 1000), (184, 892), (193, 806), (240, 806))),
-        ("bass-back", (-57, 114), ((0, 992), (63, 1135), (86, 1220), (109, 1378), (132, 1442),
-                                  (157, 1213), (175, 1180), (184, 1084), (194, 1015), (240, 1015))),
-        ("bass-front", (69, 108), ((0, 1125), (75, 1254), (97, 1384), (120, 1519), (138, 1557),
-                                  (146, 1533), (161, 1420), (174, 1315), (183, 1241), (197, 1151), (240, 1151))),
+        ("player-back", (-52, -12), PLAYER_BACK), ("player-front", (44, -12), PLAYER_FRONT),
+        ("bass-back", (-57, 114), BASS_BACK), ("bass-front", (69, 108), BASS_FRONT),
     )):
         foot = shoe(scene, tag, -3+i//2)
-        if i >= 2:
-            track(scene, foot, "scale", (0, .72))
+        size = 1 if i < 2 else .72
         poses = []
-        for f, value in enumerate(phrases):
-            x, stride = step_at(steps, f)
-            air = max(0, 117*(1 - ((f-156)/14)**2))
-            tap = value[2]*(13 if i % 2 else 4)
-            flourish = 0 if i != 3 else max(0, 64*(1 - ((f-226)/8)**2))
-            y = 865 - stride*(47 if i >= 2 else 26) - air - tap - flourish
-            angle = (12 if i % 2 else -16)*stride - air*.22 + tap*.76 - flourish*.56
-            shoe_pose = (x + flourish*.65, y, angle)
-            a = point(value[i//2], *hip)
-            ankle = point(shoe_pose, -16 if i < 2 else -12, -41 if i < 2 else -29)
-            hose(scene, tag, f, a, ankle, (47 if i % 2 else -59) - air*.34 + stride*38,
-                 29 if i < 2 else 19, -5+i//2)
-            poses.append(shoe_pose)
+        for f in range(FRAMES):
+            x, lift, angle = between(steps, f)
+            # Roll around the support point, rather than pushing the toe or heel through the floor.
+            contact = 69 if angle >= 0 else -41
+            sole_x, sole_y = point((0, 0, angle, size), contact, 5)
+            step = (x + contact*size - sole_x, 870 - lift - sole_y, angle, size)
+            ax, ay = point(bodies[i//2][f], *hip)
+            bx, by = point(step, -16, -41)
+            dx, dy = bx - ax, by - ay
+            knee = min(67, 17 + hypot(dx, dy)*.18)
+            if i % 2 == 0:
+                knee *= -1
+            hose(scene, tag, f, (ax, ay), (ax + dx*.21 + knee, ay + dy*.30,
+                 bx - dx*.17 + knee*.43, by - dy*.32, bx, by), 28 if i < 2 else 19, -5+i//2)
+            poses.append(step)
         motion(scene, foot, poses)
 
 
 def accents(scene):
     for title, start, stop, marks in (
-        ("slingshot", 148, 157, ((468, 670, 170, -44), (520, 731, 233, -55), (500, 781, 146, -39))),
-        ("landing", 169, 175, ((737, 830, 63, 15), (752, 856, 53, 1), (1492, 833, -53, 10))),
-        ("heel-click", 225, 231, ((1245, 795, -24, 10), (1249, 825, -23, -2), (1237, 848, -15, -13))),
+        ("slingshot", 148, 152, ((494, 662, 170, -44), (545, 724, 233, -59), (518, 777, 146, -39))),
+        ("landing", 163, 168, ((801, 826, 63, 15), (790, 859, 53, 1), (1475, 833, -53, 10))),
+        ("heel-click", 225, 229, ((1379, 739, -26, 13), (1386, 767, -26, -2), (1372, 796, -20, -16))),
     ):
         cel = scene.group(title, order=-1)
         for i, (x, y, dx, dy) in enumerate(marks):
