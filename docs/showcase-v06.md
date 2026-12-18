@@ -26,4 +26,6 @@ The new graph uses 870,729 bytes against 505,299 in v0.5. The five new example m
 
 Debug raw render: 1.20 s, 29.25 MB peak RSS; encode: 1.055 s. Minimum SSIM 0.998425. All 192 timestamps matched the 24 Hz grid. All 2,976 earlier frames matched.
 
-One visible native editor run per scene, cold/warm seconds and maximum update intervals (ms): Duel 8.011/8.011 and 90.60/53.37; Swing 10.010/10.013 and 87.68/53.71; Rain 12.011/12.010 and 75.03/54.38. All 1,440 scheduled bitmap updates were covered. This does not measure physical presentations or guarantee uniform cadence. Logs: `target/v06/playprobe/run-visible/`.
+Correction: the playback harness copied the v0.5 duel (SHA-256 prefix `23b65059`), not the v0.6 duel (`a3a77297`). These figures do not establish v0.6 duel playback coverage. One visible native editor run per scene, cold/warm seconds and maximum update intervals (ms): v0.5 Duel 8.011/8.011 and 90.60/53.37; Swing 10.010/10.013 and 87.68/53.71; Rain 12.011/12.010 and 75.03/54.38. All 1,440 scheduled bitmap updates were covered. This does not measure physical presentations or guarantee uniform cadence. Logs: `target/v06/playprobe/run-visible/`.
+
+A later run with the v0.6.1 editor verified the actual v0.6 input (`a3a77297`) before launch. It covered 192/192 cold and warm, in 8.011 and 8.012 seconds respectively. Logs: `target/v061/control06/run-visible/`. This is not a measurement of the original editor build.

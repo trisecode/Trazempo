@@ -20,7 +20,7 @@ T4 S4 · FK/IK · done · 29a99fe · 4,100 sample rows
 T5 S5 · body compensation · done · 6b68502 · 3,200 native timestamps per mode
 T6 S6 · artwork/editor · done · 72abe50 e84ca3e · review-4ff71be152ac408c
 T7 S7 S7b · lower retakes delivered 13c7339 · exports/trazempo-v061/posturas · awaiting evaluation · original isolated studies done · 5e52dcc df93325 · exports/trazempo-v061/{normal,seguimiento}.mp4 · 448 frames each
-T8 S8 · gated duel · awaiting human approval · pending commit
+T8 S8 · done · a8aafd9 9bb3718 · review-95f2ed2cadb8f136 · exports/trazempo-v061/duel · 1,440 scheduled updates and 2,976 historical frames checked
 
 ## Log
 L1. “ok hazme el plan para incoporar esas modificaciones”
@@ -35,3 +35,4 @@ Este si tiene un buen movimeinto parece respectar el movimeinto
 Martillazo:
 Es aceptable solo que se ve como si el martillo pesara demasiado peso como si le costara levantalo, que creo que es lo correcto en el movimeitno esta bien”
 L5. “Corregir las dos posturas y volver a verlas (recomendado)”
+L6. “Ya se ven mejores y se arreglaron los problemas, seguimos con la sigueinte fase o modficamos algo mas” — “Rehacer el duelo y cerrar la v0.6.1 (recomendado)”
