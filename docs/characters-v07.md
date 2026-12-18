@@ -28,3 +28,15 @@ punch 84 104440 76 b169355ad167d370a3bd5955844d6a31e4e244f2147d547b9fa2ee3acddaa
 hammer 108 156991 92 11afd6bdac27ec798da006349ce4305416e1e67582df93ad7c5a34ac6a96f35e 7f1f79445326240fb3d3d833eab9989447de66b270276ea99f167faf9854a0bf
 duel 192 395224 374 252f9db7ad10ba31ef0f2b325eaa144746fae20fe5ac570186139edef1bfc7be facb408bb44603c27b2197b23580a34397a0cacc3c41a9d2b1975cf5a6818ad7
 ```
+
+## Final editable cast
+
+Open `exports/trazempo-v07-live/{short,tall,broad}/project` in the editor. Adjust the original far-arm target or torso, not the rear artwork. The four visual links per instance keep the rear sleeve and glove behind both legs and the torso. The near arm stays in front. Earlier depth projects have copied tracks; opening them does not migrate those tracks.
+
+Pip, Vela and Oro share one 206-frame score at 1920×1080, 24 fps. Their graphs contain 232, 237 and 244 nodes (227526, 232499 and 232003 bytes respectively). All 618 native images match the corrected depth studies. The five MP4s also match byte for byte. `comparison-slow.mp4` repeats each exposure three times. All 1442 decoded timestamps matched, with minimum source SSIM 0.999047.
+
+Each take passed 37 contact intervals, 10 joins and 2417 reverse seeks without reach clamps. Maximum sole drift was 0.150271 px and maximum join displacement was 0.000286 px. Raw render took 0.907–1.268 s per take; encoding took 1.877–5.191 s per clip in this run. See `metrics.json` in the bundle for commands and hashes.
+
+At paused frame 1 the mounted native inspector changed isolated rear artwork in all three projects. Undo, redo and reopening a saved copy restored exact bitmaps. This exercises AppKit actions, not physical keyboard input.
+
+Visible editor playback (`target/v07/live-playprobe/run-visible`): six cold/warm passes, 1236/1236 scheduled updates. Each pass took 8591.339–8595.320 ms; p95 updates took 4.455–6.235 ms. Cold startup was 651.182–761.334 ms. These are bitmap updates, not compositor presentation timestamps.
