@@ -19,7 +19,7 @@ T4 · S4 · workers + parent · done · 7da49c9, 397b969, c623080, 9ea179a, c9b3
 T5 · S5 · worker + independent checks · done · 0db4771
 T6 · S6 · worker + parent · done · 1b647a1 (505,299 B, −51.26%, eight controllers, 192 grip and reflection frames)
 T7 · S7 · worker + verifier · done · 56b5697 engine and SDK approved review-feb68fd3dfc0a3e5; 88 Rust, 30 Python, 480 unchanged frames, 4×4 glove; 4e800c5 swing 426,340 B, 1,440 joins, 240 frames, 82 viewer tests and 2,256 historical frames passed
-T8 · S8 · playback correction and verification · exports and comparisons verified; cold before 717/720 then 710/720. After correction: 4,320/4,320 over 18 passes, not uniform display presentation. Artistic evaluation pending. See docs/showcase-v05.md.
+T8 · S8 · technical verification done · c4b23b2 and 4d1d932 · exports and comparisons verified; cold before 717/720 then 710/720. After correction: 4,320/4,320 over 18 passes plus 1,440/1,440 after the Back fix. Artistic evaluation pending. See docs/showcase-v05.md.
 
 ## Log
 L1. ya se ve mejor la anotomia de los personajes flatan detalles pero creoq ue es por las capacidades actuale spero ya hubo mejoras, seguimos con la sigueinte fase para que hagas el plan o seguimos mejorado la animacion
