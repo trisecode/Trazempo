@@ -14,10 +14,74 @@ PROBE = r'''
 use std::{fs, path::Path};
 use trazempo_pose::{Point, graph::{Graph, Geometry, PathCommand}};
 fn distance(Point(x,y): Point, Point(u,v): Point) -> f64 { (x-u).hypot(y-v) }
+const FX: [&str; 6] = ["hammer-afterimage", "crossing-streak", "hammer-spray", "drifting-salt",
+                      "salt-counter-wave", "contact-flash"];
+
+fn check_skids(g: &Graph) {
+    let landings = [(7,137,"courier--left_ankle"), (0,27,"courier--right_ankle"),
+                    (1,40,"courier--left_ankle"), (2,61,"courier--right_ankle"), (3,74,"courier--left_ankle"),
+                    (4,92,"courier--left_ankle"), (5,104,"hammer_bearer--left_ankle"),
+                    (6,132,"hammer_bearer--right_ankle"), (8,155,"courier--right_ankle"),
+                    (9,158,"hammer_bearer--right_ankle")];
+    for (i,f,ankle) in landings {
+        let name = format!("boot-skid-{i}");
+        for (frame,visible) in [(f-1,false),(f,true),(f+13,true),(f+14,false)] {
+            let samples = g.sample(frame as f64/24.).unwrap();
+            let get = |id: &str| samples.iter().find(|n| n.node.id()==id).unwrap();
+            let skid = get(&name);
+            assert_eq!(skid.world_opacity > 1e-7,visible,"{name} opacity f{frame}");
+            if frame == f {
+                let Point(x,y) = get(ankle).world_transform.map_point(Point(0.,0.));
+                let anchor = skid.world_transform.map_point(skid.node.pivot());
+                assert!(distance(anchor,Point(x,y+22.)) < 1e-7,"{name} f{f}: {anchor:?} != ({x}, {})",y+22.);
+                println!("{name} f{f}: {anchor:?}");
+            }
+        }
+    }
+}
+
+fn check_effects(g: &Graph, white: bool) {
+    for f in 0..192 {
+        let samples = g.sample(f as f64/24.).unwrap();
+        let hammer = (26..32).contains(&f)||(137..143).contains(&f);
+        let crossing = (25..30).contains(&f)||(137..142).contains(&f);
+        let spray = (32..44).contains(&f)||(143..155).contains(&f);
+        let expected = [hammer,crossing,spray,true,(94..102).contains(&f),(96..98).contains(&f)];
+        for (family,active) in FX.into_iter().zip(expected) {
+            let mut matches = samples.iter().filter(|n| n.node.id().starts_with(family)).peekable();
+            assert_eq!(matches.peek().is_none(),white,"{family} presence in white={white}");
+            assert_eq!(matches.any(|n| n.node.shape().is_some() && n.world_opacity > 1e-7),
+                       active && !white,"{family} opacity on f{f}");
+        }
+        if white { continue; }
+        let at = |id: &str,p| samples.iter().find(|n| n.node.id()==id).unwrap().world_transform.map_point(p);
+        let close = |fx: &str, target: &str, p| {
+            let actual = at(fx,Point(0.,0.));
+            let expected = at(target,p);
+            assert!(distance(actual,expected)<1e-7,"{fx} detached f{f}: {actual:?} != {expected:?}");
+        };
+        if hammer { close(&format!("hammer-afterimage-{f}"),"hammer_bearer--hammer",Point(322.,0.)); }
+        if crossing { close(&format!("crossing-streak-{f}"),"courier--hip",Point(0.,0.)); }
+        if f==32 || f==143 { close(&format!("hammer-spray-{f}"),"hammer_bearer--hammer",Point(386.,-58.)); }
+        if (94..=96).contains(&f) { close("salt-counter-wave","courier--right_wrist",Point(0.,0.)); }
+        if f==96 || f==97 { close("contact-flash","hammer_bearer--counter_spot",Point(0.,0.)); }
+    }
+    if !white {
+        let dust = |f| g.sample(f).unwrap().into_iter().find(|n| n.node.id()=="drifting-salt-0")
+            .unwrap().world_transform.map_point(Point(0.,0.));
+        assert!(distance(dust(0.),dust(191./24.))>100.,"static drifting salt");
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let g = Graph::load(Path::new(&args[1])).unwrap();
     assert_eq!((g.canvas().width,g.canvas().height,g.fps(),g.duration()), (1920,1080,24,8.));
+    match args[2].as_str() {
+        "skids" => { check_skids(&g); return; },
+        "effects" | "white-effects" => { check_effects(&g,args[2]=="white-effects"); return; },
+        _ => {},
+    }
     let plants = fs::read_to_string(&args[2]).unwrap();
     let plants: Vec<_> = plants.lines().map(|row| {
         let p: Vec<_> = row.split_whitespace().collect();
@@ -159,6 +223,25 @@ class FullDuelTest(unittest.TestCase):
             self.assertEqual(report[:-1], white_report[:-1])
             for name in ("white", "color"):
                 raster_rows(root/name, (), moving=True)
+
+    def test_skid_centers_match_every_landing_including_f137(self):
+        from duel_v06 import build
+        with TemporaryDirectory(prefix="duel-v06-skids-") as tmp:
+            root = Path(tmp)
+            project = root / "color"
+            build().save(project, validator=VALIDATOR)
+            report = native_probe(root, project, "skids")
+            self.assertEqual(len(report.splitlines()), 10)
+            self.assertIn("boot-skid-7 f137: Point(782.0, 868.0)", report)
+
+    def test_original_effect_families_follow_new_action_only_in_color(self):
+        from duel_v06 import build
+        with TemporaryDirectory(prefix="duel-v06-effects-") as tmp:
+            root = Path(tmp)
+            build().save(root/"color", validator=VALIDATOR)
+            self.assertEqual(native_probe(root, root/"color", "effects"), "")
+            build(silhouette=True).save(root/"white", validator=VALIDATOR)
+            self.assertEqual(checked([root/"duel_probe", root/"white", "white-effects"]).stdout, "")
 
     def test_white_dodges_clear_the_hammer(self):
         self.assertTrue((ROOT/"examples/duel_v06.py").is_file(), "missing full-cut build API")

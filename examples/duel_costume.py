@@ -1,17 +1,17 @@
 """Paint the native rig cut with v0.5's basin, palettes and portrait cels."""
 
 from copy import deepcopy
-from math import sin
+from math import hypot, sin
 
 if __package__:
     from . import duel as v05
-    from .cartoon import contour, rgba
-    from .duel_action import COUNTER, IMPACTS, STEPS, counter_point
+    from .cartoon import contour, oval, rgba
+    from .duel_action import COUNTER, FRAMES, IMPACTS, counter_point, plant_windows
     from .duel_rig import FLOOR, HAMMER_HEAD, add, draw, exposure, rotate
 else:
     import duel as v05
-    from cartoon import contour, rgba
-    from duel_action import COUNTER, IMPACTS, STEPS, counter_point
+    from cartoon import contour, oval, rgba
+    from duel_action import COUNTER, FRAMES, IMPACTS, counter_point, plant_windows
     from duel_rig import FLOOR, HAMMER_HEAD, add, draw, exposure, rotate
 
 
@@ -152,14 +152,95 @@ def pulse(scene, name, x, y, frame, *, size, tint, spray):
     v05.keys(scene, root, "opacity", [(frame-1,0), (frame,1), (frame+4,.78), (frame+14,0)], "linear")
 
 
+def place(scene, node, point):
+    for axis, value in zip(("x", "y"), point):
+        v05.keys(scene, node, axis, [(0, value)], "hold")
+
+
+def hammer_point(pose, point):
+    return add(pose.bearer.grip, rotate(point, pose.bearer.hammer_angle))
+
+
+def motion_ink(scene, poses):
+    centers = [hammer_point(pose, (322, 0)) for pose in poses]
+    for (hit, _), dodge in zip(IMPACTS, (25, 137)):
+        for f in range(hit-6, hit):
+            x, y = centers[f]
+            ux, uy = centers[f-1][0]-x, centers[f-1][1]-y
+            tail = centers[f-2][0]-x, centers[f-2][1]-y
+            w = 12/max(1, hypot(ux, uy))
+            # A one-exposure ribbon trails the current head; no ghost in front
+            # of it or over the fighters. The path follows the real swing arc.
+            node = contour(scene, f"hammer-afterimage-{f}", "a5ffeb68", tail,
+                           (ux-uy*w, uy+ux*w, 0, 0), (ux+uy*w, uy-ux*w, *tail), order=-2)
+            place(scene, node, (x, y))
+            v05.gate(scene, node, f, f+1)
+        for f in range(dodge, dodge+5):
+            x, y = poses[f].courier.hip
+            px, py = poses[f-2].courier.hip
+            dx, dy = (px-x)*1.6, (py-y)*1.6
+            node = contour(scene, f"crossing-streak-{f}", "ffedc587", (dx,-28+dy),
+                           (dx*.47,-31+dy*.47, 0,-27), (dx*.52,-22+dy*.5), order=-1)
+            place(scene, node, (x, y))
+            v05.gate(scene, node, f, f+1)
+
+
+def hammer_spray(scene, hit, point):
+    root = scene.group(f"hammer-spray-{hit}", order=-1)
+    place(scene, root, point)
+    v05.keys(scene, root, "opacity", [(hit-1,0), (hit,.88), (hit+4,.7), (hit+12,0)], "linear")
+    for i, (dx, dy) in enumerate(((-100,-37),(-74,-59),(-53,-44),(-33,-70),
+                                  (29,-57),(51,-67),(73,-42),(92,-25),(113,-17))):
+        r = 2+i%3
+        chip = contour(scene, f"{root}-chip-{i}", "dbfff1", (-r,0), (0,-r), (r*1.5,-1), (1,r), parent=root)
+        v05.keys(scene, chip, "x", [(hit,dx*.10), (hit+8,dx*.85), (hit+12,dx)], "ease_out")
+        v05.keys(scene, chip, "y", [(hit,dy*.10), (hit+5,dy), (hit+12,dy*.44)], "ease_out")
+
+
+def counter_accents(scene, poses):
+    wave = scene.group("salt-counter-wave", order=-1)
+    contour(scene, "salt-counter-wave-ribbon", "ffd28b77", (-132,78), (-86,51,-47,-5,0,0),
+            (-42,21,-73,62,-132,78), parent=wave)
+    contour(scene, "salt-counter-wave-rim", None, (-111,63), (-67,34,-46,2,-13,1),
+            edge=("fff3ccae", 3), parent=wave, order=1)
+    flash = scene.group("contact-flash", order=-1)
+    oval(scene, "contact-flash-halo", 0, 0, 58, 40, "fff4c549", parent=flash)
+    oval(scene, "contact-flash-core", 0, 0, 33, 26, "fff4c550", parent=flash)
+    for i, axis in enumerate(("x", "y")):
+        v05.keys(scene, wave, axis, [(f, poses[f].courier.far_hand[i])
+                                   for f in range(COUNTER-2, COUNTER+1)], "linear")
+        v05.keys(scene, flash, axis, [(f, counter_point(poses[f].bearer.hip, poses[f].bearer.collar)[i])
+                                    for f in (COUNTER, COUNTER+1)], "linear")
+    v05.keys(scene, wave, "scale", [(COUNTER-2,.62),(COUNTER,1),(COUNTER+6,1.21)], "ease_out")
+    v05.keys(scene, wave, "opacity", [(COUNTER-3,0),(COUNTER-2,.74),(COUNTER,.68),(COUNTER+6,0)], "linear")
+    v05.keys(scene, flash, "opacity", [(0,0),(COUNTER,.82),(COUNTER+1,.32),(COUNTER+2,0)], "hold")
+
+
+def wind_salt(scene):
+    for i, (x, y) in enumerate(((334,922),(547,936),(810,989),(1091,1026),(1380,914),(1687,997),(1863,938))):
+        dust = oval(scene, f"drifting-salt-{i}", 0, 0, 5+i%3*2, 1.4, "fff4cd6b", order=-3)
+        v05.keys(scene, dust, "x", [(0,x), (FRAMES-1,x-181-i*5)], "linear")
+        v05.keys(scene, dust, "y", [(0,y), (94,y+7*sin(i+1)), (FRAMES-1,y-6)], "linear")
+
+
 def effects(scene, poses):
+    motion_ink(scene, poses)
+    wind_salt(scene)
+    # Midpoint of the striking chamfer, shared by both impact treatments.
+    chamfer = tuple((a+b)/2 for a, b in zip(*HAMMER_HEAD[2:4]))
     for hit, _ in IMPACTS:
-        pose = poses[hit].bearer
-        x, y = add(pose.grip, rotate((386,-58), pose.hammer_angle))
-        pulse(scene, f"hammer-brine-{hit}", x, y, hit, size=151, tint="d6fff0bf", spray=6)
-    for i, (x, f) in enumerate(((352,27), (581,40), (622,61), (800,74), (1006,92), (1497,104),
-                                 (1118,132), (870,137), (668,155), (1259,158))):
-        pulse(scene, f"boot-skid-{i}", x, FLOOR-1, f, size=54, tint="fce4c49d", spray=2)
+        point = hammer_point(poses[hit], chamfer)
+        pulse(scene, f"hammer-brine-{hit}", *point, hit, size=151, tint="d6fff0bf", spray=6)
+        hammer_spray(scene, hit, point)
+    landings = ((27,"courier--right_ankle"), (40,"courier--left_ankle"),
+                (61,"courier--right_ankle"), (74,"courier--left_ankle"), (92,"courier--left_ankle"),
+                (104,"hammer_bearer--left_ankle"), (132,"hammer_bearer--right_ankle"),
+                (137,"courier--left_ankle"), (155,"courier--right_ankle"), (158,"hammer_bearer--right_ankle"))
+    starts = {(start, ankle): x for ankle, start, _, x in plant_windows()}
+    for i, (frame, ankle) in enumerate(landings):
+        # The wake stays in the water after launch, even if the boot lifts again.
+        pulse(scene, f"boot-skid-{i}", starts[frame, ankle], FLOOR, frame, size=54, tint="fce4c49d", spray=2)
+    counter_accents(scene, poses)
     b = poses[COUNTER].bearer
     x, y = counter_point(b.hip, b.collar)
     hit = scene.group("salt-counter-burst", order=4, pivot=(x,y))
