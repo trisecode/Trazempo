@@ -2,14 +2,14 @@
 
 use crate::RenderResult;
 use skia_safe::{
-    AlphaType, Canvas, Color, ColorType, ImageInfo, Matrix, Paint, PaintStyle, PathBuilder,
-    PathFillType, Rect,
     paint::{Cap, Join},
-    surfaces,
+    surfaces, AlphaType, Canvas, Color, ColorType, ImageInfo, Matrix, Paint, PaintStyle,
+    PathBuilder, PathFillType, Rect,
 };
+use std::borrow::Cow;
 use trazempo_pose::{
+    graph::{Geometry, Graph, GraphError, Node, PathCommand, Shape, Transform},
     Point,
-    graph::{Geometry, Graph, PathCommand, Shape, Transform},
 };
 
 pub mod editor;
@@ -17,6 +17,21 @@ pub mod editor;
 // Each active opacity layer can cost one full-size RGBA buffer. Limit their
 // total worst-case size to 256 MiB, separate from the base buffer.
 const LAYER_BUDGET_PIXELS: usize = 8192 * 8192;
+
+fn sampled_shape<'a>(
+    graph: &'a Graph,
+    node: &'a Node,
+    seconds: f64,
+) -> Result<Option<Cow<'a, Shape>>, GraphError> {
+    let Some(shape) = node.shape() else {
+        return Ok(None);
+    };
+    // Only child paths can deform. Other shapes need no graph lookup.
+    if node.parent().is_some() && matches!(shape.geometry(), Geometry::Path { .. }) {
+        return graph.sample_shape(node.id(), seconds);
+    }
+    Ok(Some(Cow::Borrowed(shape)))
+}
 
 /// Reusable offscreen surface for a validated graph's native canvas dimensions.
 pub struct GraphStage<'a> {
@@ -86,13 +101,13 @@ impl<'a> GraphStage<'a> {
                 canvas.save_layer_alpha_f(None, opacity);
                 layers.push(entry.depth);
             }
-            if let Some(shape) = entry.node.shape() {
+            if let Some(shape) = sampled_shape(self.graph, entry.node, seconds)? {
                 // Use the sampled f64 composition rather than recomposing in Skia.
                 canvas.reset_matrix();
                 canvas.concat(&Matrix::new_all(
                     xx as f32, xy as f32, tx as f32, yx as f32, yy as f32, ty as f32, 0., 0., 1.,
                 ));
-                draw_shape(canvas, shape);
+                draw_shape(canvas, &shape);
             }
         }
         canvas.restore_to_count(1);
