@@ -1,16 +1,47 @@
 //! Editor-only visibility, painted-pixel probes, and selection outlines.
-use super::{LAYER_BUDGET_PIXELS, draw_shape};
+use super::{draw_shape, sampled_shape, LAYER_BUDGET_PIXELS};
 use crate::RenderResult;
-use skia_safe::{AlphaType, Color, ColorType, ImageInfo, Matrix, surfaces};
-use trazempo_pose::graph::{Canvas, SampledNode, Transform};
+use skia_safe::{surfaces, AlphaType, Color, ColorType, ImageInfo, Matrix};
+use std::borrow::Cow;
+use trazempo_pose::graph::{Canvas, Graph, SampledNode, Transform};
 
 type Draw<'a> = (SampledNode<'a>, bool);
 
-/// Composite visible entries into the editor's own bitmap, never the export buffer.
+#[derive(Clone, Copy)]
+enum ShapeSource<'a> {
+    Authored,
+    Sampled(&'a Graph, f64),
+}
+
+/// Composite authored shapes into the editor's own bitmap, never the export buffer.
 pub fn render<'a>(
     size: Canvas,
     pixels: &mut [u8],
     entries: impl IntoIterator<Item = Draw<'a>>,
+) -> RenderResult<()> {
+    render_with(size, pixels, entries, ShapeSource::Authored)
+}
+
+/// Composite visible shapes sampled from the same graph and time as the entries.
+pub fn render_at<'a>(
+    graph: &'a Graph,
+    seconds: f64,
+    pixels: &mut [u8],
+    entries: impl IntoIterator<Item = Draw<'a>>,
+) -> RenderResult<()> {
+    render_with(
+        graph.canvas(),
+        pixels,
+        entries,
+        ShapeSource::Sampled(graph, seconds),
+    )
+}
+
+fn render_with<'a>(
+    size: Canvas,
+    pixels: &mut [u8],
+    entries: impl IntoIterator<Item = Draw<'a>>,
+    shapes: ShapeSource<'a>,
 ) -> RenderResult<()> {
     let info = ImageInfo::new(
         (size.width as i32, size.height as i32),
@@ -20,16 +51,44 @@ pub fn render<'a>(
     );
     let mut surface = surfaces::wrap_pixels(&info, pixels, Some(size.width as usize * 4), None)
         .ok_or("cannot wrap editor canvas pixels")?;
-    draw_sampled(surface.canvas(), entries, layer_budget(size))
+    draw_sampled(surface.canvas(), entries, layer_budget(size), shapes)
 }
 
-/// Test native pixel coverage in reverse draw order with the same fill, strokes,
-/// text outlines, transforms and nested opacity as the displayed raster.
+/// Test native pixel coverage of authored shapes, in reverse draw order.
 pub fn pick(
     scene: &[SampledNode<'_>],
     point: (f64, f64),
     selectable: impl Fn(usize) -> bool,
     parent: impl Fn(usize) -> Option<usize>,
+) -> RenderResult<Option<usize>> {
+    pick_with(scene, point, selectable, parent, ShapeSource::Authored)
+}
+
+/// Test native pixel coverage using shapes from the same graph and time as
+/// the sampled transforms and nested opacity in `scene`.
+pub fn pick_at<'a>(
+    graph: &'a Graph,
+    seconds: f64,
+    scene: &[SampledNode<'a>],
+    point: (f64, f64),
+    selectable: impl Fn(usize) -> bool,
+    parent: impl Fn(usize) -> Option<usize>,
+) -> RenderResult<Option<usize>> {
+    pick_with(
+        scene,
+        point,
+        selectable,
+        parent,
+        ShapeSource::Sampled(graph, seconds),
+    )
+}
+
+fn pick_with<'a>(
+    scene: &[SampledNode<'a>],
+    point: (f64, f64),
+    selectable: impl Fn(usize) -> bool,
+    parent: impl Fn(usize) -> Option<usize>,
+    shapes: ShapeSource<'a>,
 ) -> RenderResult<Option<usize>> {
     let info = ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul, None);
     let mut probe =
@@ -48,6 +107,7 @@ pub fn pick(
             canvas,
             chain.iter().rev().map(|&i| (scene[i], i == row)),
             LAYER_BUDGET_PIXELS,
+            shapes,
         )?;
         let pixel = probe.peek_pixels().ok_or("cannot read editor hit pixel")?;
         if pixel.bytes().ok_or("empty editor hit pixel")?[3] != 0 {
@@ -57,10 +117,31 @@ pub fn pick(
     Ok(None)
 }
 
-/// Bounds of the visible paint in the selected node or subtree, inside the canvas.
+/// Bounds of visible authored paint in the selected node or subtree, inside the canvas.
 pub fn bounds<'a>(
     size: Canvas,
     entries: impl IntoIterator<Item = Draw<'a>>,
+) -> RenderResult<Option<[f64; 4]>> {
+    bounds_with(size, entries, ShapeSource::Authored)
+}
+
+/// Bounds of visible paint, using shapes from the same graph and time as the entries.
+pub fn bounds_at<'a>(
+    graph: &'a Graph,
+    seconds: f64,
+    entries: impl IntoIterator<Item = Draw<'a>>,
+) -> RenderResult<Option<[f64; 4]>> {
+    bounds_with(
+        graph.canvas(),
+        entries,
+        ShapeSource::Sampled(graph, seconds),
+    )
+}
+
+fn bounds_with<'a>(
+    size: Canvas,
+    entries: impl IntoIterator<Item = Draw<'a>>,
+    shapes: ShapeSource<'a>,
 ) -> RenderResult<Option<[f64; 4]>> {
     let (w, h) = (size.width as usize, size.height as usize);
     let info = ImageInfo::new(
@@ -71,7 +152,7 @@ pub fn bounds<'a>(
     );
     let mut mask =
         surfaces::raster(&info, None, None).ok_or("cannot allocate editor selection mask")?;
-    draw_sampled(mask.canvas(), entries, layer_budget(size))?;
+    draw_sampled(mask.canvas(), entries, layer_budget(size), shapes)?;
     let pixmap = mask
         .peek_pixels()
         .ok_or("cannot read editor selection mask")?;
@@ -102,6 +183,7 @@ fn draw_sampled<'a>(
     canvas: &skia_safe::Canvas,
     entries: impl IntoIterator<Item = Draw<'a>>,
     max_layers: usize,
+    shapes: ShapeSource<'a>,
 ) -> RenderResult<()> {
     let base = canvas.local_to_device_as_3x3();
     canvas.clear(Color::TRANSPARENT);
@@ -131,12 +213,19 @@ fn draw_sampled<'a>(
             canvas.save_layer_alpha_f(None, opacity);
             layers.push(entry.depth);
         }
-        if let Some(shape) = entry.node.shape().filter(|_| paints_shape) {
+        let shape = match (paints_shape, shapes) {
+            (false, _) => None,
+            (true, ShapeSource::Authored) => entry.node.shape().map(Cow::Borrowed),
+            (true, ShapeSource::Sampled(graph, seconds)) => {
+                sampled_shape(graph, entry.node, seconds)?
+            }
+        };
+        if let Some(shape) = shape {
             canvas.set_matrix(&base.into());
             canvas.concat(&Matrix::new_all(
                 xx as f32, xy as f32, tx as f32, yx as f32, yy as f32, ty as f32, 0., 0., 1.,
             ));
-            draw_shape(canvas, shape);
+            draw_shape(canvas, &shape);
         }
     }
     canvas.restore_to_count(1);

@@ -2,9 +2,9 @@
 use std::collections::HashMap;
 use trazempo_pose::graph::{Canvas, Graph};
 use trazempo_viewer::{
-    RenderResult,
-    graph_playback::{GraphPreview, fit_canvas},
+    graph_playback::{fit_canvas, GraphPreview},
     graph_stage::editor as raster,
+    RenderResult,
 };
 
 #[path = "editing.rs"]
@@ -230,12 +230,18 @@ impl<'a> Workspace<'a> {
     pub fn pick(&mut self, view: &ViewTransform, point: (f64, f64)) -> RenderResult<()> {
         self.cancel_drag();
         self.selected = match view.canvas_point(point) {
-            Some(point) => raster::pick(
-                &self.current_graph().sample(self.seconds())?,
-                point,
-                |i| self.layers[i].effective.selectable(),
-                |i| self.layers[i].parent,
-            )?,
+            Some(point) => {
+                let graph = self.current_graph();
+                let seconds = self.seconds();
+                raster::pick_at(
+                    graph,
+                    seconds,
+                    &graph.sample(seconds)?,
+                    point,
+                    |i| self.layers[i].effective.selectable(),
+                    |i| self.layers[i].parent,
+                )?
+            }
             None => None,
         };
         Ok(())
@@ -280,7 +286,9 @@ impl<'a> Workspace<'a> {
         let Some(row) = self.selected else {
             return Ok(None);
         };
-        let entries = self.current_graph().sample(self.seconds())?;
+        let graph = self.current_graph();
+        let seconds = self.seconds();
+        let entries = graph.sample(seconds)?;
         let ancestors: Vec<_> =
             std::iter::successors(self.selected_parent(), |&i| self.layers[i].parent).collect();
         let children = entries[row + 1..]
@@ -291,8 +299,9 @@ impl<'a> Workspace<'a> {
             .enumerate()
             .filter(|(i, _)| !self.layers[row + i].effective.hidden)
             .map(|(_, &entry)| (entry, true));
-        raster::bounds(
-            self.canvas(),
+        raster::bounds_at(
+            graph,
+            seconds,
             ancestors
                 .into_iter()
                 .rev()
@@ -334,7 +343,7 @@ fn render(graph: &Graph, layers: &[Layer<'_>], frame: u32, pixels: &mut [u8]) ->
         .zip(layers)
         .filter(|(_, layer)| !layer.effective.hidden)
         .map(|(entry, _)| (entry, true));
-    raster::render(graph.canvas(), pixels, entries)
+    raster::render_at(graph, seconds, pixels, entries)
 }
 
 fn validate_raster(
