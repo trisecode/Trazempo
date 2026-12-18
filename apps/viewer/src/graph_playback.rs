@@ -105,6 +105,20 @@ impl<'a> GraphPreview<'a> {
         }
     }
 
+    /// Give the editor one pending frame per event-loop turn after a brief stall.
+    /// Keep the original clock: overdue deadlines request an immediate next turn.
+    /// Long stalls, pause and the end of the clip still use elapsed time directly.
+    pub fn tick_editor(&mut self, now: Duration) {
+        let previous = self.frame;
+        self.tick(now);
+        // At 24 fps the editor can recover at most three missed frames (125 ms).
+        // Bound the lag in time as well for projects with slower frame rates.
+        let advance = self.frame.saturating_sub(previous);
+        if self.playing() && (2..=4).contains(&advance) && (advance - 1) * 8 <= self.schedule.fps {
+            self.frame = previous + 1;
+        }
+    }
+
     pub fn tick(&mut self, now: Duration) {
         if let Some((start, base)) = self.anchor {
             let elapsed = now.saturating_sub(start);

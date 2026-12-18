@@ -16,6 +16,83 @@ const EDITS: &str = r#"{"version":3,"nodes":[
 ]}"#;
 const FRAME_BYTES: usize = 8 * 4 * 4;
 
+#[test]
+fn editor_recovers_late_wakes_without_restarting_the_clock() {
+    let graph = Graph::parse(
+        SCENE
+            .replace("0.26", "8")
+            .replace("\"fps\":10", "\"fps\":24")
+            .as_bytes(),
+    )
+    .unwrap();
+    let mut preview = GraphPreview::new(&graph).unwrap();
+    let start = Duration::from_millis(700);
+    preview.toggle(start);
+    // Observed AppKit wakes around the first two missed frames of Duel.
+    for (ms, frame) in [
+        (51, 1),
+        (131, 2),
+        (142, 3),
+        (173, 4),
+        (264, 5),
+        (275, 6),
+        (293, 7),
+        (460, 8),
+        (472, 9),
+        (483, 10),
+        (494, 11),
+        (506, 12),
+    ] {
+        preview.tick_editor(start + Duration::from_millis(ms));
+        assert_eq!(preview.frame(), frame, "wake at {ms}ms");
+        assert_eq!(
+            preview.deadline(),
+            Some(start + Duration::from_nanos((u64::from(frame + 1) * 1_000_000_000).div_ceil(24)))
+        );
+    }
+    preview.tick_editor(start + Duration::from_millis(710));
+    assert_eq!(preview.frame(), 17, "long stalls resync");
+    preview.tick_editor(start + Duration::from_millis(7880));
+    preview.tick_editor(start + Duration::from_secs(8));
+    assert_eq!(preview.frame(), 191);
+    assert_eq!(preview.deadline(), None);
+    preview.toggle(start);
+    preview.tick(start + Duration::from_millis(131));
+    assert_eq!(
+        preview.frame(),
+        3,
+        "ordinary preview still follows elapsed time"
+    );
+}
+
+#[test]
+fn editor_recovery_limits_both_pending_frames_and_time() {
+    for (fps, due, expected) in [
+        (7, 2, 2),
+        (8, 2, 1),
+        (15, 3, 3),
+        (16, 3, 1),
+        (23, 4, 4),
+        (24, 4, 1),
+        (24, 5, 5),
+        (60, 5, 5),
+    ] {
+        let scene = SCENE
+            .replace("0.26", "8")
+            .replace("\"fps\":10", &format!("\"fps\":{fps}"));
+        let graph = Graph::parse(scene.as_bytes()).unwrap();
+        let mut preview = GraphPreview::new(&graph).unwrap();
+        preview.toggle(Duration::ZERO);
+        let now = Duration::from_nanos((due * 1_000_000_000u64).div_ceil(fps));
+        for frame in expected..=due as u32 {
+            assert!(preview.deadline().unwrap() <= now);
+            preview.tick_editor(now);
+            assert_eq!(preview.frame(), frame, "fps={fps}, due={due}");
+        }
+        assert!(preview.deadline().unwrap() > now);
+    }
+}
+
 struct Project(PathBuf);
 
 impl Project {

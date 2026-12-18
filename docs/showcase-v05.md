@@ -24,7 +24,7 @@ The graphs got smaller, but the scripts grew by 91 lines overall (physical lines
 
 Raw seconds and decimal MB: one sequential observation per scene with `/usr/bin/time -l`, debug `graph-frames` writing RGBA to the null device. Encoding was measured separately from raw files, using H.264 CRF 15, fast preset, six threads and yuv420p. These are not editor playback rates. All 720 frames were opaque, with exact 24 Hz timestamps and minimum frame SSIM 0.996637 against the YUV-converted source. Regenerating each scene preserved both graph bytes and an independent target adjustment. All 2,256 earlier reference frames matched.
 
-## Native playback: cold target missed
+## Native playback before the correction
 
 A single visible AppKit session per scene ran the production editor loop, first from a new process, then immediately in the same window. No concurrent export. The scratch probe used the actual clip lengths and the existing skip calculation. Local evidence: `target/v05/playprobe/run-visible/summary.tsv` and per-scene samples.
 
@@ -34,4 +34,12 @@ A single visible AppKit session per scene ran the production editor loop, first 
 | Swing | 239/240 (10.011) | 4 | 240/240 (10.010) | 399.90 |
 | Rain | 288/288 (12.010) | none | 288/288 (12.010) | 401.39 |
 
-The first plays covered 717/720 scheduled frames and replays 720/720. These are completed bitmap updates, not compositor presentations. This single run cannot establish a sustained rate or the cause of startup skips. The strict 24 fps target remains open. Investigate early events before changing the clock or adding buffering.
+The first plays covered 717/720 scheduled frames and replays 720/720. These are completed bitmap updates, not compositor presentations. This single run cannot establish a sustained rate or the cause of startup skips. A second run on the same binary covered 710/720 cold and 720/720 warm, including misses mid-clip. A startup-only change would not cover those misses.
+
+## Recovering late editor updates
+
+In Duel the editor began one update at 50.7 ms and the next at 131.0 ms. At 24 fps the elapsed-time clock went directly from frame 1 to 3. Drawing those frames took about 10 ms each. The logs establish late event-loop turns, not a particular macOS cause.
+
+The editor now renders one overdue frame per event-loop turn while lag is at most three whole frames and at most 125 ms of whole-frame backlog. An expired deadline allows an immediate next turn, with normal event handling in between. The original start time, clip end, export, standalone preview and coverage calculation are unchanged. Long stalls still resynchronize. Transport actions use elapsed time, so Back during recovery can land ahead of the last visible bitmap.
+
+Three independent visible runs, each with a fresh process per scene followed by a warm replay, covered 4,320/4,320 scheduled frames. The cold frame zero was already mounted. The raw update indices were consecutive for all 18 passes. Elapsed times: Duel 8.010–8.012 s, Swing 10.010–10.012 s, Rain 12.010–12.011 s. The largest observed update interval including the first advance was 100.63 ms: full coverage does not imply uniform 41.67 ms presentation. No physical display rate was measured. Local logs: `target/v05/{cold-after,cold-confirm,cold-third}/run-visible/`.

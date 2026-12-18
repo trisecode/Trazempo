@@ -9,7 +9,7 @@ S4. «Deformar una manga continua en el sorbo» · «Interpolar curvas compatibl
 S5. «Editar la mano sin romper el brazo» · «Mover el objetivo, comparar, deshacer, guardar copia, regenerar y reabrir. Comprobar que el render y la exportación coincidan.»
 S6. «Probar velocidad y agarre en la pelea» · «Controlar arcos, anticipación y recuperación. Verificar el agarre del martillo y los reflejos. Medir si la geometría reutilizada reduce el proyecto.» «Reducir al menos un 50 % el tamaño del proyecto de combate.»
 S7. «Permitir elasticidad intencional en el cartoon» · «Activar estiramiento solo donde se pida. Conservar ritmo, guantes y calzado conectados. Probar movimiento secundario con desfase.»
-S8. «Comparar las tres escenas y decidir el cierre» · «Exportar 720 cuadros en 1080p24. Comparar a velocidad normal y en detalle, medir tamaño, código, memoria y reproducción. Repetir regresiones y revisar el resultado artístico con vos.» «Mantener los 24 fps de reproducción en los tres cortos.»
+S8. «Comparar las tres escenas y decidir el cierre» · «Exportar 720 cuadros en 1080p24. Comparar a velocidad normal y en detalle, medir tamaño, código, memoria y reproducción. Repetir regresiones y revisar el resultado artístico con vos.» «Mantener los 24 fps de reproducción en los tres cortos.» «resuelvelo antes de avanzar»
 
 ## Tasks
 T1 · S1 · worker + parent · done · f307ba9
@@ -19,7 +19,7 @@ T4 · S4 · workers + parent · done · 7da49c9, 397b969, c623080, 9ea179a, c9b3
 T5 · S5 · worker + independent checks · done · 0db4771
 T6 · S6 · worker + parent · done · 1b647a1 (505,299 B, −51.26%, eight controllers, 192 grip and reflection frames)
 T7 · S7 · worker + verifier · done · 56b5697 engine and SDK approved review-feb68fd3dfc0a3e5; 88 Rust, 30 Python, 480 unchanged frames, 4×4 glove; 4e800c5 swing 426,340 B, 1,440 joins, 240 frames, 82 viewer tests and 2,256 historical frames passed
-T8 · S8 · verification · partial · exports and comparisons verified; visible cold 717/720, warm 720/720. Pending artistic review and cold playback target. See docs/showcase-v05.md.
+T8 · S8 · playback correction and verification · exports and comparisons verified; cold before 717/720 then 710/720. After correction: 4,320/4,320 over 18 passes, not uniform display presentation. Artistic evaluation pending. See docs/showcase-v05.md.
 
 ## Log
 L1. ya se ve mejor la anotomia de los personajes flatan detalles pero creoq ue es por las capacidades actuale spero ya hubo mejoras, seguimos con la sigueinte fase para que hagas el plan o seguimos mejorado la animacion
@@ -29,3 +29,5 @@ L4. T1: 816 legacy + 1,440 showcase frames passed. Duel retake 1,036,670 B, esti
 L5. T3: independent verifier reproduced malformed enum acceptance; fixed and rechecked including numeric inputs. 81 Rust, 24 Python, CLI differential, 2,256 unchanged frames and 24 new wrist frames. review-fe2e8797a7f71171 approved. Preserve existing group IDs separately from new controllers to avoid incompatible rotation/scale sidecars.
 L6. R3-001 required rendering the solved sleeve. Two raster tests failed before 397b969 and passed after. User authorized recovery of review-69d35efcef1fc840 for expanded scope. Corrected engine + renderer approved review-2c27c1c4f6b79be9; editor geometry approved review-8d9f5b441929bc59. 85 engine, 80 viewer, 28 SDK tests, 2,256 legacy frames. Check multiple playhead positions in T5.
 L7. T5 review-4c3a787d598d9760 approved. 82 viewer tests, independent two-frame probes, real rain mounted offscreen AppKit Arm Target, f60/72/84, undo/redo, comparison, Save Copy, regeneration and export all passed. 288 PNGs and timestamps exact. Visible canvas input failed focus; not a live mouse proof. Logs: target/v05/tea-final/.
+
+L8. resuelvelo antes de avanzar

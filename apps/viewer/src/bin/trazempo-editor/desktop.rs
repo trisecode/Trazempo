@@ -450,7 +450,7 @@ pub(crate) fn run_loop<P: Probe>(
                 if workspace.preview.playing() && (window.isMiniaturized() || app.isHidden()) {
                     workspace.preview.toggle(now);
                 }
-                workspace.preview.tick(now);
+                workspace.preview.tick_editor(now);
                 if P::ENABLED {
                     let stamps = stamps.as_mut().unwrap();
                     stamps.begin = now;
