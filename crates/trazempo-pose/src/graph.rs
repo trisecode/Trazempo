@@ -89,7 +89,7 @@ pub struct Node {
     #[serde(default, deserialize_with = "animation::present")]
     shape: Option<Shape>,
     #[serde(default, deserialize_with = "animation::present")]
-    arm: Option<Object<Arm>>,
+    arm: Option<Object<arm::ArmRecord>>,
     #[serde(default, deserialize_with = "animation::present")]
     max_stretch: Option<f64>,
     #[serde(default, deserialize_with = "animation::present")]
@@ -127,7 +127,13 @@ impl Node {
     }
     /// An optional arm driven by this node's X/Y target.
     pub fn arm(&self) -> Option<&Arm> {
-        self.arm.as_ref().map(|Object(arm)| arm)
+        self.arm.as_ref().map(|Object(record)| &record.geometry)
+    }
+    /// Authored minimum and maximum interior degrees (0 folded, 180 straight).
+    pub fn joint_limits(&self) -> Option<[f64; 2]> {
+        self.arm
+            .as_ref()
+            .and_then(|Object(record)| record.joint_limits)
     }
     /// The authored arm extension cap (1–8), or `None` for fixed lengths.
     pub fn max_stretch(&self) -> Option<f64> {

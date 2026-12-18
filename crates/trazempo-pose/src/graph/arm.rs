@@ -1,6 +1,6 @@
-use super::{node_index, GraphError, Node, NodeMotion, Transform};
+use super::{animation::present, node_index, GraphError, Node, NodeMotion, Transform};
 use crate::{
-    ik::{solve_two_link, ElbowSide, TwoLinkPose},
+    ik::{solve_with_joint_limits, ElbowSide, TwoLinkPose},
     Point,
 };
 use serde::{de, Deserialize, Deserializer};
@@ -30,6 +30,39 @@ pub struct Arm {
     pub bend: ElbowSide,
 }
 
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(from = "ArmFields")]
+pub(super) struct ArmRecord {
+    pub(super) geometry: Arm,
+    pub(super) joint_limits: Option<[f64; 2]>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ArmFields {
+    #[serde(deserialize_with = "finite_pair")]
+    shoulder: [f64; 2],
+    #[serde(deserialize_with = "finite_pair")]
+    lengths: [f64; 2],
+    #[serde(deserialize_with = "bend")]
+    bend: ElbowSide,
+    #[serde(default, deserialize_with = "present")]
+    joint_limits: Option<[f64; 2]>,
+}
+
+impl From<ArmFields> for ArmRecord {
+    fn from(fields: ArmFields) -> Self {
+        Self {
+            geometry: Arm {
+                shoulder: fields.shoulder,
+                lengths: fields.lengths,
+                bend: fields.bend,
+            },
+            joint_limits: fields.joint_limits,
+        }
+    }
+}
+
 fn finite_pair<'de, D: Deserializer<'de>>(d: D) -> Result<[f64; 2], D::Error> {
     let values = <[f64; 2]>::deserialize(d)?;
     if !values.into_iter().all(f64::is_finite) {
@@ -48,8 +81,8 @@ pub struct ArmSample {
 }
 
 impl ArmSample {
-    /// Whether the solver placed the wrist at the requested target, including
-    /// any allowed stretch. False when the solved wrist falls short or clamps outward.
+    /// Whether the solved wrist equals the requested target, including any allowed
+    /// stretch. False when the solver clamps to a reach or joint limit.
     pub fn is_reachable(&self) -> bool {
         self.joints.wrist == self.target
     }
@@ -114,7 +147,14 @@ impl Node {
         {
             Some(extended) => extended,
             None => (
-                solve_two_link(arm.shoulder, target, arm.lengths, arm.bend).map_err(|_| {
+                solve_with_joint_limits(
+                    arm.shoulder,
+                    target,
+                    arm.lengths,
+                    arm.bend,
+                    self.joint_limits(),
+                )
+                .map_err(|_| {
                     GraphError::Invalid(format!("node '{}' arm pose is unrepresentable", self.id()))
                 })?,
                 1.,
@@ -197,6 +237,14 @@ pub(super) fn validate(node: &Node, nodes: &[Node]) -> Result<(), GraphError> {
         }
     }
     if let Some(arm) = node.arm() {
+        if let Some([min, max]) = node.joint_limits() {
+            if !(0. <= min && min < max && max <= 180.) {
+                return Err(invalid("joint_limits must satisfy 0 <= min < max <= 180"));
+            }
+            if node.max_stretch().is_some_and(|cap| cap > 1.) {
+                return Err(invalid("joint_limits cannot be combined with max_stretch above 1"));
+            }
+        }
         if node.shape().is_some() || node.pivot() != crate::Point(0., 0.) {
             return Err(invalid(
                 "arm controller must be a group with an origin pivot",

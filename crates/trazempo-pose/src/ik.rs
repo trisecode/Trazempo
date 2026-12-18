@@ -51,6 +51,17 @@ pub fn solve_two_link(
     lengths: [f64; 2],
     side: ElbowSide,
 ) -> Result<TwoLinkPose, IkError> {
+    solve_with_joint_limits(shoulder, target, lengths, side, None)
+}
+
+// Limits and graph link lengths have already been validated by the loader.
+pub(crate) fn solve_with_joint_limits(
+    shoulder: [f64; 2],
+    target: [f64; 2],
+    lengths: [f64; 2],
+    side: ElbowSide,
+    limits: Option<[f64; 2]>,
+) -> Result<TwoLinkPose, IkError> {
     if !shoulder.into_iter().chain(target).all(f64::is_finite) {
         return Err(IkError::NonFinitePoint);
     }
@@ -87,7 +98,10 @@ pub fn solve_two_link(
     let [short, middle, long] = sides;
     let difference = long - middle;
     let gap = short - difference;
-    let (along, height, clamped_radius) = if distance == 0. && upper == lower {
+    let limited = limits.and_then(|limits| angular_clamp(lengths, distance, limits));
+    let (along, height, clamped_radius) = if let Some(limit) = &limited {
+        (limit.along, limit.height, Some(limit.radius))
+    } else if distance == 0. && upper == lower {
         (0., upper, None)
     } else if gap > 0. {
         (
@@ -112,9 +126,30 @@ pub fn solve_two_link(
     ];
     let wrist = if let Some(radius) = clamped_radius {
         let expected = [ux * radius, uy * radius];
-        let wrist = [shoulder[0] + expected[0], shoulder[1] + expected[1]];
+        let mut wrist = [shoulder[0] + expected[0], shoulder[1] + expected[1]];
+        if let Some(limit) = &limited {
+            if wrist == target {
+                // The nearest radius rounded back onto an out-of-range target.
+                // Step one coordinate toward the allowed interval; the checks
+                // below still bound both the wrist offset and segment lengths.
+                let axis = usize::from(uy.abs() > ux.abs());
+                let positive = ([ux, uy][axis] > 0.) == limit.minimum;
+                wrist[axis] = if positive {
+                    wrist[axis].next_up()
+                } else {
+                    wrist[axis].next_down()
+                };
+            }
+        }
         let [ex, ey] = offset(offset(wrist, shoulder), expected);
-        if !within_tolerance(ex.hypot(ey), radius) {
+        // A nearly folded limited pose can have a subpixel (even rounded away)
+        // wrist offset; the absolute accuracy is tied to the link geometry.
+        let scale = if limited.is_some() {
+            radius.max(upper).max(lower)
+        } else {
+            radius
+        };
+        if !within_tolerance(ex.hypot(ey), scale) {
             return Err(IkError::Unrepresentable);
         }
         wrist
@@ -125,7 +160,7 @@ pub fn solve_two_link(
     let [ex, ey] = offset(elbow, shoulder);
     let [wx, wy] = offset(wrist, elbow);
     let bend = ux * ey - uy * ex;
-    let needs_bend = gap > 0. || (distance == 0. && upper == lower);
+    let needs_bend = limited.is_some() || gap > 0. || (distance == 0. && upper == lower);
     if !within_tolerance(ex.hypot(ey) - upper, upper)
         || !within_tolerance(wx.hypot(wy) - lower, lower)
         || (needs_bend && (bend * sign <= 0. || !bend.is_finite()))
@@ -137,6 +172,82 @@ pub fn solve_two_link(
         elbow,
         wrist,
     })
+}
+
+struct AngularClamp {
+    along: f64,
+    height: f64,
+    radius: f64,
+    minimum: bool,
+}
+
+fn angular_clamp(
+    [upper, lower]: [f64; 2],
+    distance: f64,
+    [min, max]: [f64; 2],
+) -> Option<AngularClamp> {
+    let sum = upper + lower;
+    let diff = upper - lower;
+    let chord = 2. * (upper * lower).sqrt();
+    for (angle, minimum) in [(min, true), (max, false)] {
+        if (minimum && angle == 0.) || (!minimum && angle == 180.) {
+            continue;
+        }
+        // Half angles avoid subtracting nearly equal squares near a full fold.
+        // Near straight, use the complement so a tiny altitude survives even
+        // when the clamped radius rounds to the natural reach boundary.
+        let (sin, cos) = match angle {
+            60. => (0.5, 0.5 * 3_f64.sqrt()),
+            90. => {
+                let half = std::f64::consts::FRAC_1_SQRT_2;
+                (half, half)
+            }
+            120. => (0.5 * 3_f64.sqrt(), 0.5),
+            _ if angle < 90. => (0.5 * angle).to_radians().sin_cos(),
+            _ => {
+                let (cos, sin) = (0.5 * (180. - angle)).to_radians().sin_cos();
+                (sin, cos)
+            }
+        };
+        let radius = match angle {
+            // Use the exact cosine coefficients before taking the square root;
+            // rounding the half-angle chord can shift an exact target by an ULP.
+            60. => (upper * upper + lower * lower - upper * lower).sqrt(),
+            90. => upper.hypot(lower),
+            120. => (upper * upper + lower * lower + upper * lower).sqrt(),
+            _ if angle < 90. => diff.hypot(chord * sin),
+            _ => {
+                let approx = (diff * cos).hypot(sum * sin);
+                let shortfall = chord * cos;
+                sum - shortfall * (shortfall / (sum + approx))
+            }
+        };
+        let outside = if minimum {
+            distance < radius || distance <= diff.abs()
+        } else {
+            distance > radius || distance >= sum
+        };
+        if outside {
+            // Project directly from the limit angle, not from a rounded wrist
+            // radius that might appear collinear (or acquire the wrong ray).
+            let (along, height) = if radius == 0. {
+                (0., upper)
+            } else {
+                let radial = sum * sin / radius;
+                (
+                    upper * ((diff * cos / radius) * cos + radial * sin),
+                    (upper * (2. * lower / sum)) * radial * cos,
+                )
+            };
+            return Some(AngularClamp {
+                along,
+                height,
+                radius,
+                minimum,
+            });
+        }
+    }
+    None
 }
 
 // Law of cosines, factored so the squared terms neither overflow nor erase
