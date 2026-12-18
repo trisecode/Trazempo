@@ -104,6 +104,24 @@ class _Nodes:
         """Attach a direct arm child to the upper, forearm, or wrist frame."""
         self._nodes[node_id]["socket"] = socket
 
+    def set_deform(self, node_id: str, anchors: Iterable[str], *,
+                   bend_angles: Optional[Sequence[float]] = None,
+                   bend_commands: Optional[Iterable[dict[str, Any]]] = None) -> None:
+        """Replace the deformation on an arm's direct child path.
+
+        Supply one anchor per point, counting controls before endpoints. Pass both
+        bend keywords for an alternate pose, or omit both to follow the joints
+        with just the base path. Rust validates the deformation on save.
+        """
+        node = self._nodes[node_id]
+        if (bend_angles is None) != (bend_commands is None):
+            raise ValueError("pass bend_angles and bend_commands together")
+        deform: dict[str, Any] = {"anchors": list(anchors)}
+        if bend_angles is not None and bend_commands is not None:
+            commands = path(bend_commands)["geometry"]["commands"]
+            deform["bend"] = {"angles": list(bend_angles), "commands": commands}
+        node["deform"] = deform
+
     def set_keyframes(self, node_id: str, channel: str, keys: Iterable[_Key]) -> None:
         """Replace one track with (seconds, value, outgoing curve) keys."""
         node = self._nodes[node_id]

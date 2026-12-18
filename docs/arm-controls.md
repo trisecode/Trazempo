@@ -33,6 +33,30 @@ scene.save("arms", validator="target/debug/examples/validate_graph")
 - `set_socket(child_id, socket)` accepts `"upper"`, `"forearm"`, or `"wrist"` on a direct child. Draw segments along local +X; the wrist socket stays level in the arm's parent frame. Socketed children follow the solved joints, even if the requested target is out of reach. Regular children follow the requested target instead.
 - `save` validates the geometry, socket relationships, and tracks before publishing. For limits and coordinate details, see the [wire format](graph.md#two-link-arm-controls).
 
+## Bend a continuous sleeve
+
+Use `set_deform` instead of `set_socket` when one path spans several joints. Add this to the template above **before** instantiating it, or use the same methods on a `SceneGraph`:
+
+```python
+from trazempo.graph import path
+
+relaxed = [
+    {"op": "move_to", "to": [0, -5]},
+    {"op": "cubic_to", "control1": [-12, -5], "control2": [12, -5], "to": [0, -4]},
+]
+folded = [
+    {"op": "move_to", "to": [0, -5]},
+    {"op": "cubic_to", "control1": [-8, -9], "control2": [8, -3], "to": [0, -4]},
+]
+sleeve = actor.shape("sleeve", path(relaxed, stroke=ink), parent=arm)
+actor.set_deform(sleeve, ("upper", "forearm", "forearm", "wrist"),
+                 bend_angles=(20, 120), bend_commands=folded)
+```
+
+- **Anchor each point.** Use `"upper"`, `"forearm"`, or `"wrist"` in command order, with controls before the endpoint. A cubic contributes `control1`, `control2`, then `to`; `close` contributes no points. Coordinates are local to the selected joint frame.
+- **Optionally add a second pose.** Pass both `bend_angles=(start, end)` and `bend_commands`, with `0 <= start < end <= 180` and the same command operations in the same order as the base path. Rust interpolates points between the two poses using the solved bend angle (0° straight, 180° folded) and holds the nearest pose outside that range. Call `set_deform(sleeve, anchors)` without either keyword to follow the joints using only the base path, replacing any previous bend pose.
+- **Save to validate.** As with sockets, Rust checks the arm relationship and [deformation rules](graph.md#arm-driven-paths) on save. Each template instance copies the deformation and can override it independently.
+
 ## Keep a manual correction when regenerating
 
 Target corrections are `x`/`y` delta tracks on the controller's stable ID (for example, `left--arm`). Regenerate with the same namespace and local ID, then call `scene.save("arms-retimed", validator=..., edits_from="arms")` using your validator path. Authored keys stay in seconds; the copied sidecar keeps its exact bytes and normalized timing, so a delta at `0.5` still lands halfway through the new duration.
