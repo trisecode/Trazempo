@@ -116,6 +116,14 @@ Release a drag to create an adjustment key at the playhead. One drag is one undo
 2. Drag the **+** handle, or enter local **X** and **Y** in the Inspector and press **Return** in each field. The handle marks the requested target, not the wrist: beyond the arm’s reach the wrist stops at full extension. Rotation and scale are unavailable on the controller. The resulting X/Y keys use the same **Manual Keys** panel as other adjustments.
 3. Step or scrub to review the pose. Use **Undo / Redo** or **Compare** to check the change, then **Save Copy** and reopen the saved sibling to continue editing.
 
+### Adjust a planted foot
+
+1. Pause in **Edited**. Click the painted foot and choose **Foot Target** next to **Select Parent**. You can also select the leg controller directly in the layer tree.
+2. Drag **+**, or enter **X** and **Y** in the Inspector. These values are in the hip parent's coordinates (the scene if the hip is a root). The handle marks the request; outside reach the foot stops at the reach boundary. Rotation and scale aren't available on the leg controller.
+3. Select the hip in the layer tree to adjust the body without moving the held target. A hip edit that collapses the sampled pose is rejected. Select the hand and choose **Arm Target** to adjust its wrist on the same rig.
+
+Use **Undo / Redo**, **Compare**, and **Save Copy** as for arm edits. Keep the rig IDs and use `edits_from` when regenerating from Python (see below). See [leg controls](../../docs/leg-controls.md) for plant space and reach.
+
 ### Edit manual keys
 
 With playback paused in **Edited**, select an unlocked layer and click **Manual Keys** at the top of the timeline. The panel shows the object ID as selectable text and labels the current **Playhead** frame. Choose the property in the first menu. **Add at Playhead** inserts a linear manual key with the currently sampled local value; it does not affect the pose at that frame. It may change nearby frames because it splits the manual track. If an overshooting curve produces a delta outside the key bounds, Add reports an error and leaves the pose unchanged. The second menu shows the key targeted by Move, Delete, and Apply Curve, by frame or by its off-grid position. The selected manual marker gets an outline, and selecting it does not seek the playhead. The menu includes keys too close together to distinguish on the ruler. Generated keys are not editable.

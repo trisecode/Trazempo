@@ -2,7 +2,7 @@
 use super::{
     history::Stacks,
     properties::{value_at, with_value, Property, PROPERTIES},
-    ViewTransform, Workspace,
+    TargetKind, ViewTransform, Workspace,
 };
 use trazempo_pose::{
     graph::{Graph, Transform},
@@ -57,6 +57,8 @@ impl Workspace<'_> {
     fn require_property(&self, property: Property) -> RenderResult<()> {
         if self.can_edit_property(property) {
             Ok(())
+        } else if matches!(self.selected_target_kind(), Some(TargetKind::Foot)) {
+            Err("Foot targets do not support rotation or scale.".into())
         } else {
             Err("Arm targets do not support rotation or scale.".into())
         }
@@ -267,7 +269,12 @@ impl Workspace<'_> {
         };
         let entries = self.current_graph().sample(self.seconds())?;
         let entry = entries[row];
-        let parent = if entry.node.arm().is_some() {
+        let parent = if entry.node.parent_space_target() {
+            // X/Y are absolute in the hip parent's frame, not hip-local.
+            self.selected_parent()
+                .and_then(|hip| self.layers[hip].parent)
+                .map_or(Transform::IDENTITY, |plant| entries[plant].world_transform)
+        } else if entry.node.arm().is_some() {
             // Controller motion is translation-only. Its sampled linear basis
             // is exactly the inherited basis, including a parent's socket.
             entry.world_transform
@@ -275,6 +282,7 @@ impl Workspace<'_> {
             self.selected_parent()
                 .map_or(Transform::IDENTITY, |p| entries[p].world_transform)
         };
+        // A controller's origin is the requested point, not the solved socket.
         Ok(Some((
             entry.world_transform.map_point(entry.node.pivot()),
             parent,

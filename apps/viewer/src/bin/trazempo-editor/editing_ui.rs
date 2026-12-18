@@ -4,6 +4,7 @@ pub(super) use crate::workspace::editing::Handles;
 use crate::workspace::{
     editing::Handle,
     properties::{property_name, Property, PROPERTIES},
+    TargetKind,
 };
 use objc2_app_kit::{NSFrameRectWithWidth, NSTextAlignment};
 
@@ -121,10 +122,14 @@ impl EditingUi {
             "Pause playback to edit."
         } else if ws.selected_id().is_none() {
             "Select a layer to edit its pose."
-        } else if ws.selected_is_arm_target() {
-            "+ Move arm target · X/Y\nDrag the handle · Esc cancels"
         } else {
-            "+ Move   ○ Rotate   □ Scale\nDrag a handle · Esc cancels"
+            match ws.selected_target_kind() {
+                Some(TargetKind::Arm) => "+ Move arm target · X/Y\nDrag the handle · Esc cancels",
+                Some(TargetKind::Foot) => {
+                    "+ Move foot target · Plant-space X/Y\nDrag the handle · Esc cancels"
+                }
+                None => "+ Move   ○ Rotate   □ Scale\nDrag a handle · Esc cancels",
+            }
         };
         self.feedback(None, hint);
     }

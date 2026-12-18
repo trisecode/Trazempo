@@ -1,9 +1,10 @@
 //! Native layer controls and the clipped, display-only selection overlay.
 use super::*;
+use crate::workspace::TargetKind;
 use objc2_app_kit::{NSControlSize, NSFrameRectWithWidth, NSTextAlignment};
 
 const SELECT_PARENT: isize = -1;
-const SELECT_ARM_TARGET: isize = -2;
+const SELECT_TARGET: isize = -2;
 
 struct Row {
     id: String,
@@ -19,7 +20,7 @@ pub(super) struct SelectionUi {
     rows: Vec<Row>,
     id: Retained<NSTextField>,
     parent: Retained<NSControl>,
-    arm_target: Retained<NSControl>,
+    target: Retained<NSControl>,
     selected: Cell<Option<usize>>,
 }
 
@@ -104,15 +105,15 @@ impl SelectionUi {
             [16., 58., 112., 23.],
         );
         parent.setEnabled(false);
-        let arm_target = layer_button(
+        let target = layer_button(
             root,
             inspector,
-            "Arm Target",
+            TargetKind::Arm.title(),
             "Select nearest arm target",
-            SELECT_ARM_TARGET,
-            [128., 58., 80., 23.],
+            SELECT_TARGET,
+            [128., 58., 88., 23.],
         );
-        arm_target.setHidden(true);
+        target.setHidden(true);
         let marker = Marker::new(root.mtm());
         clip.addSubview(&marker);
         Self {
@@ -122,7 +123,7 @@ impl SelectionUi {
             rows,
             id,
             parent,
-            arm_target,
+            target,
             selected: Cell::new(None),
         }
     }
@@ -133,7 +134,7 @@ impl SelectionUi {
             ws.select_parent();
             return false;
         }
-        if tag == SELECT_ARM_TARGET {
+        if tag == SELECT_TARGET {
             ws.select_arm_target();
             return false;
         }
@@ -200,8 +201,20 @@ impl SelectionUi {
         }
         panel_context::set_readout(&self.id, ws.selected_id().unwrap_or("No selection"));
         self.parent.setEnabled(ws.selected_parent().is_some());
-        self.arm_target
-            .setHidden(ws.arm_target_ancestor().is_none());
+        let target = ws.target_ancestor_kind();
+        if let Some(kind) = target {
+            let title = NSString::from_str(kind.title());
+            let hint = NSString::from_str(match kind {
+                TargetKind::Arm => "Select nearest arm target",
+                TargetKind::Foot => "Select nearest planted foot target",
+            });
+            unsafe {
+                let _: () = msg_send![&self.target, setTitle: &*title];
+                let _: () = msg_send![&self.target, setAccessibilityLabel: &*hint];
+            }
+            self.target.setToolTip(Some(&hint));
+        }
+        self.target.setHidden(target.is_none());
     }
 }
 

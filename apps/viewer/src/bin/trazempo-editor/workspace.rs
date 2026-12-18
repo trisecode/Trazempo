@@ -126,6 +126,21 @@ struct Layer<'a> {
     effective: LayerFlags,
 }
 
+#[derive(Clone, Copy)]
+pub enum TargetKind {
+    Arm,
+    Foot,
+}
+
+impl TargetKind {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Arm => "Arm Target",
+            Self::Foot => "Foot Target",
+        }
+    }
+}
+
 pub struct Workspace<'a> {
     pub preview: GraphPreview<'a>,
     graph: &'a Graph,
@@ -220,13 +235,17 @@ impl<'a> Workspace<'a> {
         }
     }
 
-    pub fn arm_target_ancestor(&self) -> Option<usize> {
+    fn target_ancestor(&self) -> Option<usize> {
         std::iter::successors(self.selected_parent(), |&i| self.layers[i].parent)
-            .find(|&i| self.is_arm_target(i) && self.layers[i].effective.selectable())
+            .find(|&i| self.target_kind(i).is_some() && self.layers[i].effective.selectable())
+    }
+
+    pub fn target_ancestor_kind(&self) -> Option<TargetKind> {
+        self.target_ancestor().and_then(|row| self.target_kind(row))
     }
 
     pub fn select_arm_target(&mut self) -> bool {
-        let Some(row) = self.arm_target_ancestor() else {
+        let Some(row) = self.target_ancestor() else {
             return false;
         };
         self.select_row(row);
@@ -234,14 +253,21 @@ impl<'a> Workspace<'a> {
     }
 
     pub fn selected_is_arm_target(&self) -> bool {
-        self.selected_row()
-            .is_some_and(|row| self.is_arm_target(row))
+        self.selected_target_kind().is_some()
     }
 
-    fn is_arm_target(&self, row: usize) -> bool {
-        self.graph
-            .node(self.layers[row].id)
-            .is_some_and(|node| node.arm().is_some())
+    pub fn selected_target_kind(&self) -> Option<TargetKind> {
+        self.selected_row().and_then(|row| self.target_kind(row))
+    }
+
+    fn target_kind(&self, row: usize) -> Option<TargetKind> {
+        let node = self.graph.node(self.layers[row].id)?;
+        node.arm()?;
+        Some(if node.parent_space_target() {
+            TargetKind::Foot
+        } else {
+            TargetKind::Arm
+        })
     }
 
     pub fn select_row(&mut self, row: usize) {
