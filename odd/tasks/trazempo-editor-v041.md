@@ -15,10 +15,13 @@ T1 · S1 · done · worker · eeffd33 + 840e215 (review-494f72f5a906d7f5 approve
 T2 · S2 · done · worker · 3be0e97 (review-c37e6e0b7b8f6e97 approved; 120/120 full coverage, 60 movies decoded)
 T3 · S3 · done · worker + parent · 61a1c19 (16 actions, 12 scrub events in focused windows; no reproduction)
 T4 · S4 · done · worker · 72d58fc (review-e86033502c6b3f7d approved; both sizes offscreen, live at 1200×760, isolated clipboard)
-T5 · S5 · running · worker · pending
-T6 · S6 · pending · worker · pending
-T7 · S7 · pending · parent · pending
+T5 · S5 · blocked · worker + parent · a24c4ba + 3f05c87 (10 tests pass; review-e27aeceb23bf79f8 escalated on normalized time vs seconds; animation.rs:200)
+T6 · S6 · done · worker · 95e486e (review-defaa19128625c88 approved; 6 tests, live close, simulated write limit)
+T7 · S7 · done · parent + worker · ba25999 (160 tests; 816 reference frames; 288 PNG and MP4 samples; windowed 12/12, offscreen 5/12 groups; combined performance check failed)
 
 ## Log
 L1. vamos a planificar la sigueinte fase
 L2. [{"op":"run","mode":"all","item":"baseline"}] · trazempo-v041 v2
+L3. Liberar ese bloqueo · release of review-e27aeceb23bf79f8 committed; rejection stands, no retry. S5 functional checks passed, not review-approved.
+L4. acompleta la fase
+L5. Final report: trazempo-v041-measurements.md. The initial T2 benchmark passed, but sustained offscreen performance on 95e486e remains unresolved. No release approval.
