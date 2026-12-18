@@ -2,37 +2,27 @@
 
 Use zero-based frames and canvas-space pixels. The white floor is implicit at
 FLOOR: flat soles and the striking face describe it without a line or effects.
-KEY_POSES is the acting reference; sample_poses() supplies the inbetweens.
+KEY_POSES is the acting reference; the body rigs solve the limb joints from\nits sampled wrist and ankle targets.
 """
 
 import argparse
 from dataclasses import dataclass
-from math import atan2, cos, degrees, hypot, radians, sin
 from pathlib import Path
 from typing import NamedTuple
 
 from trazempo.graph import GraphError, SceneGraph, rect
 
 if __package__:
-    from .cartoon import contour, rgba
-    from .duel import aiming, inbetweens, sampled_keys
+    from .cartoon import rgba
+    from .duel import inbetweens
+    from .duel_rig import FLOOR, IMPACT_ANGLE, IMPACT_Y, SOLE, pose_fighter
 else:
-    from cartoon import contour, rgba
-    from duel import aiming, inbetweens, sampled_keys
+    from cartoon import rgba
+    from duel import inbetweens
+    from duel_rig import FLOOR, IMPACT_ANGLE, IMPACT_Y, SOLE, pose_fighter
 
 WIDTH, HEIGHT, FPS, FRAMES = 1920, 1080, 24, 48
-FLOOR = 868
-SOLE = FLOOR - 22
-BLACK, COAL, SLATE = "141414", "2b2b2b", "505050"
 Point = tuple[float, float]
-
-# Hammer-local solid silhouette. The (373,-68)–(399,-48) chamfer is flat
-# against the invisible stage at impact; its world-space height sets the grip.
-HAMMER_HEAD = ((246, -46), (270, -68), (373, -68), (399, -48),
-               (399, 49), (375, 66), (270, 66), (246, 46))
-IMPACT_ANGLE = -180 - degrees(atan2(20, 26))
-IMPACT_Y = FLOOR - max(x*sin(radians(IMPACT_ANGLE)) + y*cos(radians(IMPACT_ANGLE))
-                       for x, y in HAMMER_HEAD)
 
 
 class Body(NamedTuple):
@@ -127,17 +117,18 @@ KEY_POSES = (
          HammerBearer((1283, 642), (1202, 480), -20,
                       (1178, 724), (1148, SOLE), (1431, 726), (1496, SOLE),
                       (1169, 405), (1174, 481), (1270, 552), -164), (376, 658)),
+    # Tuck the outer glove as the head crosses the dodge lane.
     Pose(30, "catch-the-step",
          Body((431, 756), (534, 726), 21,
               (567, 779), (609, SOLE), (359, 788), (352, SOLE),
-              (452, 778), (392, 744), (603, 784), (652, 751)),
+              (452, 778), (392, 744), (603, 784), (623, 751)),
          HammerBearer((1266, 658), (1191, 517), -29,
                       (1164, 733), (1148, SOLE), (1424, 737), (1496, SOLE),
                       (1117, 483), (1070, 545), (1223, 581), -198), (343, 687)),
     Pose(32, "ground-impact",
          Body((418, 764), (521, 737), 14,
               (557, 781), (609, SOLE), (353, 797), (352, SOLE),
-              (431, 789), (373, 755), (584, 791), (632, 747)),
+              (431, 789), (373, 755), (584, 791), (613, 747)),
          HammerBearer((1244, 676), (1171, 545), -29,
                       (1142, 744), (1148, SOLE), (1418, 749), (1496, SOLE),
                       (1087, 521), (1073, IMPACT_Y), (1211, 609), IMPACT_ANGLE), (329, 708)),
@@ -187,155 +178,13 @@ def sample_poses():
         yield Pose(frame, names.get(frame, ""), Body(*courier), HammerBearer(*bearer), scarf)
 
 
-def _offset(point, dx, dy):
-    return point[0] + dx, point[1] + dy
-
-
-def _rotate(point, angle):
-    x, y = point
-    a = radians(angle)
-    return x*cos(a) - y*sin(a), x*sin(a) + y*cos(a)
-
-
-class _Ink:
-    """Draw cut-paper shapes onto keyed rigid or foreshortened pieces."""
-
-    def __init__(self, scene, name, *, order=0):
-        self.scene = scene
-        self.root = scene.group(name, order=order)
-        self.order = 0
-
-    def rig(self, name, origins, *, angles=None, scales=None):
-        self.order += 1
-        node = self.scene.group(f"{self.root}-{name}", parent=self.root, order=self.order)
-        for channel, axis in (("x", 0), ("y", 1)):
-            sampled_keys(self.scene, node, channel, enumerate(p[axis] for p in origins), .035, 3)
-        if angles is not None:
-            sampled_keys(self.scene, node, "rotation", enumerate(angles), .025, 4)
-        if scales is not None:
-            sampled_keys(self.scene, node, "scale", enumerate(scales), .0004, 5)
-        return node
-
-    def piece(self, name, starts, ends, length=100):
-        vectors = [(x-a, y-b) for (a, b), (x, y) in zip(starts, ends)]
-        return self.rig(name, starts, angles=aiming(vectors),
-                        scales=[hypot(*v)/length for v in vectors])
-
-    def draw(self, parent, name, color, start, *segments, face=1):
-        self.order += 1
-
-        def mirror(coords):
-            return tuple(v if i % 2 else face*v for i, v in enumerate(coords))
-
-        return contour(self.scene, f"{parent}-{name}", color, mirror(start), *map(mirror, segments),
-                       parent=parent, order=self.order)
-
-
-def _leg(ink, name, hips, knees, ankles, facing, tone, bulk):
-    thigh = ink.piece(name+"-thigh", hips, knees)
-    w = 30*bulk
-    ink.draw(thigh, "trouser", tone, (-w, 0), (-w*.3, -17, w, -7),
-             (w*1.12, 42, w*.74, 78), (w*.64, 108), (-w*.59, 110),
-             (-w*.86, 69, -w, 0))
-    shin = ink.piece(name+"-shin", knees, ankles)
-    ink.draw(shin, "gaiter", tone, (-w*.65, -13), (w*.72, -10),
-             (w*.70, 39, w*.45, 71), (w*.51, 105), (-w*.53, 107),
-             (-w*.64, 76, -w*.73, 32, -w*.65, -13))
-    boot = ink.rig(name+"-boot", ankles)
-    ink.draw(boot, "flat-sole", tone, (-20*bulk, -24), (19*bulk, -22),
-             (20*bulk, -4, 41*bulk, 2), (50*bulk, 9, 48*bulk, 20),
-             (42*bulk, 22), (-23*bulk, 22), (-25*bulk, 15, -20*bulk, -24), face=facing)
-
-
-def _arm(ink, name, shoulders, elbows, hands, tone, bulk, *, fist=True):
-    upper = ink.piece(name+"-upper", shoulders, elbows)
-    w = 22*bulk
-    ink.draw(upper, "sleeve", tone, (-w, -10), (-w*.3, -22, w, -11),
-             (w*1.12, 30, w*.71, 107), (-w*.65, 110), (-w*.97, 46, -w, -10))
-    lower = ink.piece(name+"-lower", elbows, hands)
-    ink.draw(lower, "bracer", tone, (-w*.75, -9), (w*.72, -10),
-             (w*.69, 52, w*.48, 98), (-w*.48, 103), (-w*.61, 60, -w*.75, -9))
-    if fist:
-        glove = ink.rig(name+"-hand", hands)
-        ink.draw(glove, "mitt", tone, (-12, -11), (-2, -21, 13, -14),
-                 (21, -7, 16, 6), (12, 18, -4, 16), (-15, 14, -12, -11))
-
-
-def _scarf(ink, collars, tips):
-    # One tapered contour tracks the line behind the courier; no duplicate
-    # silhouettes or trails. Its axis may reverse on the check back.
-    scarf = ink.piece("scarf", collars, tips, 160)
-    ink.draw(scarf, "split-tail", COAL, (-14, -13), (-21, 21, 3, 49, -8, 81),
-             (-22, 113, -5, 138, -13, 163), (2, 150), (15, 158),
-             (9, 132, 26, 98, 19, 76), (9, 45, 26, 18, 15, -8), (0, -23, -14, -13))
-
-
-def _head(ink, collars, tilts, tone, *, bearer):
-    head = ink.rig("head", [_offset(p, 0, -9) for p in collars], angles=tilts)
-
-    if bearer:
-        ink.draw(head, "profile", tone, (-26, 21), (-32, -15), (-50, -30),
-                 (-54, -66), (-47, -61), (-63, -95), (-38, -87),
-                 (-39, -107), (-10, -94), (19, -105, 42, -78), (44, -57),
-                 (57, -39), (44, -34), (44, -16), (19, -9), (20, 16),
-                 (-3, 26, -26, 21), face=-1)
-    else:
-        ink.draw(head, "profile", tone, (-24, 12), (-22, -12),
-                 (-49, -37, -35, -58), (-57, -56), (-38, -70, -26, -76),
-                 (-5, -91, 24, -77), (36, -67, 33, -48), (46, -36),
-                 (34, -31), (36, -20, 24, -15), (9, -12), (12, 14),
-                 (-7, 22, -24, 12))
-
-
-def _fighter(scene, poses, *, bearer):
-    name, face, main, far, bulk = ("hammer-bearer", -1, COAL, BLACK, 1.24) if bearer else (
-        "courier", 1, BLACK, SLATE, 1)
-    ink = _Ink(scene, name)
-    hips, collars, tilts, nk, na, fk, fa, ne, hand, fe, last = zip(*poses)
-    offset = lambda points, dx, dy: [_offset(p, dx, dy) for p in points]
-    if bearer:
-        fh = [_offset(p, *_rotate((-65, 0), angle)) for p, angle in zip(hand, last)]
-    else:
-        fh = last
-    _leg(ink, "far", offset(hips, -15*face, 0), fk, fa, face, far, bulk)
-    _arm(ink, "far", offset(collars, 12*face, 14), fe, fh, far, bulk)
-    _leg(ink, "near", offset(hips, 17*face, 3), nk, na, face, main, bulk)
-    coat = ink.piece("coat", collars, hips, 128)
-    w = 56 if bearer else 39
-    ink.draw(coat, "body", main, (-w*.74, -9), (-w*.14, -19, w*.57, -15, w, -2),
-             (w*1.04, 37, w*.58, 86), (w*.78, 130), (w*.23, 148),
-             (-w*.04, 133), (-w*.65, 149), (-w*.94, 124),
-             (-w*.67, 97), (-w*1.13, 47, -w*.74, -9), face=face)
-    ink.draw(coat, "waist-wrap", far, (-w*.66, 91), (w*.56, 87), (w*.62, 103),
-             (-w*.67, 109), face=face)
-    if not bearer:
-        ink.draw(coat, "dispatch-pouch", COAL, (-27, 102), (-44, 100), (-48, 134),
-                 (-35, 146, -17, 138), (-14, 112), (-27, 102))
-    _head(ink, collars, tilts, main, bearer=bearer)
-    _arm(ink, "near", offset(collars, -14*face, 13), ne, hand, main, bulk, fist=not bearer)
-    if bearer:
-        hammer = ink.rig("hammer", hand, angles=last)
-        ink.draw(hammer, "haft", BLACK, (-112, -9), (273, -11), (272, 10),
-                 (-112, 10), (-123, 3, -112, -9))
-        ink.draw(hammer, "head", BLACK, *HAMMER_HEAD)
-        ink.draw(hammer, "bevel", SLATE, (251, -44), (270, -63), (371, -63),
-                 (392, -46), (356, -40), (284, -41))
-        ink.draw(hammer, "cheek", COAL, (368, -40), (394, -44), (394, 46),
-                 (375, 62), (354, 55))
-        for x, tag, tone in ((-65, "far", COAL), (0, "near", SLATE)):
-            ink.draw(hammer, tag+"-grip", tone, (x-14, -12), (x-4, -21, x+10, -16),
-                     (x+19, -11, x+14, 11), (x+5, 17, x-12, 13), (x-17, 7, x-14, -12))
-
-
 def build() -> SceneGraph:
-    """Build the study as a v3 graph of keyed vector silhouettes."""
+    """Build the study with two editable v3 body rigs on a white stage."""
     scene = SceneGraph(WIDTH, HEIGHT, duration=FRAMES/FPS, fps=FPS)
     scene.shape("white-stage", rect((0, 0), (WIDTH, HEIGHT), fill=rgba("ffffff")), order=-10)
     poses = tuple(sample_poses())
-    scarf = _Ink(scene, "courier-scarf", order=-1)
-    _scarf(scarf, [_offset(p.courier.collar, -10, 6) for p in poses], [p.scarf_tip for p in poses])
-    _fighter(scene, [p.bearer for p in poses], bearer=True)
-    _fighter(scene, [p.courier for p in poses], bearer=False)
+    pose_fighter(scene, poses, bearer=True)
+    pose_fighter(scene, poses, bearer=False)
     return scene
 
 
