@@ -135,6 +135,25 @@ impl Transform {
         }
     }
 
+    // Express a translation in the frame of this uniform scale and rotation.
+    fn relative_translation(self, target: Self) -> Option<Self> {
+        let scale = self.xx.hypot(self.yx);
+        let (cos, sin) = (self.xx / scale, self.yx / scale);
+        let (dx, dy) = (target.tx - self.tx, target.ty - self.ty);
+        let local = Self {
+            xx: cos / scale,
+            xy: sin / scale,
+            tx: (cos * dx + sin * dy) / scale,
+            yx: -sin / scale,
+            yy: cos / scale,
+            ty: (-sin * dx + cos * dy) / scale,
+        };
+        [local.xx, local.xy, local.tx, local.ty]
+            .into_iter()
+            .all(f64::is_finite)
+            .then_some(local)
+    }
+
     fn fits_f32(self) -> bool {
         [self.xx, self.xy, self.tx, self.yx, self.yy, self.ty]
             .into_iter()
@@ -190,6 +209,12 @@ pub struct SampledNode<'a> {
     pub world_opacity: f64,
 }
 
+struct SolvedArm {
+    sample: ArmSample,
+    stretch: f64,
+    local_transform: Transform,
+}
+
 impl Graph {
     /// Sample just this node's shape, borrowing static geometry and owning a
     /// deformed path. Does not sample the forest. Use the same seconds as
@@ -203,11 +228,15 @@ impl Graph {
         if let Some(node) = node {
             if let Some(Object(deform)) = &node.deform {
                 let parent = node.parent().expect("deform requires a parent");
-                let (arm, stretch) = self
-                    .sample_arm_with_stretch(parent, seconds)?
+                let arm = self
+                    .solve_arm(parent, seconds)?
                     .expect("deform requires an arm parent");
                 let shape = node.shape().expect("deform requires a path shape");
-                return Ok(Some(Cow::Owned(deform.sample(shape, arm, stretch))));
+                return Ok(Some(Cow::Owned(deform.sample(
+                    shape,
+                    arm.sample,
+                    arm.stretch,
+                ))));
             }
         }
         self.sample_progress(seconds)?;
@@ -215,23 +244,46 @@ impl Graph {
     }
 
     /// Sample one arm in its parent frame (its inherited socket frame, if any).
-    /// Returns `None` for a missing node or a node without an arm.
+    /// With `parent_space_target`, the solve frame is the parent's parent,
+    /// or the scene if the parent is a root. Returns `None` for a missing arm.
     pub fn sample_arm(&self, id: &str, seconds: f64) -> Result<Option<ArmSample>, GraphError> {
-        Ok(self
-            .sample_arm_with_stretch(id, seconds)?
-            .map(|(arm, _)| arm))
+        Ok(self.solve_arm(id, seconds)?.map(|arm| arm.sample))
     }
 
-    fn sample_arm_with_stretch(
-        &self,
-        id: &str,
-        seconds: f64,
-    ) -> Result<Option<(ArmSample, f64)>, GraphError> {
+    fn solve_arm(&self, id: &str, seconds: f64) -> Result<Option<SolvedArm>, GraphError> {
         let progress = self.sample_progress(seconds)?;
         let Some(node) = self.node(id).filter(|node| node.arm().is_some()) else {
             return Ok(None);
         };
-        node.sample_arm(self.sample_local_motion(node, progress).0)
+        self.sample_arm_node(node, progress, self.sample_local_motion(node, progress).0)
+    }
+
+    fn sample_arm_node(
+        &self,
+        node: &Node,
+        progress: f64,
+        target: Transform,
+    ) -> Result<Option<SolvedArm>, GraphError> {
+        let (local_transform, hip) = if node.parent_space_target() {
+            let hip = self.node(node.parent().unwrap()).expect("validated hip");
+            let hip = self.sample_local_motion(hip, progress).0;
+            let local = hip.relative_translation(target).ok_or_else(|| {
+                GraphError::Invalid(format!(
+                    "node '{}' parent_space_target requires a representable inverse hip transform",
+                    node.id()
+                ))
+            })?;
+            (local, Some(hip))
+        } else {
+            (target, None)
+        };
+        Ok(node
+            .sample_arm(target, hip)?
+            .map(|(sample, stretch)| SolvedArm {
+                sample,
+                stretch,
+                local_transform,
+            }))
     }
 
     /// Sample in draw order, independently of earlier samples. Finite seconds
@@ -243,9 +295,11 @@ impl Graph {
         let mut arms = BTreeMap::new();
         for entry in &self.draw_order {
             let node = &self.nodes[entry.index];
-            let (mut local_transform, local_opacity) = self.sample_local_motion(node, progress);
-            if let Some((arm, _)) = node.sample_arm(local_transform)? {
-                arms.insert(sampled.len(), arm);
+            let (target, local_opacity) = self.sample_local_motion(node, progress);
+            let mut local_transform = target;
+            if let Some(arm) = self.sample_arm_node(node, progress, target)? {
+                arms.insert(sampled.len(), arm.sample);
+                local_transform = arm.local_transform;
             }
             let (world_transform, world_opacity) = match entry.parent {
                 Some(index) => {
@@ -254,10 +308,15 @@ impl Graph {
                         local_transform = socket.transform(arms[&index]).compose(local_transform);
                     }
                     let parent = &sampled[index];
-                    (
-                        parent.world_transform.compose(local_transform),
-                        parent.world_opacity * local_opacity,
-                    )
+                    let world = if node.parent_space_target() {
+                        // Compose directly in plant space, avoiding hip * inverse(hip).
+                        self.draw_order[index].parent.map_or(target, |plant| {
+                            sampled[plant].world_transform.compose(target)
+                        })
+                    } else {
+                        parent.world_transform.compose(local_transform)
+                    };
+                    (world, parent.world_opacity * local_opacity)
                 }
                 None => (local_transform, local_opacity),
             };

@@ -1,5 +1,8 @@
 use super::{node_index, GraphError, Node, NodeMotion, Transform};
-use crate::ik::{solve_two_link, ElbowSide, TwoLinkPose};
+use crate::{
+    ik::{solve_two_link, ElbowSide, TwoLinkPose},
+    Point,
+};
 use serde::{de, Deserialize, Deserializer};
 
 fn bend<'de, D: Deserializer<'de>>(d: D) -> Result<ElbowSide, D::Error> {
@@ -13,7 +16,8 @@ fn bend<'de, D: Deserializer<'de>>(d: D) -> Result<ElbowSide, D::Error> {
     }
 }
 
-/// Rest geometry of a two-link arm in the controller's parent frame.
+/// Rest geometry of a two-link arm. The shoulder is in the direct parent's
+/// frame; lengths are in the solve frame (see `Graph::sample_arm`).
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Arm {
@@ -36,11 +40,19 @@ fn finite_pair<'de, D: Deserializer<'de>>(d: D) -> Result<[f64; 2], D::Error> {
     Ok(values)
 }
 
-/// An arm's requested target and solved joints in the same parent frame.
+/// An arm's requested target and solved joints in the same solve frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ArmSample {
     pub target: [f64; 2],
     pub joints: TwoLinkPose,
+}
+
+impl ArmSample {
+    /// Whether the solver placed the wrist at the requested target, including
+    /// any allowed stretch. False when the solved wrist falls short or clamps outward.
+    pub fn is_reachable(&self) -> bool {
+        self.joints.wrist == self.target
+    }
 }
 
 impl Arm {
@@ -83,12 +95,18 @@ impl Arm {
 impl Node {
     pub(super) fn sample_arm(
         &self,
-        local: Transform,
+        target: Transform,
+        hip: Option<Transform>,
     ) -> Result<Option<(ArmSample, f64)>, GraphError> {
-        let Some(arm) = self.arm() else {
+        let Some(mut arm) = self.arm().copied() else {
             return Ok(None);
         };
-        let target = [local.tx, local.ty];
+        if let Some(hip) = hip {
+            let [x, y] = arm.shoulder;
+            let Point(x, y) = hip.map_point(Point(x, y));
+            arm.shoulder = [x, y];
+        }
+        let target = [target.tx, target.ty];
         let (joints, stretch) = match self
             .max_stretch()
             .filter(|&cap| cap > 1.)
@@ -152,6 +170,30 @@ pub(super) fn validate(node: &Node, nodes: &[Node]) -> Result<(), GraphError> {
         }
         if !(1. ..=8.).contains(&cap) {
             return Err(invalid("max_stretch must be in [1, 8]"));
+        }
+    }
+    if node.parent_space_target.is_some() && node.arm().is_none() {
+        return Err(invalid("parent_space_target requires an arm"));
+    }
+    if node.parent_space_target() {
+        let parent = node
+            .parent()
+            .and_then(|id| node_index(nodes, id))
+            .ok_or_else(|| invalid("parent_space_target requires a parent"))?;
+        if nodes[parent].arm().is_some() || nodes[parent].socket().is_some() {
+            return Err(invalid(
+                "parent_space_target requires a non-arm, non-socket parent",
+            ));
+        }
+        if node.max_stretch().is_some() {
+            return Err(invalid(
+                "parent_space_target cannot be combined with max_stretch",
+            ));
+        }
+        if node.socket().is_some() {
+            return Err(invalid(
+                "parent_space_target cannot be combined with socket",
+            ));
         }
     }
     if let Some(arm) = node.arm() {

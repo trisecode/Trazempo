@@ -40,6 +40,20 @@ scene.save("body-turn", validator="target/debug/examples/validate_graph")
 
 The hip starts the turn and carries the legs; the torso and shoulder follow. After they settle, the right arm finishes by moving its wrist target. These legs follow the hip; they are not planted with IK.
 
+## Plant a two-link leg in a v3 graph
+
+Add a fixed-length `arm` controller directly under the hip and put `"parent_space_target": true` on the **controller node**, alongside `arm`. Use `upper` for the thigh, `forearm` for the shin, and `wrist` for the foot. This is a raw graph feature; Python authoring and editor handles are not covered here.
+
+| Value | Coordinate space |
+| --- | --- |
+| `arm.shoulder` | Hip-local offset. The sampled hip transform (translation, pivot, rotation, scale, and manual edits) moves this point. |
+| `arm.lengths`, controller `motion.x`/`motion.y`, and their edit deltas | **Plant space**: the hip parent's coordinates, or scene coordinates if the hip is a root. Hip scale moves the shoulder but does not resize the links. |
+| `sample_arm(...).target` and `.joints` | Plant-space points. The controller origin is the requested target; the `wrist` socket and wrist deform anchors use the solved ankle. |
+
+Hold X/Y to plant, animate them to lift and step, then hold again at the new contact point. The foot socket stays level in plant space, not necessarily on screen: transforms above the hip still carry the entire rig. The graph keeps the leg nested under the hip for draw order and opacity, but the leg's sampled local matrix compensates for hip motion. For editor handles, convert scene positions with the inverse of the hip **parent's world transform** (identity for a root hip). Convert drag deltas with just its inverse linear part; do not use the hip's or foot socket's matrix.
+
+An unreachable target clamps to the nearest reach boundary without stretching; `sample_arm(...).is_reachable()` is false when the solved ankle differs from the request. Omit the flag or set it to `false` for historical arm behavior. Plant mode requires a direct parent that is neither an arm nor socket-attached, cannot be combined with `max_stretch` or a controller `socket`, and fails to sample if the hip transform cannot be inverted (for example, at zero scale). As with other arm controllers, key rotation and scale on the hip rather than on the leg controller.
+
 ## Where to attach or edit
 
 | Local ID | Use |

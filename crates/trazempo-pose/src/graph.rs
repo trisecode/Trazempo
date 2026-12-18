@@ -93,6 +93,8 @@ pub struct Node {
     #[serde(default, deserialize_with = "animation::present")]
     max_stretch: Option<f64>,
     #[serde(default, deserialize_with = "animation::present")]
+    parent_space_target: Option<bool>,
+    #[serde(default, deserialize_with = "animation::present")]
     socket: Option<Socket>,
     #[serde(default, deserialize_with = "animation::present")]
     deform: Option<Object<Box<deform::Deform>>>,
@@ -130,6 +132,10 @@ impl Node {
     /// The authored arm extension cap (1–8), or `None` for fixed lengths.
     pub fn max_stretch(&self) -> Option<f64> {
         self.max_stretch
+    }
+    /// Whether this arm's X/Y target is in its parent's parent frame.
+    pub fn parent_space_target(&self) -> bool {
+        self.parent_space_target.unwrap_or(false)
     }
     /// The arm frame this node inherits from its direct parent, if any.
     pub fn socket(&self) -> Option<Socket> {
