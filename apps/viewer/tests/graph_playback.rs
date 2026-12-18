@@ -93,6 +93,31 @@ fn editor_recovery_limits_both_pending_frames_and_time() {
     }
 }
 
+#[allow(dead_code)]
+#[path = "../src/bin/trazempo-editor/workspace.rs"]
+mod workspace;
+
+#[test]
+fn back_during_recovery_steps_from_the_visible_frame() {
+    use workspace::{Workspace, timeline::Transport};
+    let scene = SCENE
+        .replace("0.26", "8")
+        .replace("\"fps\":10", "\"fps\":24");
+    let graph = Graph::parse(scene.as_bytes()).unwrap();
+    let mut ws = Workspace::new(&graph).unwrap();
+    ws.transport(Transport::Toggle, Duration::ZERO);
+    for ms in [51, 131, 142, 173, 264, 275, 293, 460] {
+        ws.preview.tick_editor(Duration::from_millis(ms));
+    }
+    assert_eq!(ws.preview.frame(), 8);
+    ws.preview.render().unwrap();
+    ws.transport(Transport::Back, Duration::from_millis(470));
+    assert_eq!(ws.preview.frame(), 7);
+    assert_eq!(ws.preview.deadline(), None);
+    ws.transport(Transport::Back, Duration::from_millis(480));
+    assert_eq!(ws.preview.frame(), 6);
+}
+
 struct Project(PathBuf);
 
 impl Project {

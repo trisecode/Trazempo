@@ -69,6 +69,9 @@ pub struct GraphPreview<'a> {
     frame: u32,
     // Monotonic clock origin and frame at that origin. No cumulative timer drift.
     anchor: Option<(Duration, u32)>,
+    // Back first samples elapsed time, then steps. Keep the recovered cursor
+    // across that transport tick, but never across another editor update.
+    recovery_frame: Option<u32>,
 }
 
 impl<'a> GraphPreview<'a> {
@@ -78,6 +81,7 @@ impl<'a> GraphPreview<'a> {
             schedule: FrameSchedule::new(graph),
             frame: 0,
             anchor: None,
+            recovery_frame: None,
         })
     }
 
@@ -94,6 +98,7 @@ impl<'a> GraphPreview<'a> {
     }
 
     pub fn toggle(&mut self, now: Duration) {
+        self.recovery_frame = None;
         if self.playing() {
             self.tick(now);
             self.anchor = None;
@@ -109,6 +114,7 @@ impl<'a> GraphPreview<'a> {
     /// Keep the original clock: overdue deadlines request an immediate next turn.
     /// Long stalls, pause and the end of the clip still use elapsed time directly.
     pub fn tick_editor(&mut self, now: Duration) {
+        self.recovery_frame = None;
         let previous = self.frame;
         self.tick(now);
         // At 24 fps the editor can recover at most three missed frames (125 ms).
@@ -116,6 +122,7 @@ impl<'a> GraphPreview<'a> {
         let advance = self.frame.saturating_sub(previous);
         if self.playing() && (2..=4).contains(&advance) && (advance - 1) * 8 <= self.schedule.fps {
             self.frame = previous + 1;
+            self.recovery_frame = Some(self.frame);
         }
     }
 
@@ -136,14 +143,16 @@ impl<'a> GraphPreview<'a> {
 
     pub fn step(&mut self, forward: bool) {
         self.anchor = None;
+        let displayed = self.recovery_frame.take().unwrap_or(self.frame);
         self.frame = if forward {
             (self.frame + 1).min(self.frame_count() - 1)
         } else {
-            self.frame.saturating_sub(1)
+            displayed.saturating_sub(1)
         };
     }
 
     pub fn restart(&mut self) {
+        self.recovery_frame = None;
         self.anchor = None;
         self.frame = 0;
     }
