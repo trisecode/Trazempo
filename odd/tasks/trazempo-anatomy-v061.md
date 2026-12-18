@@ -9,6 +9,7 @@ S4. “Animar por ángulos (FK) durante el balanceo y por objetivos (IK) durante
 S5. “Probar un alcance corto, uno que requiere inclinarse y uno que requiere dar un paso. Liberar el apoyo cuando corresponda en vez de forzar la articulación.”
 S6. “Revisar pliegues, volumen y uniones en flexión extrema. Mostrar límites y objetivos inalcanzables en el editor. Comprobar deshacer, guardar, regenerar y reabrir.”
 S7. “Caminar y correr, agacharse y levantarse, dar un puñetazo y golpear con el martillo. Presentar cuerpo completo y detalles a velocidad real y lenta. Pausar para tu evaluación antes de rehacer la pelea.”
+S7b. “Corregir las dos posturas y volver a verlas (recomendado)” — “Enderezar la marcha y la carrera sin perder fluidez, y centrar el torso sobre los apoyos al agacharse y levantarse. Conservar los golpes y dejar los zapatos para después.”
 S8. “Solo tras aprobar las pruebas. Exportar 192 cuadros a 1080p24; comparar con v0.5 y v0.6. Comprobar contactos, reproducción y 2.976 cuadros históricos, además de conservar la toma v0.6.”
 
 ## Tasks
@@ -18,10 +19,19 @@ T3 S3 · contact studies · done · 238bd5f · 1,920 samples
 T4 S4 · FK/IK · done · 29a99fe · 4,100 sample rows
 T5 S5 · body compensation · done · 6b68502 · 3,200 native timestamps per mode
 T6 S6 · artwork/editor · done · 72abe50 e84ca3e · review-4ff71be152ac408c
-T7 S7 · isolated studies · done · 5e52dcc df93325 · exports/trazempo-v061/{normal,seguimiento}.mp4 · 448 frames each
+T7 S7 S7b · lower retakes delivered 13c7339 · exports/trazempo-v061/posturas · awaiting evaluation · original isolated studies done · 5e52dcc df93325 · exports/trazempo-v061/{normal,seguimiento}.mp4 · 448 frames each
 T8 S8 · gated duel · awaiting human approval · pending commit
 
 ## Log
 L1. “ok hazme el plan para incoporar esas modificaciones”
 L2. “estan esos problemas, adems que las manos y los pies terminan en posicciones imposibles por ejemplo cuando se sotiene el martillo dobla demasiado el codo como si estiviera roto al giaul que la mano no tiene sentido las manos y los pies se abren demasiado en arco”
 L3. trazempo-v061 v2 Run all, stop for evaluation at S7.
+L4. “Caminar y corre:
+ya se ve un movimeinto flujo solo hay detalles con los zapatos pero ese es otro tema en movimiento estan bien lo unico talvez es que tiene muy flexioanda las rodillas camina y correr como si se estubiera agachando al moverse
+Agacharse y levantarse:
+lo hace bien pero los pies estan un poco defasados del torzo no esta derecho como deberia
+Puñetazo:
+Este si tiene un buen movimeinto parece respectar el movimeinto
+Martillazo:
+Es aceptable solo que se ve como si el martillo pesara demasiado peso como si le costara levantalo, que creo que es lo correcto en el movimeitno esta bien”
+L5. “Corregir las dos posturas y volver a verlas (recomendado)”
