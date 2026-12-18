@@ -92,6 +92,18 @@ class _Nodes:
         self._insert({node_id: node})
         return node_id
 
+    def arm(self, node_id: str, *, shoulder: _Point, lengths: _Point, bend: str,
+            parent: Optional[str] = None, order: int = 0) -> str:
+        """Add a shapeless arm controller; its x/y tracks set the wrist target."""
+        node = _node(node_id, parent, order, None)
+        node["arm"] = {"shoulder": list(shoulder), "lengths": list(lengths), "bend": bend}
+        self._insert({node_id: node})
+        return node_id
+
+    def set_socket(self, node_id: str, socket: str) -> None:
+        """Attach a direct arm child to the upper, forearm, or wrist frame."""
+        self._nodes[node_id]["socket"] = socket
+
     def set_keyframes(self, node_id: str, channel: str, keys: Iterable[_Key]) -> None:
         """Replace one track with (seconds, value, outgoing curve) keys."""
         node = self._nodes[node_id]
