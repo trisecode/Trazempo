@@ -2,6 +2,7 @@
 
 #[cfg(feature = "persistence")]
 pub mod graph;
+pub mod ik;
 pub mod motion;
 mod pose;
 pub mod timeline;
