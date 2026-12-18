@@ -105,6 +105,9 @@ fn pose_uses_the_sampled_playhead_and_applies_to_another_frame_or_instance() {
     let graph = graph();
     let mut ws = Workspace::new(&graph).unwrap();
     select(&mut ws, "courier--near_arm");
+    ws.seek_frame(4);
+    let generated_destination = ws.local_values().unwrap()[0];
+    assert_eq!(generated_destination, 9.);
     ws.seek_frame(2); // Interpolated generated X is 5, not the value of either authored key.
     assert_eq!(ws.local_values().unwrap()[0], 5.);
     assert!(ws.edit_value(Property::X, "6").unwrap());
@@ -113,12 +116,14 @@ fn pose_uses_the_sampled_playhead_and_applies_to_another_frame_or_instance() {
     assert_eq!(capture_history, (true, false));
 
     ws.seek_frame(4);
-    assert_eq!(ws.local_values().unwrap()[0], 10.);
+    // The single manual key holds its delta (6 - 5), not the absolute value 6.
+    let before_pose = ws.local_values().unwrap();
+    assert_eq!(before_pose[0], generated_destination + (6. - 5.));
     assert!(ws.apply_character_pose(&sampled).unwrap());
     assert_eq!(ws.preview.frame(), 4);
     assert_eq!(ws.local_values().unwrap()[0], 6.);
     assert!(ws.undo().unwrap());
-    assert_eq!(ws.local_values().unwrap()[0], 10.);
+    assert_eq!(ws.local_values().unwrap(), before_pose);
     assert!(ws.redo().unwrap());
     assert_eq!(ws.local_values().unwrap()[0], 6.);
 
