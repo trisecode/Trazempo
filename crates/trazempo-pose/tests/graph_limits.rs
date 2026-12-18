@@ -107,6 +107,14 @@ fn exact_60_degree_upper_limit_in_both_solve_frames() {
 }
 
 #[test]
+fn scaled_exact_sixty_degree_boundaries() {
+    let s = 1. + 2_f64.powi(-26);
+    let r = 7. * s;
+    check_boundary([5. * s, 8. * s], [60., 180.], r, r.next_down(), 60.);
+    check_boundary([3. * s, 8. * s], [0., 60.], r, r.next_up(), 60.);
+}
+
+#[test]
 fn exact_60_degree_lower_limit_in_both_solve_frames() {
     check_boundary([5., 8.], [60., 180.], 7., 7_f64.next_down(), 60.);
 }

@@ -212,7 +212,27 @@ fn angular_clamp(
         let radius = match angle {
             // Use the exact cosine coefficients before taking the square root;
             // rounding the half-angle chord can shift an exact target by an ULP.
-            60. => (upper * upper + lower * lower - upper * lower).sqrt(),
+            60. => {
+                // Recover the low bits of a² + b² - ab before rounding the radius.
+                // A rounded square alone can reject a uniformly scaled exact pose.
+                let (a, b) = (upper.max(lower), upper.min(lower));
+                let aa = a * a;
+                let bb = b * b;
+                let ab = a * b;
+                let sum_sq = aa + bb;
+                let square = sum_sq - ab;
+                let error = ((aa - sum_sq) + bb)
+                    + ((sum_sq - square) - ab)
+                    + a.mul_add(a, -aa)
+                    + b.mul_add(b, -bb)
+                    - a.mul_add(b, -ab);
+                let root = square.sqrt();
+                if root > 0. && root.is_finite() {
+                    root + ((-root).mul_add(root, square) + error) / (2. * root)
+                } else {
+                    root
+                }
+            }
             90. => upper.hypot(lower),
             120. => (upper * upper + lower * lower + upper * lower).sqrt(),
             _ if angle < 90. => diff.hypot(chord * sin),
