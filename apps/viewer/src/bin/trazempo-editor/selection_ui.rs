@@ -92,7 +92,7 @@ impl SelectionUi {
             inspector,
             "Selected layer ID",
             "No selection",
-            [16., 36., 186., 20.],
+            [16., 4., 186., 20.],
             12.,
             TEXT,
         );
@@ -102,7 +102,7 @@ impl SelectionUi {
             "Select Parent",
             "Select Parent",
             SELECT_PARENT,
-            [16., 58., 112., 23.],
+            [16., 26., 112., 23.],
         );
         parent.setEnabled(false);
         let target = layer_button(
@@ -111,7 +111,7 @@ impl SelectionUi {
             TargetKind::Arm.title(),
             "Select nearest arm target",
             SELECT_TARGET,
-            [128., 58., 88., 23.],
+            [128., 26., 88., 23.],
         );
         target.setHidden(true);
         let marker = Marker::new(root.mtm());

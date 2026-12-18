@@ -24,6 +24,7 @@ pub(super) struct EditingUi {
     history: [Retained<NSControl>; 2],
     status: Retained<NSTextField>,
     target: TargetReadout,
+    pub character: character_ui::CharacterUi,
 }
 
 impl EditingUi {
@@ -31,7 +32,7 @@ impl EditingUi {
         label(
             inspector,
             "LOCAL VALUES  ·  ENTER TO APPLY",
-            [16., 92., 188., 16.],
+            [16., 60., 188., 16.],
             10.,
             MINT,
         );
@@ -44,49 +45,21 @@ impl EditingUi {
                 Property::Scale => "Scale (×)",
                 Property::Opacity => "Opacity (0–1)",
             };
-            let y = 111. + i as f64 * 22.;
+            let y = 79. + i as f64 * 22.;
             label(inspector, caption, [16., y + 2., 98., 18.], 12., MUTED);
-            let field = NSTextField::textFieldWithString(ns_string!(""), root.mtm());
-            field.setAlignment(NSTextAlignment::Right);
-            field.setFrame(rect([112., y, 90., 21.]));
-            field.setTag(i as isize);
-            field.setToolTip(Some(&NSString::from_str(&format!(
-                "Local {name} — Enter to apply"
-            ))));
-            unsafe {
-                field.setTarget(Some(root));
-                field.setAction(Some(sel!(changeValue:)));
-                let _: () = msg_send![&field, setAccessibilityLabel: &*NSString::from_str(caption)];
-                let cell: Retained<AnyObject> = msg_send![&field, cell];
-                let _: () = msg_send![&cell, setSendsActionOnEndEditing: false];
-            }
-            inspector.addSubview(&field);
-            field
+            value_field(root, inspector, caption, &format!("Local {name} — Enter to apply"),
+                [112., y, 90., 21.], i as isize, sel!(changeValue:))
         });
         for pair in fields.windows(2) {
             // Both ends remain retained by the same inspector for its lifetime.
             unsafe { pair[0].setNextKeyView(Some(&pair[1])) };
         }
-        let history = ["Undo", "Redo"].map(|title| {
-            let undo = title == "Undo";
-            let control = button(root, title, title, sel!(performCommand:));
-            control.setTag(isize::from(!undo));
-            control.setFrame(rect([if undo { 16. } else { 112. }, 224., 90., 26.]));
-            inspector.addSubview(&control);
-            control
-        });
-        let status = label(inspector, "", [16., 262., 188., 44.], 11., MUTED);
-        status.setMaximumNumberOfLines(3);
-        status.setSelectable(true);
-        unsafe {
-            let cell: Retained<AnyObject> = msg_send![&status, cell];
-            let _: () = msg_send![&cell, setWraps: true];
-        }
         let ui = Self {
             fields,
-            history,
-            status,
+            history: history_buttons(root, inspector, 192.),
+            status: status_field(inspector, 230., 44.),
             target: TargetReadout::new(inspector),
+            character: character_ui::CharacterUi::new(root),
         };
         ui.feedback(None, "Select a layer to edit its pose.");
         ui
@@ -102,10 +75,9 @@ impl EditingUi {
                 field.setStringValue(&NSString::from_str(&text));
             }
         }
-        let (undo, redo) = ws.history_availability();
-        self.history[0].setEnabled(idle && undo);
-        self.history[1].setEnabled(idle && redo);
+        sync_history(&self.history, ws, idle);
         self.target.sync(ws);
+        self.character.sync(ws);
     }
 
     pub fn end_field_edit(&self, window: &NSWindow) {
@@ -113,6 +85,7 @@ impl EditingUi {
             .fields
             .iter()
             .any(|field| field.currentEditor().is_some())
+            || self.character.is_editing_field()
         {
             let _ = window.makeFirstResponder(None);
         }
@@ -134,16 +107,75 @@ impl EditingUi {
                 None => "+ Move   ○ Rotate   □ Scale\nDrag a handle · Esc cancels",
             }
         };
-        self.feedback(None, hint);
+        set_feedback(&self.status, None, hint);
+        self.character.context(ws);
     }
 
     pub fn feedback(&self, error: Option<&str>, success: &str) {
-        let message = NSString::from_str(error.unwrap_or(success));
-        self.status.setStringValue(&message);
-        self.status.setToolTip(Some(&message));
-        self.status
-            .setTextColor(Some(&color(if error.is_some() { GOLD } else { MUTED })));
+        set_feedback(&self.status, error, success);
+        self.character.feedback(error, success);
     }
+}
+
+pub(super) fn value_field(
+    root: &EditorView,
+    inspector: &EditorView,
+    caption: &str,
+    hint: &str,
+    frame: Rect,
+    tag: isize,
+    action: Sel,
+) -> Retained<NSTextField> {
+    let field = NSTextField::textFieldWithString(ns_string!(""), root.mtm());
+    field.setAlignment(NSTextAlignment::Right);
+    field.setFrame(rect(frame));
+    field.setTag(tag);
+    field.setToolTip(Some(&NSString::from_str(hint)));
+    unsafe {
+        field.setTarget(Some(root));
+        field.setAction(Some(action));
+        let _: () = msg_send![&field, setAccessibilityLabel: &*NSString::from_str(caption)];
+        let cell: Retained<AnyObject> = msg_send![&field, cell];
+        let _: () = msg_send![&cell, setSendsActionOnEndEditing: false];
+    }
+    inspector.addSubview(&field);
+    field
+}
+
+pub(super) fn history_buttons(root: &EditorView, inspector: &EditorView, y: f64) -> [Retained<NSControl>; 2] {
+    ["Undo", "Redo"].map(|title| {
+        let undo = title == "Undo";
+        let control = button(root, title, title, sel!(performCommand:));
+        control.setTag(isize::from(!undo));
+        control.setFrame(rect([if undo { 16. } else { 112. }, y, 90., 26.]));
+        inspector.addSubview(&control);
+        control
+    })
+}
+
+pub(super) fn sync_history(history: &[Retained<NSControl>; 2], ws: &Workspace, idle: bool) {
+    let (undo, redo) = ws.history_availability();
+    history[0].setEnabled(idle && undo);
+    history[1].setEnabled(idle && redo);
+}
+
+pub(super) fn status_field(inspector: &EditorView, y: f64, height: f64) -> Retained<NSTextField> {
+    let field = label(inspector, "", [16., y, 188., height], 11., MUTED);
+    field.setMaximumNumberOfLines(3);
+    field.setSelectable(true);
+    unsafe {
+        let _: () = msg_send![&field, setAccessibilityLabel: ns_string!("Inspector status")];
+        let cell: Retained<AnyObject> = msg_send![&field, cell];
+        let _: () = msg_send![&cell, setWraps: true];
+    }
+    field
+}
+
+pub(super) fn set_feedback(field: &NSTextField, error: Option<&str>, success: &str) {
+    let message = NSString::from_str(error.unwrap_or(success));
+    field.setStringValue(&message);
+    field.setToolTip(Some(&message));
+    field.setTextColor(Some(&color(if error.is_some() { GOLD } else { MUTED })));
 }
 
 struct TargetReadout {
@@ -153,7 +185,7 @@ struct TargetReadout {
 }
 
 impl TargetReadout {
-    const TOP: f64 = 310.;
+    const TOP: f64 = 278.;
     const ROW_HEIGHT: f64 = 16.;
 
     fn new(inspector: &EditorView) -> Self {
@@ -252,7 +284,7 @@ impl TargetReadout {
     }
 }
 
-fn display_number(value: f64) -> String {
+pub(super) fn display_number(value: f64) -> String {
     if value == 0. {
         return "0".into();
     }

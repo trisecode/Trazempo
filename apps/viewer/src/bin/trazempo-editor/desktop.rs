@@ -3,6 +3,8 @@ use super::workspace::{
     editing::project_selection_handles, project::OpenedProject, Layout, Rect, ViewTransform,
     Workspace, Zoom, ZoomAction,
 };
+#[path = "character_ui.rs"]
+mod character_ui;
 #[path = "editing_ui.rs"]
 mod editing_ui;
 #[path = "export_ui.rs"]
@@ -78,6 +80,7 @@ struct Controls {
     inspector: Retained<NSView>,
     editing: EditingUi,
     edit_action: Cell<Option<EditAction>>,
+    character_action: Cell<Option<character_ui::Action>>,
     key_action: Cell<Option<key_panel::Command>>,
     compare: Retained<NSControl>,
     warning: Option<Retained<NSControl>>,
@@ -117,6 +120,23 @@ define_class!(
         fn change_value(&self, sender: &NSTextField) {
             if let (Some(ui), Some(property)) = (self.ivars().get(), property_for_sender(sender)) {
                 ui.edit_action.set(Some(EditAction::Value(property, sender.stringValue().to_string())));
+            }
+        }
+
+        #[unsafe(method(characterCommand:))]
+        fn character_command(&self, sender: &NSControl) {
+            if let Some(ui) = self.ivars().get() {
+                ui.character_action.set(character_ui::Action::from_button(sender.tag()));
+            }
+        }
+
+        #[unsafe(method(changeCharacterScale:))]
+        fn change_character_scale(&self, sender: &NSTextField) {
+            if let Some(ui) = self.ivars().get() {
+                ui.character_action.set(Some(character_ui::Action::Scale {
+                    head: sender.tag() == 0,
+                    text: sender.stringValue().to_string(),
+                }));
             }
         }
 
@@ -231,9 +251,8 @@ impl EditorView {
         ui.selection
             .scroll
             .setFrame(rect([0., 84., layout.layers[2], (h - 44.).max(0.)]));
-        let [ix, iy, iw, ih] = layout.inspector;
-        ui.inspector
-            .setFrame(rect([ix, iy, iw, (ih - ExportUi::FOOTER_HEIGHT).max(0.)]));
+        let inspector_body = ui.editing.character.arrange(layout.inspector);
+        ui.inspector.setFrame(rect(inspector_body));
         ui.export.arrange(layout.inspector);
         ui.timeline.arrange(layout.timeline);
         if let Some(warning) = &ui.warning {
@@ -254,6 +273,23 @@ impl EditorView {
             transform.scale * 100.
         )));
         self.setNeedsDisplay(true);
+    }
+
+    fn apply_actions(
+        &self,
+        input: &mut input::Input,
+        window: &NSWindow,
+        ws: &mut Workspace,
+        project: &OpenedProject,
+        now: Duration,
+    ) {
+        input.actions(self, window, ws, project, now);
+        let ui = self.ivars().get().unwrap();
+        if let Some(action) = ui.character_action.take() {
+            ui.editing.end_field_edit(window);
+            ui.timeline.end_key_fields(window);
+            ui.editing.character.perform(action, self, ui, ws);
+        }
     }
 
     fn paint(&self) {
@@ -486,7 +522,7 @@ pub(crate) fn run_loop<P: Probe>(
                         Drive::Play { export } => {
                             drive_controls(&app, &root, export)?;
                             let at = clock.elapsed();
-                            input.actions(&root, &window, &mut workspace, project, at);
+                            root.apply_actions(&mut input, &window, &mut workspace, project, at);
                             if !workspace.preview.playing() {
                                 return Err("native Play action did not start playback".into());
                             }
@@ -527,7 +563,7 @@ pub(crate) fn run_loop<P: Probe>(
                     if !input.intercept(&root, &window, &mut workspace, event, clock.elapsed()) {
                         app.sendEvent(event);
                     }
-                    input.actions(&root, &window, &mut workspace, project, clock.elapsed());
+                    root.apply_actions(&mut input, &window, &mut workspace, project, clock.elapsed());
                 }
                 if P::ENABLED {
                     probe.early_event(EventSample {
@@ -641,19 +677,12 @@ fn mount_workspace<P: Probe>(
         11.,
         MUTED,
     );
-    let inspector_body = EditorView::new([0., 0., 206., 516.], mtm);
+    let inspector_body = EditorView::new([0., 0., 206., 484.], mtm);
     let inspector = scroll_view(&root, &inspector_body, false);
     label(
         &inspector_body,
-        "INSPECTOR",
-        [16., 13., 186., 19.],
-        11.,
-        MINT,
-    );
-    label(
-        &inspector_body,
         "PROJECT",
-        [16., 321., 186., 18.],
+        [16., 289., 186., 18.],
         10.,
         MUTED,
     );
@@ -661,7 +690,7 @@ fn mount_workspace<P: Probe>(
         &inspector_body,
         "Project name",
         name,
-        [16., 343., 186., 22.],
+        [16., 311., 186., 22.],
         16.,
         TEXT,
     );
@@ -675,7 +704,7 @@ fn mount_workspace<P: Probe>(
     .iter()
     .enumerate()
     {
-        let y = 379. + i as f64 * 25.;
+        let y = 347. + i as f64 * 25.;
         label(&inspector_body, key, [16., y, 75., 20.], 12., MUTED);
         label(&inspector_body, value, [93., y, 111., 20.], 12., TEXT);
     }
@@ -703,6 +732,7 @@ fn mount_workspace<P: Probe>(
         inspector,
         editing,
         edit_action: Cell::new(None),
+        character_action: Cell::new(None),
         key_action: Cell::new(None),
         compare,
         warning,

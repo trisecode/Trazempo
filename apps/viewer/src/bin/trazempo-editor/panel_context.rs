@@ -29,6 +29,19 @@ pub(super) fn set_readout(field: &NSTextField, value: &str) {
     }
 }
 
+pub(super) fn set_button_title(button: &NSControl, title: &str) {
+    // Buttons are represented as NSControl by the shared button factory.
+    unsafe {
+        let old: Retained<NSString> = msg_send![button, title];
+        if old.to_string() != title {
+            let title = NSString::from_str(title);
+            let _: () = msg_send![button, setTitle: &*title];
+            let _: () = msg_send![button, setAccessibilityLabel: &*title];
+            button.setToolTip(Some(&title));
+        }
+    }
+}
+
 pub(super) fn layer_copy_menu(root: &EditorView, layer: &NSView, id: &str) {
     let menu = NSMenu::initWithTitle(NSMenu::alloc(root.mtm()), ns_string!("Layer"));
     unsafe {

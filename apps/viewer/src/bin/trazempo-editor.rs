@@ -16,6 +16,7 @@ fn main() -> ExitCode {
              Click the canvas or layer tree to select. Use H and L to hide or lock layers in the editor.\n\
              Drag the timeline ruler to seek, or use Back 1, Play / Pause, and Next 1.\n\
              While paused, drag the canvas handles or enter local values in the Inspector.\n\
+             Open Character in the Inspector to select an instance, key local scales or pocket visibility, and capture or apply a body pose.\n\
              Open Manual Keys in the timeline to add, move, delete, or set the outgoing curve of a manual property key.\n\
              Press Esc to cancel a drag. Use Undo / Redo to step through adjustment history.\n\
              Use Compare to view the generated-only pose, and Save Copy to save edits and recent history in a new sibling."
