@@ -12,14 +12,14 @@ S7. “Caminar y correr, agacharse y levantarse, dar un puñetazo y golpear con 
 S8. “Solo tras aprobar las pruebas. Exportar 192 cuadros a 1080p24; comparar con v0.5 y v0.6. Comprobar contactos, reproducción y 2.976 cuadros históricos, además de conservar la toma v0.6.”
 
 ## Tasks
-T1 S1 · diagnostic analysis · running · pending commit
-T2 S2 · joint controls · pending commit
-T3 S3 · contact studies · pending commit
-T4 S4 · FK/IK · pending commit
-T5 S5 · body compensation · pending commit
-T6 S6 · artwork/editor · pending commit
-T7 S7 · isolated studies · pending commit
-T8 S8 · gated duel · pending commit
+T1 S1 · diagnostic analysis · done · 9c3b1ea
+T2 S2 · joint controls · done · cca18d9 b105226 c35acd6 fcffd4d · reviews review-fd0fd42347747c60, review-5f66b5c3fb7eafd2
+T3 S3 · contact studies · done · 238bd5f · 1,920 samples
+T4 S4 · FK/IK · done · 29a99fe · 4,100 sample rows
+T5 S5 · body compensation · done · 6b68502 · 3,200 native timestamps per mode
+T6 S6 · artwork/editor · done · 72abe50 e84ca3e · review-4ff71be152ac408c
+T7 S7 · isolated studies · done · 5e52dcc df93325 · exports/trazempo-v061/{normal,seguimiento}.mp4 · 448 frames each
+T8 S8 · gated duel · awaiting human approval · pending commit
 
 ## Log
 L1. “ok hazme el plan para incoporar esas modificaciones”
