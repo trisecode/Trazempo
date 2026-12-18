@@ -176,12 +176,19 @@ def motion_ink(scene, poses):
             place(scene, node, (x, y))
             v05.gate(scene, node, f, f+1)
         for f in range(dodge, dodge+5):
-            x, y = poses[f].courier.hip
+            courier = poses[f].courier
+            x, y = courier.hip
             px, py = poses[f-2].courier.hip
-            dx, dy = (px-x)*1.6, (py-y)*1.6
-            node = contour(scene, f"crossing-streak-{f}", "ffedc587", (dx,-28+dy),
-                           (dx*.47,-31+dy*.47, 0,-27), (dx*.52,-22+dy*.5), order=-1)
-            place(scene, node, (x, y))
+            # Follow the dive, but leave its wake above the duck rather than
+            # painting it inside the coat. Faster exposures carry longer ink.
+            reach = 104 + min(104, 1.6*hypot(px-x, py-y))
+            tilt = max(-18, min(18, (py-y)*.4))
+            u = 30 + max(43, (courier.collar[0]-x)*.65)
+            v = courier.collar[1]-y-84
+            node = contour(scene, f"crossing-streak-{f}", "fff2c5b0", (u,v+7),
+                           (u+reach*.49,v-5+tilt*.5, u+reach,v-7+tilt),
+                           (u+reach*.77,v+4+tilt*.75), (u+reach*.22,v+9), order=-1)
+            place(scene, node, courier.hip)
             v05.gate(scene, node, f, f+1)
 
 

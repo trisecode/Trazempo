@@ -1,10 +1,12 @@
 """Headless 8 s cut checks, using the same native tools as the study."""
 
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Event, Timer
 import unittest
 
 from test_duel_study import ROOT, VALIDATOR, VIEWER, checked, dodge_gap
@@ -199,6 +201,54 @@ def raster_rows(project, frames=range(192), *, moving=False):
         return result
 
 
+def changed_pixels(painted, hidden, *, timeout=30):
+    """Count actual RGBA pixel differences with a deadline even on a stalled pipe."""
+    size = 1920*1080*4
+    with ExitStack() as stack:
+        renders = [stack.enter_context(subprocess.Popen([VIEWER / "graph-frames", project],
+                                                       stdout=subprocess.PIPE)) for project in (painted, hidden)]
+        expired = Event()
+
+        def stop():
+            for render in renders:
+                if render.poll() is None:
+                    render.kill()
+
+        def expire():
+            expired.set()
+            stop()
+
+        deadline = Timer(timeout, expire)
+        deadline.start()
+        try:
+            counts = []
+            for f in range(192):
+                a, b = (render.stdout.read(size) for render in renders)
+                if expired.is_set():
+                    raise AssertionError(f"streak raster comparison exceeded {timeout}s at f{f}")
+                if len(a) != size or len(b) != size:
+                    raise AssertionError(f"partial streak raster f{f}: {len(a)}/{len(b)} bytes")
+                counts.append(0 if a == b else sum(x != y for x, y in zip(
+                    memoryview(a).cast("I"), memoryview(b).cast("I"))))
+            for render in renders:
+                extra = render.stdout.read(1)
+                code = render.wait()
+                if expired.is_set():
+                    raise AssertionError(f"streak raster comparison exceeded {timeout}s")
+                if extra or code:
+                    raise AssertionError(f"graph-frames: exit {code}, extra frames={bool(extra)}")
+            return counts
+        finally:
+            deadline.cancel()
+            stop()
+            deadline.join()
+
+
+def without_streaks(scene):
+    return [{"id": n["id"], "deltas": {"opacity": [[0, -1, "hold"]]}}
+            for n in scene.snapshot()["nodes"] if n["id"].startswith("crossing-streak-")]
+
+
 class FullDuelTest(unittest.TestCase):
     def test_cli_native_contacts_and_file_budget(self):
         with TemporaryDirectory(prefix="duel-v06-") as tmp:
@@ -242,6 +292,24 @@ class FullDuelTest(unittest.TestCase):
             self.assertEqual(native_probe(root, root/"color", "effects"), "")
             build(silhouette=True).save(root/"white", validator=VALIDATOR)
             self.assertEqual(checked([root/"duel_probe", root/"white", "white-effects"]).stdout, "")
+
+    def test_crossing_streaks_paint_both_dodges(self):
+        from duel_v06 import build
+        with TemporaryDirectory(prefix="duel-v06-streaks-") as tmp:
+            root = Path(tmp)
+            color = build()
+            color.save(root/"painted", validator=VALIDATOR)
+            edits = without_streaks(color)
+            self.assertEqual(len(edits), 10)
+            color.save(root/"hidden", validator=VALIDATOR, edits=edits)
+            counts = changed_pixels(root/"painted", root/"hidden")
+            windows = (range(25,30), range(137,142))
+            for window in windows:
+                with self.subTest(frames=window):
+                    observed = [counts[f] for f in window]
+                    self.assertGreaterEqual(min(observed), 300, f"painted pixels per frame: {observed}")
+            active = set().union(*windows)
+            self.assertTrue(all(counts[f] == 0 for f in range(192) if f not in active))
 
     def test_white_dodges_clear_the_hammer(self):
         self.assertTrue((ROOT/"examples/duel_v06.py").is_file(), "missing full-cut build API")
