@@ -28,7 +28,7 @@ WIDTH, HEIGHT, FPS, FLOOR = 960, 720, 24, 648
 FRAMES = {'walk': 136, 'squat': 120}
 SIDES = ('near', 'far')
 ARMS, LEGS = (30, 175), (25, 178)
-SQUAT_HEELS = (479, 427)
+SQUAT_HEELS = (467, 439)  # Less fore/aft stagger; keep the same combined midfoot.
 
 
 @dataclass(frozen=True)
@@ -150,9 +150,19 @@ def _walk_body():
         e = s.effort
         high_at = art._lerp(s.strike + .63*(following.strike-s.strike),
                             .5*(s.off+following.strike), e)
-        beats.extend(((s.strike, art._lerp(387, 391, e)),
-                      (s.strike + art._lerp(4, 3, e), art._lerp(396, 417, e)),
-                      (high_at, art._lerp(370, 378, e))))
+        strike_y = art._lerp(371, 379, e)
+        loaded_y = art._lerp(377, 383.5, e)
+        # Keep height through load instead of lifting the flight apex: the
+        # incoming leg is already reaching forward to present its heel.
+        high_y = art._lerp(360, 378, e) + 6*e*(1-e)
+        # The first flight comes off a longer stance than the settled run.
+        # Carry the loading dip a little longer so the rear knee stays soft.
+        if s.strike == 77:
+            loaded_y, high_y = 392, 380
+        elif s.strike == 92:
+            strike_y, loaded_y = 384, 389
+        beats.extend(((s.strike, strike_y), (s.strike + art._lerp(4, 3, e), loaded_y),
+                      (high_at, high_y)))
     return _curve(beats)
 
 
@@ -164,17 +174,25 @@ def _walk_arm(phase, effort):
 
 
 def _squat_tracks():
-    # Hips go back under the torso; hands lead the descent and lag the recovery.
-    body = ((0, 474, 360, 2), (12, 474, 360, 2), (22, 469, 379, 7),
-            (42, 432, 483, 29), (56, 417, 519, 36), (65, 418, 521, 36),
-            (75, 426, 492, 31), (90, 458, 393, 13), (99, 475, 358, 0),
-            (108, 473, 362, 3), (119, 474, 360, 2))
+    # Sit back as the rib cage pitches, keeping its center above the midfoot.
+    # Hands still lead the descent and lag the recovery.
+    body = ((0, 357, 0), (12, 357, 0), (22, 379, 8), (42, 483, 22.5),
+            (56, 519, 30), (65, 521, 30), (75, 492, 24.5), (90, 393, 10.5),
+            (99, 355.5, -1), (108, 359, 1), (119, 357, 0))
     arms = ((0, 104, 151, 5), (10, 103, 151, 5), (23, 84, 137, 10),
             (43, 47, 147, -8), (58, 34, 150, -9), (67, 35, 149, -6),
             (81, 50, 137, 2), (95, 87, 141, 12), (105, 110, 149, 9),
             (119, 104, 151, 5))
-    return tuple(tuple(_curve(tuple(zip(keys[0], values))) for values in keys[1:])
-                 for keys in (tuple(zip(*body)), tuple(zip(*arms))))
+    times, heights, pitches = zip(*body)
+    height = _curve(tuple(zip(times, heights)))
+    pitch = _curve(tuple(zip(times, pitches)))
+    midfoot = sum(SQUAT_HEELS)/2 + (art.SOLE['toe'][0] - art.SOLE['heel'][0])/2
+
+    def pelvis_x(f):
+        return midfoot - 76*sin(radians(pitch(f)))
+
+    times, *angles = zip(*arms)
+    return (pelvis_x, height, pitch), tuple(_curve(tuple(zip(times, values))) for values in angles)
 
 
 def _profile():
@@ -227,7 +245,7 @@ def build(name):
         phase = _curve(tuple((s.strike, i*pi) for i, s in enumerate(STEPS, start=-2)))
         track(ids['hip'], 'x', [_travel(f) for f in frames])
         track(ids['hip'], 'y', map(_walk_body(), frames))
-        track(ids['torso'], 'rotation', [3 + 11*_effort(f) + 1.8*cos(2*phase(f)-.7) for f in frames])
+        track(ids['torso'], 'rotation', [1.5 + 9*_effort(f) + 1.8*cos(2*phase(f)-.7) for f in frames])
     else:
         body, arm_curves = _squat_tracks()
         for node, axis, curve in zip(('hip', 'hip', 'torso'), ('x', 'y', 'rotation'), body):

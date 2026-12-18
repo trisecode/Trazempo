@@ -92,6 +92,24 @@ fn sample(graph: &Graph, f: f64) -> Pose {
     Pose { limbs, hip, balance, camera, bounds }
 }
 
+fn report_stance(name: &str, angles: &mut [f64]) {
+    angles.sort_by(f64::total_cmp);
+    let quantile = |p: usize| angles[(angles.len()-1)*p/100];
+    println!("{name} planted knees (n={} limb samples): min/p10/p50/p90/max = {:.2}/{:.2}/{:.2}/{:.2}/{:.2} deg",
+             angles.len(), quantile(0), quantile(10), quantile(50), quantile(90), quantile(100));
+}
+
+fn report_squat(poses: &[Pose]) {
+    for (phase, f) in [("rest",0),("descent",42),("bottom",64),("return",90),("settled",119)] {
+        let pose = &poses[f*SUB];
+        let midfoot = (pose.limbs[2].end[0].0 + pose.limbs[2].end[1].0
+                     + pose.limbs[3].end[0].0 + pose.limbs[3].end[1].0)/4.;
+        let pitch = angle(Point(0.,-1.), sub(pose.balance,pose.hip));
+        println!("squat {phase} f{f}: midfoot x={midfoot:.2}px, hip-midfoot={:+.2}px, torso-midfoot={:+.2}px, torso pitch={pitch:.2}deg, hip y={:.2}px",
+                 pose.hip.0-midfoot, pose.balance.0-midfoot, pose.hip.1);
+    }
+}
+
 fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
     let [name, path, contacts] = args.as_slice() else { panic!("usage: probe STUDY PROJECT CONTACTS.tsv") };
@@ -113,6 +131,7 @@ fn main() {
     let mut max_air = 0_f64;
     let mut balance = f64::INFINITY;
     let mut contra = 0;
+    let (mut walk_knees, mut run_knees) = (Vec::new(), Vec::new());
     let mut poses: Vec<Pose> = Vec::new();
     for tick in 0..frames*SUB {
         let f = tick as f64/SUB as f64;
@@ -139,6 +158,8 @@ fn main() {
                 let d = if f < p.flat { hd } else if f <= p.roll { hd.max(td) } else { td };
                 assert!(d <= 1.,"boot {i} f{f}: plant drift {d}px");
                 drift = drift.max(d);
+                if walk && f < 60. { walk_knees.push(limb.interior); }
+                if walk && f >= 92. { run_knees.push(limb.interior); }
                 if walk && f == p.strike {
                     assert!(toe.1 < heel.1-10., "f{f}: strike is not heel-first");
                     let arm = &pose.limbs[i-2];
@@ -155,7 +176,9 @@ fn main() {
             if f >= 92. && both_air > 1. { air[1] += 1; }
             max_air = max_air.max(both_air);
         } else {
-            balance = balance.min((pose.balance.0-427.).min(548.-pose.balance.0));
+            let left = pose.limbs[2].end[0].0.min(pose.limbs[3].end[0].0);
+            let right = pose.limbs[2].end[1].0.max(pose.limbs[3].end[1].0);
+            balance = balance.min((pose.balance.0-left).min(right-pose.balance.0));
             assert!(balance > 12.,"f{f}: balance proxy too close to edge: {balance}px");
         }
         for (i,v) in pose.bounds.iter().enumerate() {
@@ -173,10 +196,13 @@ fn main() {
     if walk {
         assert!(air[1] > 80 && max_air > 12. && contra >= 9);
         println!("{} subframes with both soles >1px clear ({} at full run), max simultaneous sole clearance {max_air:.2}px; {contra} counter-swung heel strikes",air[0],air[1]);
+        report_stance("walk f0–<60", &mut walk_knees);
+        report_stance("run f92–end", &mut run_knees);
     } else {
         let low = &poses[64*SUB];
         assert!(low.hip.1-poses[0].hip.1 > 120. && bend[2][0] < 70. && bend[3][0] < 70.);
         assert!(gap(poses[0].hip,poses.last().unwrap().hip) < EPS);
         println!("squat bottom at f64: hip ({:.2},{:.2}), knees {:.2}/{:.2} deg; min torso/hip balance-proxy support margin {balance:.2}px",low.hip.0,low.hip.1,low.limbs[2].interior,low.limbs[3].interior);
+        report_squat(&poses);
     }
 }
