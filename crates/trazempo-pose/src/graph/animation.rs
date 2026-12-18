@@ -1,10 +1,10 @@
-use super::{ArmSample, Graph, GraphError, Node};
+use super::{ArmSample, Graph, GraphError, Node, Object, Shape};
 use crate::{
     timeline::{Channel, Curve},
     Point,
 };
 use serde::{de, Deserialize, Deserializer};
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 const MAX_KEYS: usize = 256;
 const PIXELS: f64 = 10_000.;
@@ -191,6 +191,29 @@ pub struct SampledNode<'a> {
 }
 
 impl Graph {
+    /// Sample just this node's shape, borrowing static geometry and owning a
+    /// deformed path. Does not sample the forest. Use the same seconds as
+    /// `sample` and apply the node's sampled transform to the result as usual.
+    pub fn sample_shape(
+        &self,
+        id: &str,
+        seconds: f64,
+    ) -> Result<Option<Cow<'_, Shape>>, GraphError> {
+        let node = self.node(id);
+        if let Some(node) = node {
+            if let Some(Object(deform)) = &node.deform {
+                let parent = node.parent().expect("deform requires a parent");
+                let arm = self
+                    .sample_arm(parent, seconds)?
+                    .expect("deform requires an arm parent");
+                let shape = node.shape().expect("deform requires a path shape");
+                return Ok(Some(Cow::Owned(deform.sample(shape, arm))));
+            }
+        }
+        self.sample_progress(seconds)?;
+        Ok(node.and_then(Node::shape).map(Cow::Borrowed))
+    }
+
     /// Sample one arm in its parent frame (its inherited socket frame, if any).
     /// Returns `None` for a missing node or a node without an arm.
     pub fn sample_arm(&self, id: &str, seconds: f64) -> Result<Option<ArmSample>, GraphError> {

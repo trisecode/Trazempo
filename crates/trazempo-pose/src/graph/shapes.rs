@@ -1,4 +1,4 @@
-use super::{Object, animation::present, font};
+use super::{animation::present, font, Object};
 use crate::Point;
 use serde::{Deserialize, Deserializer};
 
@@ -7,7 +7,7 @@ const MIN_SIZE: f64 = 0.001;
 const MAX_COMMANDS: usize = 256;
 
 /// A vector drawable in node-local pixels, filled before it is stroked.
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(try_from = "Object<ShapeFields>")]
 pub struct Shape(ShapeFields);
 
@@ -24,9 +24,17 @@ impl Shape {
     pub fn stroke(&self) -> Option<&Stroke> {
         self.0.stroke.as_ref().map(|Object(stroke)| stroke)
     }
+
+    pub(super) fn with_path_commands(&self, commands: Vec<PathCommand>) -> Self {
+        Self(ShapeFields {
+            geometry: Object(Geometry::Path { commands }),
+            fill: self.0.fill,
+            stroke: self.0.stroke.clone(),
+        })
+    }
 }
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct ShapeFields {
     geometry: Object<Geometry>,
@@ -36,7 +44,7 @@ struct ShapeFields {
     stroke: Option<Object<Stroke>>,
 }
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Geometry {
     Line {
@@ -88,7 +96,7 @@ pub enum TextAlign {
     Right,
 }
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Stroke {
     /// Straight RGBA8 color.
@@ -97,7 +105,7 @@ pub struct Stroke {
     pub width: f64,
 }
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PathCommand {
     MoveTo {
@@ -118,7 +126,25 @@ pub enum PathCommand {
     Close {},
 }
 
-fn path_commands<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<PathCommand>, D::Error> {
+impl PathCommand {
+    // Controls in curve order, then the endpoint; Close adds no point.
+    pub(super) fn points_mut(&mut self) -> impl Iterator<Item = &mut Point> {
+        match self {
+            Self::MoveTo { to } | Self::LineTo { to } => [Some(to), None, None],
+            Self::QuadTo { control, to } => [Some(control), Some(to), None],
+            Self::CubicTo {
+                control1,
+                control2,
+                to,
+            } => [Some(control1), Some(control2), Some(to)],
+            Self::Close {} => [None, None, None],
+        }
+        .into_iter()
+        .flatten()
+    }
+}
+
+pub(super) fn path_commands<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<PathCommand>, D::Error> {
     Vec::<Object<PathCommand>>::deserialize(d).map(|commands| {
         commands
             .into_iter()
@@ -181,7 +207,7 @@ fn check_points(points: &[Point]) -> Result<(), &'static str> {
     }
 }
 
-fn validate_path(commands: &[PathCommand]) -> Result<(), &'static str> {
+pub(super) fn validate_path(commands: &[PathCommand]) -> Result<(), &'static str> {
     if commands.len() > MAX_COMMANDS {
         return Err("shape supports at most 256 path commands");
     }

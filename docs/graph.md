@@ -83,6 +83,7 @@ This graph traverses `actor`, `hand`, then `title`, regardless of the order in t
 | `nodes[].shape` | Optional vector shape, drawn before its children. A node without a shape can still transform and fade its subtree. |
 | `nodes[].arm` | Optional [two-link arm controller](#two-link-arm-controls) on a node without a shape. |
 | `nodes[].socket` | Optional `"upper"`, `"forearm"`, or `"wrist"` frame inherited from a direct `arm` parent. |
+| `nodes[].deform` | Optional [arm-driven path](#arm-driven-paths) on a direct child of an `arm` node, instead of `socket`. |
 
 All other fields are required, including `parent` on roots. Omit optional fields rather than setting them to `null`. Unknown and duplicate fields, positional arrays in place of objects, trailing values, and malformed JSON are rejected. The UTF-8 document is limited to 1 MiB (1,048,576 bytes), including whitespace. The node limit also bounds hierarchy depth; neither loading nor sampling recurses through parent links.
 
@@ -122,6 +123,34 @@ Add `arm` to a group, animate its `x` and `y` as the wrist **target**, then atta
 - The controller has no `shape`, uses the origin pivot (`[0,0]` or omitted), and supports only `x`, `y`, and `opacity` in motion and edits. X/Y are absolute in its parent frame, not offsets from the shoulder; missing tracks default to zero. If the controller itself inherits a socket, its target and shoulder use that frame instead.
 - The solver clamps wrist distance to the reachable interval without stretching. The controller's origin stays at the requested target, so children without a socket follow the target even when the wrist cannot reach it. A pose the solver cannot represent rejects the sample.
 - `upper` starts at the shoulder and points local +X toward the elbow; `forearm` starts at the elbow and points +X toward the wrist. `wrist` starts at the solved wrist and stays level in the controller's parent frame. The frame is applied before the child's own placement, rotation and scale; the child and its descendants retain their own motion and opacity.
+
+### Arm-driven paths
+
+Use `deform` when one continuous path needs to span several joints. Put the path directly under the arm controller and omit `socket`. In this example, the cubic spans shoulder to wrist, with both controls in the elbow-centered `forearm` frame:
+
+```json
+{
+  "id": "actor--sleeve", "parent": "actor--arm", "order": 0,
+  "shape": {
+    "geometry": { "kind": "path", "commands": [
+      { "op": "move_to", "to": [0, -5] },
+      { "op": "cubic_to", "control1": [-12, -5], "control2": [12, -5], "to": [0, -4] }
+    ] },
+    "stroke": { "color": [54, 92, 130, 255], "width": 3 }
+  },
+  "deform": {
+    "anchors": ["upper", "forearm", "forearm", "wrist"],
+    "bend": { "angles": [20, 120], "commands": [
+      { "op": "move_to", "to": [0, -5] },
+      { "op": "cubic_to", "control1": [-8, -9], "control2": [8, -3], "to": [0, -4] }
+    ] }
+  }
+}
+```
+
+- Give every point exactly one anchor. Read commands in order, with curve controls before the endpoint (`control1`, `control2`, `to` for a cubic); `close` has no anchor. Each coordinate is local to its anchor, using the same frames as sockets.
+- Omit `bend` for a single shape that follows the solved joints. For a bend shape, use the same command op at every index, including `move_to` and `close`. All authored points obey the usual path bounds. Use `0 <= start < end <= 180` for `angles`, in degrees. The unsigned solved bend is 0° when straight and 180° when folded. Points interpolate linearly between the two shapes in anchor coordinates, holding the first below `start` and the second above `end`.
+- The sampled points subtract the requested controller target, so the normal transform places them at the solved joints even if a manual target edit is out of reach. The sleeve's own pivot, motion, and edits still apply through its sampled transform; its fill and stroke are unchanged.
 
 ## `graph-edits.json`: manual corrections
 
@@ -196,6 +225,7 @@ Use `Graph::load(dir: &Path)` for `graph.json` and its optional sidecar, or `Gra
 | `Graph::warnings() -> impl Iterator<Item = String> + '_` | Read orphan-edit diagnostics without the `warning: ` prefix. Loading and sampling do not print. |
 | `Graph::draw_order() -> impl ExactSizeIterator<Item = &Node>` | Walk parents before children, in drawing order. |
 | `Graph::sample(seconds: f64) -> Result<Vec<SampledNode<'_>>, GraphError>` | Read each node, its depth, and its local and world `Transform` and opacity. |
+| `Graph::sample_shape(id: &str, seconds: f64) -> Result<Option<Cow<'_, Shape>>, GraphError>` | Borrow a static shape or compute an owned deformed path by sampling only its parent arm. Returns `None` for a missing or shapeless node. Render, pick, or outline the result with the same node transform and time from `Graph::sample`. `Node::shape()` still returns the authored shape. |
 | `Graph::sample_arm(id: &str, seconds: f64) -> Result<Option<ArmSample>, GraphError>` | Read the adjusted, unclamped `target` and solved `joints` in the controller's parent frame. Subtract `target` from each joint to place it in controller-local coordinates. Returns `None` if the node is missing or has no arm. |
 | `Node::arm() -> Option<&Arm>`, `Node::socket() -> Option<Socket>` | Read authored arm geometry and the inherited socket selection. |
 | `Node::id() -> &str`, `Node::parent() -> Option<&str>`, `Node::order() -> i32` | Read identity, parent ID, and sibling order. |

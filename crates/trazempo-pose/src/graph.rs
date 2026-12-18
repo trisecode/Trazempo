@@ -3,6 +3,7 @@
 mod adjustments;
 mod animation;
 mod arm;
+mod deform;
 mod edits;
 mod font;
 mod keys;
@@ -91,6 +92,8 @@ pub struct Node {
     arm: Option<Object<Arm>>,
     #[serde(default, deserialize_with = "animation::present")]
     socket: Option<Socket>,
+    #[serde(default, deserialize_with = "animation::present")]
+    deform: Option<Object<Box<deform::Deform>>>,
 }
 
 // Validation rejects non-finite numbers; Node exposes no mutation.
@@ -229,6 +232,7 @@ impl Graph {
         for node in &nodes {
             animation::validate(node)?;
             arm::validate(node, &nodes)?;
+            deform::validate(node, &nodes)?;
         }
         Ok(Self {
             canvas,
@@ -325,7 +329,7 @@ fn draw_entries(nodes: &[Node]) -> Result<Vec<DrawEntry>, GraphError> {
 
 // Serde's struct derive also accepts positional arrays. Require an object
 // at each record boundary while keeping duplicate-field detection on the stream.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Object<T>(T);
 
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
