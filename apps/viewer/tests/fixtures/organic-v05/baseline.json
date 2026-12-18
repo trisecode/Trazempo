@@ -1,0 +1,108 @@
+{
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "time_base": "1/12288"
+  },
+  "renderer": {
+    "sha256": "da4b2d1c28d50a003b53a4b6315c851cad031619b0bdb258fe9b0d4640878826",
+    "platform": "macOS 27.2.1 arm64 (Mac17,3)"
+  },
+  "takes": {
+    "v042": {
+      "duel": {
+        "graph_sha256": "f864ff7b26210d7b9870e15dcf626e6e340d4fe26d0a1f1841c6af0497fd50a5",
+        "movie_sha256": "3c271d3cfe5bdabdce2591d5c53ccf7e17b96a36eaa0a803f5e3776d285bd12b",
+        "raster_sha256": "e746a5e4d40f5fd9df8909b1e6367b0f7d88684630ea4591960df8fe14e4dd64",
+        "frames": 192,
+        "nodes": 591,
+        "graph_bytes": 314296,
+        "shapes": 513,
+        "unique_geometries": 439,
+        "repeated_geometry_groups": 63,
+        "geometry_payload_bytes_est": 96990,
+        "duplicate_geometry_bytes_est": 15490,
+        "renderer_wall_s": 1.59,
+        "renderer_peak_rss_bytes": 27262976
+      },
+      "rain": {
+        "graph_sha256": "dbba399e190dd68dbbfd025ae5be06195e56293e26ba5dca4a5b8d0343cf5411",
+        "movie_sha256": "5b4624122617d9c3e5b54d8f4d77fe49fb7a70fe5d910a11232f4da75e532618",
+        "raster_sha256": "4995467c465017c3b4699c4e9e21888d857b833fb859e3adfec266c91b5381ee",
+        "frames": 288,
+        "nodes": 490,
+        "graph_bytes": 158281,
+        "shapes": 461,
+        "unique_geometries": 457,
+        "repeated_geometry_groups": 2,
+        "geometry_payload_bytes_est": 84860,
+        "duplicate_geometry_bytes_est": 221,
+        "renderer_wall_s": 3.64,
+        "renderer_peak_rss_bytes": 26542080
+      },
+      "swing": {
+        "graph_sha256": "7041aa3c14ec7d637f29e73e1641e95cf2490201443fddd011c4ffcd1e046d23",
+        "movie_sha256": "2ef22bb3d4eaebb5c0be6d13adff496aab443e30a02d4bd60794be3cb9c2fe9c",
+        "raster_sha256": "946cbff4c3018a30469b26a6c7bdb24089b30fcaf6646b7a54bb4ea828c23d7e",
+        "frames": 240,
+        "nodes": 1902,
+        "graph_bytes": 848076,
+        "shapes": 1873,
+        "unique_geometries": 1852,
+        "repeated_geometry_groups": 11,
+        "geometry_payload_bytes_est": 290804,
+        "duplicate_geometry_bytes_est": 4505,
+        "renderer_wall_s": 1.22,
+        "renderer_peak_rss_bytes": 20758528
+      }
+    },
+    "retakes": {
+      "duel": {
+        "graph_sha256": "2a55d82147f7ae78a4742fd4f1074ff88e9b4488447588e11a14b0847a3d850f",
+        "movie_sha256": "1d4b4ce4d0482b71fba0b2204226524a0ad9a4b42b2be2811e53fffb7627f905",
+        "raster_sha256": "c60a5d7093e8f39995f2235f974290cc447ce3f2235659988d2796c446f6c9bb",
+        "frames": 192,
+        "nodes": 1295,
+        "graph_bytes": 1036670,
+        "shapes": 1213,
+        "unique_geometries": 1155,
+        "repeated_geometry_groups": 47,
+        "geometry_payload_bytes_est": 412712,
+        "duplicate_geometry_bytes_est": 11924,
+        "renderer_wall_s": 1.63,
+        "renderer_peak_rss_bytes": 29392896
+      },
+      "rain": {
+        "graph_sha256": "cb54c7c307dff6a91caefceb803325550bd726a70eb499c33808699a42bb7d3b",
+        "movie_sha256": "9faa53d3b80214e7b828ec224689d1f1c4074d873fcd480aa74eddda83a35cf7",
+        "raster_sha256": "8a10560c4fa82a524bdf530e76c9649decf5e9bdae74e7c27ad21ac214fa30af",
+        "frames": 288,
+        "nodes": 1641,
+        "graph_bytes": 761099,
+        "shapes": 1466,
+        "unique_geometries": 1296,
+        "repeated_geometry_groups": 19,
+        "geometry_payload_bytes_est": 519212,
+        "duplicate_geometry_bytes_est": 25122,
+        "renderer_wall_s": 3.70,
+        "renderer_peak_rss_bytes": 28377088
+      },
+      "swing": {
+        "graph_sha256": "90d4ae2ebab98c63fa788fdd96c87d6b0da49fae0881cd134176bdc10dd584e0",
+        "movie_sha256": "294d3b3e2a9dc55a3aa5561e91fc6253422dd6522b79c0dec34faf8251847501",
+        "raster_sha256": "fc76ac0e3a5677e29161219ceb529ea20c63530c10e78b97a432602e6194c025",
+        "frames": 240,
+        "nodes": 1905,
+        "graph_bytes": 930909,
+        "shapes": 1875,
+        "unique_geometries": 1854,
+        "repeated_geometry_groups": 11,
+        "geometry_payload_bytes_est": 291214,
+        "duplicate_geometry_bytes_est": 4505,
+        "renderer_wall_s": 1.56,
+        "renderer_peak_rss_bytes": 29310976
+      }
+    }
+  }
+}
