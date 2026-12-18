@@ -199,6 +199,38 @@ fn rejects_invalid_links_and_adjustments_to_visual_nodes() {
 }
 
 #[test]
+fn unknown_node_field_keeps_the_pre_link_diagnostic() {
+    // The first node of the edited character-pair snapshot, with a misspelled field.
+    let bytes = br#"{"version": 3, "canvas": {"width": 320, "height": 180}, "duration": 1, "fps": 2, "nodes": [{"id": "left", "parent": null, "order": 0, "motion": {"x": [[0.0, 80, "hold"]], "y": [[0.0, 108, "hold"]]}, "visble": false}]}"#;
+    let error = Graph::parse(bytes).unwrap_err();
+    assert_eq!(error.to_string(), "invalid JSON in graph.json");
+    let GraphError::Json(source) = error else {
+        panic!("expected JSON error");
+    };
+    assert!(source.is_data());
+    assert_eq!((source.line(), source.column()), (1, 207));
+    assert_eq!(source.to_string(), "unknown field `visble`, expected one of `id`, `parent`, `order`, `pivot`, `motion`, `shape`, `arm`, `max_stretch`, `parent_space_target`, `socket`, `deform` at line 1 column 207");
+}
+
+#[test]
+fn diagnostic_compatibility_leaves_user_text_and_other_errors_alone() {
+    let bytes = br#"{"version":3,"canvas":{"width":320,"height":180},"duration":1,"fps":2,"nodes":[{"id":"left","parent":null,"order":0,"key, `visual_link` at line 9 column 9":false}]}"#;
+    let GraphError::Json(error) = Graph::parse(bytes).unwrap_err() else {
+        panic!("expected JSON error");
+    };
+    assert_eq!(error.to_string(), format!(
+        "unknown field `key, `visual_link` at line 9 column 9`, expected one of `id`, `parent`, `order`, `pivot`, `motion`, `shape`, `arm`, `max_stretch`, `parent_space_target`, `socket`, `deform` at line 1 column {}",
+        bytes.iter().rposition(|&b| b == b':').unwrap()
+    ));
+
+    let bytes = br#"{"version":3,"canvas":{"width":320,"height":180,"visble":false},"duration":1,"fps":2,"nodes":[]}"#;
+    let GraphError::Json(error) = Graph::parse(bytes).unwrap_err() else {
+        panic!("expected JSON error");
+    };
+    assert_eq!(error.to_string(), "unknown field `visble`, expected `width` or `height` at line 1 column 56");
+}
+
+#[test]
 fn unlinked_visual_nodes_keep_their_independent_tracks() {
     let mut doc = document();
     doc["nodes"].as_array_mut().unwrap().drain(6..11);

@@ -212,7 +212,7 @@ impl Graph {
             duration,
             fps,
             nodes,
-        }) = serde_json::from_slice(bytes).map_err(GraphError::Json)?;
+        }) = serde_json::from_slice(bytes).map_err(graph_json_error)?;
         if version != VERSION {
             return Err(GraphError::Invalid(format!(
                 "unsupported graph version {version} (expected {VERSION})"
@@ -294,6 +294,30 @@ impl Graph {
     pub fn draw_order(&self) -> impl ExactSizeIterator<Item = &Node> + '_ {
         self.draw_order.iter().map(|entry| &self.nodes[entry.index])
     }
+}
+
+fn graph_json_error(error: serde_json::Error) -> GraphError {
+    // Keep the v3 node unknown-field diagnostic stable for existing callers.
+    // Match the entire generated expectation, not text in the caller's field name.
+    const LEGACY_EXPECTATION: &str = concat!(
+        "`, expected one of `id`, `parent`, `order`, `pivot`, `motion`, `shape`, ",
+        "`arm`, `max_stretch`, `parent_space_target`, `socket`, `deform`",
+    );
+    if error.is_data() {
+        let message = error.to_string();
+        if let Some((message, position)) = message.rsplit_once(" at line ") {
+            if let Some(field) = message
+                .strip_prefix("unknown field `")
+                .and_then(|message| message.strip_suffix(", `visual_link`"))
+                .and_then(|message| message.strip_suffix(LEGACY_EXPECTATION))
+            {
+                return GraphError::Json(serde::de::Error::custom(format_args!(
+                    "unknown field `{field}{LEGACY_EXPECTATION} at line {position}"
+                )));
+            }
+        }
+    }
+    GraphError::Json(error)
 }
 
 fn valid_id(id: &str) -> bool {
