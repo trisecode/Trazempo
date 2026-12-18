@@ -1,7 +1,7 @@
 use super::{
     arm, edits,
     keys::{Change, KeyEdit},
-    Graph, GraphError,
+    visual_link, Graph, GraphError,
 };
 use crate::timeline::Channel;
 use std::sync::Arc;
@@ -27,8 +27,11 @@ impl Graph {
     pub fn with_adjustments(&self, bytes: Option<&[u8]>) -> Result<Self, GraphError> {
         let edits = bytes.map(edits::parse).transpose()?.unwrap_or_default();
         for (id, motion) in &edits {
-            if self.node(id).is_some_and(|node| node.arm().is_some()) {
-                arm::validate_motion(id, motion)?;
+            if let Some(node) = self.node(id) {
+                visual_link::validate_adjustment(node)?;
+                if node.arm().is_some() {
+                    arm::validate_motion(id, motion)?;
+                }
             }
         }
         Ok(Self {
@@ -61,11 +64,10 @@ impl Graph {
         property: AdjustmentProperty,
         edit: KeyEdit,
     ) -> Result<Self, GraphError> {
-        if self.node(id).is_none() {
-            return Err(GraphError::Invalid(format!(
-                "graph edit targets missing node '{id}'"
-            )));
-        }
+        let node = self.node(id).ok_or_else(|| {
+            GraphError::Invalid(format!("graph edit targets missing node '{id}'"))
+        })?;
+        visual_link::validate_adjustment(node)?;
         let motion = self.edit_motion(id);
         let (field, channel) = match property {
             AdjustmentProperty::X => ("x", motion.and_then(|m| m.x.as_ref())),

@@ -1,4 +1,4 @@
-use super::{animation::present, node_index, GraphError, Node, NodeMotion, Transform};
+use super::{animation::present, node_index, visual_link, GraphError, Node, NodeMotion, Transform};
 use crate::{
     ik::{solve_with_joint_limits, ElbowSide, TwoLinkPose},
     Point,
@@ -220,7 +220,8 @@ pub(super) fn validate(node: &Node, nodes: &[Node]) -> Result<(), GraphError> {
             .parent()
             .and_then(|id| node_index(nodes, id))
             .ok_or_else(|| invalid("parent_space_target requires a parent"))?;
-        if nodes[parent].arm().is_some() || nodes[parent].socket().is_some() {
+        let parent = visual_link::source(&nodes[parent], nodes);
+        if parent.arm().is_some() || parent.socket().is_some() {
             return Err(invalid(
                 "parent_space_target requires a non-arm, non-socket parent",
             ));
@@ -269,7 +270,7 @@ pub(super) fn validate(node: &Node, nodes: &[Node]) -> Result<(), GraphError> {
         && !node
             .parent()
             .and_then(|id| node_index(nodes, id))
-            .is_some_and(|i| nodes[i].arm().is_some())
+            .is_some_and(|i| visual_link::source(&nodes[i], nodes).arm().is_some())
     {
         return Err(invalid("socket requires a direct parent with an arm"));
     }

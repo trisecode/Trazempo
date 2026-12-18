@@ -83,7 +83,8 @@ This graph traverses `actor`, `hand`, then `title`, regardless of the order in t
 | `nodes[].shape` | Optional vector shape, drawn before its children. A node without a shape can still transform and fade its subtree. |
 | `nodes[].arm` | Optional [two-link arm controller](#two-link-arm-controls) on a node without a shape. |
 | `nodes[].socket` | Optional `"upper"`, `"forearm"`, or `"wrist"` frame inherited from a direct `arm` parent. |
-| `nodes[].deform` | Optional [arm-driven path](#arm-driven-paths) on a direct child of an `arm` node, instead of `socket`. |
+| `nodes[].deform` | Optional [arm-driven path](#arm-driven-paths) on a direct child of an `arm` node or its visual link, instead of `socket`. |
+| `nodes[].visual_link` | Optional [visual link](#visual-links) to the exact ID of an existing source node. |
 
 All other fields are required, including `parent` on roots. Omit optional fields rather than setting them to `null`. Unknown and duplicate fields, positional arrays in place of objects, trailing values, and malformed JSON are rejected. The UTF-8 document is limited to 1 MiB (1,048,576 bytes), including whitespace. The node limit also bounds hierarchy depth; neither loading nor sampling recurses through parent links.
 
@@ -103,6 +104,14 @@ Curves can overshoot their key values. At sampling, negative scale is clamped to
 `Graph::sample(seconds)` returns entries in draw order, with roots at depth 0. The CPU stage uses the sampled world matrix for placement and local opacity to composite each subtree as a group. A node's shape and descendants are drawn together before its opacity is applied. Multiplying opacity per draw would change how overlapping shapes look. For Skia, the matrix rows are `[xx, xy, tx]`, `[yx, yy, ty]`, `[0, 0, 1]`.
 
 Finite times outside the scene hold the first or last scene sample. Non-finite sample times, or a world matrix outside the finite `f32` range (for example, from multiplying large scales down a chain), reject the whole sample with `GraphError::Invalid`. Composition itself is in `f64`.
+
+## Visual links
+
+A visual link places artwork in a different draw subtree without adding another editable controller. For example, `scene.group("rear_torso", parent="hip", order=0, visual_link="torso")` emits `"visual_link": "torso"` on `rear_torso`. A `Template` link names a local ID; instantiation rewrites it to the same scene instance's ID. Parent and sibling order are still those of the visual node, not those of the source.
+
+The link uses the source's pivot, local animated channels and additive adjustments, not its world transform or inherited opacity. It keeps its own artwork. Do not author `pivot`, `motion`, `arm`, `max_stretch`, `parent_space_target`, `socket` or sidecar deltas on the visual node; edit the source instead. Source IDs follow the normal ID syntax and must exist. A node cannot link to itself, another visual link, or a `parent_space_target` controller.
+
+Links to arms use the source arm's solved frame, including its reach limits or stretch. The visual node is not a new arm controller, but its direct children can use sockets or deformed paths. If the source itself inherits a socket, the visual node must be a direct child of the same arm or of a visual link to that arm. This lets a rear hand inherit the same solved wrist even when its artwork is rendered before the semantic arm.
 
 ## Two-link arm controls
 
@@ -169,7 +178,7 @@ Place this optional file beside `graph.json`:
 
 IDs match exactly and are independent of node and layer order. Each optional property is an additive delta track in normalized time, with the same key and curve rules as node motion. The inclusive key bounds are ±10,000 for `x`, `y`, and `scale`; ±3,600 for `rotation`; and ±1 for `opacity`. Omitted properties add nothing. Deltas are added to sampled authored values (or defaults) before the usual scale/opacity clamps, pivot transforms, and parent composition. An edit at `0.5` applies at 2 seconds in a 4-second scene and at 4 seconds in an 8-second scene.
 
-The sidecar is limited to 1 MiB and 4,096 unique node IDs. Unknown or duplicate fields, duplicate IDs, and invalid tracks reject the project, even for missing nodes. Valid edits for missing nodes are retained but not applied. Warnings list each missing ID once, in ascending order; if the ID returns, its edits apply again if compatible. A rotation or scale track targeting an existing arm controller is rejected; either track is still valid for an orphan. Arm X/Y deltas adjust the requested target, not the clamped wrist.
+The sidecar is limited to 1 MiB and 4,096 unique node IDs. Unknown or duplicate fields, duplicate IDs, and invalid tracks reject the project, even for missing nodes. Valid edits for missing nodes are retained but not applied. Warnings list each missing ID once, in ascending order; if the ID returns, its edits apply again if compatible. A rotation or scale track targeting an existing arm controller is rejected; either track is still valid for an orphan. Arm X/Y deltas adjust the requested target, not the clamped wrist. A sidecar entry targeting an existing visual link is rejected; key the source instead.
 
 Use `scene.save(new_dir, validator=..., edits_from=old_dir)` to carry the optional sidecar byte for byte without changing the source. Alternatively, pass the example's `nodes` list as `edits=[{"id": "hand", "deltas": {"rotation": [[0, -12, "hold"]]}}]` to author the sidecar from Python. Pass only one of the two options. Deltas passed to `edits` are already normalized, unlike `set_keyframes`. The SDK exposes orphan diagnostics as `trazempo.graph.GraphEditWarning` before publishing (so a warning promoted to an error also prevents publication).
 

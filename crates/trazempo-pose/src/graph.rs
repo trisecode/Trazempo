@@ -8,6 +8,7 @@ mod edits;
 mod font;
 mod keys;
 mod shapes;
+mod visual_link;
 
 pub use adjustments::AdjustmentProperty;
 pub use animation::{NodeMotion, SampledNode, Transform};
@@ -98,6 +99,8 @@ pub struct Node {
     socket: Option<Socket>,
     #[serde(default, deserialize_with = "animation::present")]
     deform: Option<Object<Box<deform::Deform>>>,
+    #[serde(default, deserialize_with = "animation::present")]
+    visual_link: Option<String>,
 }
 
 // Validation rejects non-finite numbers; Node exposes no mutation.
@@ -113,6 +116,10 @@ impl Node {
     }
     pub fn order(&self) -> i32 {
         self.order
+    }
+    /// The stable ID supplying this visual node's local motion and rig frames.
+    pub fn visual_link(&self) -> Option<&str> {
+        self.visual_link.as_deref()
     }
     /// The point in node-local pixels about which rotation and scale act.
     pub fn pivot(&self) -> Point {
@@ -247,6 +254,9 @@ impl Graph {
             )));
         }
         let draw_order = draw_entries(&nodes)?;
+        for node in &nodes {
+            visual_link::validate(node, &nodes)?;
+        }
         for node in &nodes {
             animation::validate(node)?;
             arm::validate(node, &nodes)?;

@@ -2,7 +2,7 @@ use super::{
     animation::present,
     node_index,
     shapes::{path_commands, validate_path},
-    ArmSample, Geometry, GraphError, Node, Object, PathCommand, Shape, Socket,
+    visual_link, ArmSample, Geometry, GraphError, Node, Object, PathCommand, Shape, Socket,
 };
 use serde::Deserialize;
 use std::mem::discriminant;
@@ -31,11 +31,11 @@ pub(super) fn validate(node: &Node, nodes: &[Node]) -> Result<(), GraphError> {
     if !node
         .parent()
         .and_then(|id| node_index(nodes, id))
-        .is_some_and(|i| nodes[i].arm().is_some())
+        .is_some_and(|i| visual_link::source(&nodes[i], nodes).arm().is_some())
     {
         return Err(invalid("requires a direct parent with an arm"));
     }
-    if node.socket().is_some() {
+    if visual_link::source(node, nodes).socket().is_some() {
         return Err(invalid("cannot be combined with socket"));
     }
     let Some(Geometry::Path { commands }) = node.shape().map(Shape::geometry) else {

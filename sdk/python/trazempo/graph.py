@@ -79,9 +79,16 @@ class _Nodes:
         self._nodes.update(nodes)
 
     def group(self, node_id: str, *, parent: Optional[str] = None, order: int = 0,
-              pivot: Optional[_Point] = None) -> str:
-        """Add a transform-only node and return its ID for use as a parent."""
-        self._insert({node_id: _node(node_id, parent, order, pivot)})
+              pivot: Optional[_Point] = None, visual_link: Optional[str] = None) -> str:
+        """Add a group, optionally borrowing the local motion of another node.
+
+        A visual link uses the source's pivot and rig frames and has no motion
+        or adjustment tracks of its own. Rust validates the link on save.
+        """
+        node = _node(node_id, parent, order, pivot)
+        if visual_link is not None:
+            node["visual_link"] = visual_link
+        self._insert({node_id: node})
         return node_id
 
     def shape(self, node_id: str, drawable: _Shape, *, parent: Optional[str] = None,
@@ -224,6 +231,8 @@ class SceneGraph(_Nodes):
             node["id"] = node_id
             local_parent = node["parent"]
             node["parent"] = namespace if local_parent is None else ids[local_parent]
+            if "visual_link" in node:
+                node["visual_link"] = ids[node["visual_link"]]
             nodes[node_id] = node
         self._insert(nodes)
         return ids

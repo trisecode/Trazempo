@@ -1,10 +1,13 @@
-use super::{ArmSample, Graph, GraphError, Node, Object, Shape};
+use super::{ArmSample, Graph, GraphError, Node, Object, Shape, visual_link};
 use crate::{
     timeline::{Channel, Curve},
     Point,
 };
 use serde::{de, Deserialize, Deserializer};
-use std::{borrow::Cow, collections::BTreeMap};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, btree_map::Entry},
+};
 
 const MAX_KEYS: usize = 256;
 const PIXELS: f64 = 10_000.;
@@ -224,12 +227,15 @@ impl Graph {
         id: &str,
         seconds: f64,
     ) -> Result<Option<Cow<'_, Shape>>, GraphError> {
+        let progress = self.sample_progress(seconds)?;
         let node = self.node(id);
         if let Some(node) = node {
             if let Some(Object(deform)) = &node.deform {
-                let parent = node.parent().expect("deform requires a parent");
+                let parent = self.node(node.parent().unwrap()).expect("validated deform parent");
+                let source = visual_link::source(parent, &self.nodes);
+                let target = self.sample_local_motion(source, progress).0;
                 let arm = self
-                    .solve_arm(parent, seconds)?
+                    .sample_arm_node(source, progress, target)?
                     .expect("deform requires an arm parent");
                 let shape = node.shape().expect("deform requires a path shape");
                 return Ok(Some(Cow::Owned(deform.sample(
@@ -239,7 +245,6 @@ impl Graph {
                 ))));
             }
         }
-        self.sample_progress(seconds)?;
         Ok(node.and_then(Node::shape).map(Cow::Borrowed))
     }
 
@@ -247,15 +252,12 @@ impl Graph {
     /// With `parent_space_target`, the solve frame is the parent's parent,
     /// or the scene if the parent is a root. Returns `None` for a missing arm.
     pub fn sample_arm(&self, id: &str, seconds: f64) -> Result<Option<ArmSample>, GraphError> {
-        Ok(self.solve_arm(id, seconds)?.map(|arm| arm.sample))
-    }
-
-    fn solve_arm(&self, id: &str, seconds: f64) -> Result<Option<SolvedArm>, GraphError> {
         let progress = self.sample_progress(seconds)?;
         let Some(node) = self.node(id).filter(|node| node.arm().is_some()) else {
             return Ok(None);
         };
-        self.sample_arm_node(node, progress, self.sample_local_motion(node, progress).0)
+        let target = self.sample_local_motion(node, progress).0;
+        Ok(self.sample_arm_node(node, progress, target)?.map(|arm| arm.sample))
     }
 
     fn sample_arm_node(
@@ -266,7 +268,7 @@ impl Graph {
     ) -> Result<Option<SolvedArm>, GraphError> {
         let (local_transform, hip) = if node.parent_space_target() {
             let hip = self.node(node.parent().unwrap()).expect("validated hip");
-            let hip = self.sample_local_motion(hip, progress).0;
+            let hip = self.sample_local_motion(visual_link::source(hip, &self.nodes), progress).0;
             let local = hip.relative_translation(target).ok_or_else(|| {
                 GraphError::Invalid(format!(
                     "node '{}' parent_space_target requires a representable inverse hip transform",
@@ -295,19 +297,27 @@ impl Graph {
         let mut arms = BTreeMap::new();
         for entry in &self.draw_order {
             let node = &self.nodes[entry.index];
-            let (target, local_opacity) = self.sample_local_motion(node, progress);
+            let source = visual_link::source(node, &self.nodes);
+            let (target, local_opacity) = self.sample_local_motion(source, progress);
             let mut local_transform = target;
-            if let Some(arm) = self.sample_arm_node(node, progress, target)? {
-                arms.insert(sampled.len(), arm.sample);
+            if source.arm().is_some() {
+                // A rear visual branch can draw before its semantic arm. Solve
+                // on first use and share the result by controller ID, not draw order.
+                let arm = match arms.entry(source.id()) {
+                    Entry::Occupied(entry) => entry.into_mut(),
+                    Entry::Vacant(entry) => entry.insert(
+                        self.sample_arm_node(source, progress, target)?.expect("checked arm"),
+                    ),
+                };
                 local_transform = arm.local_transform;
             }
             let (world_transform, world_opacity) = match entry.parent {
                 Some(index) => {
-                    if let Some(socket) = node.socket() {
-                        // Validation requires this parent to be an arm controller.
-                        local_transform = socket.transform(arms[&index]).compose(local_transform);
-                    }
                     let parent = &sampled[index];
+                    if let Some(socket) = source.socket() {
+                        let parent_source = visual_link::source(parent.node, &self.nodes);
+                        local_transform = socket.transform(arms[parent_source.id()].sample).compose(local_transform);
+                    }
                     let world = if node.parent_space_target() {
                         // Compose directly in plant space, avoiding hip * inverse(hip).
                         self.draw_order[index].parent.map_or(target, |plant| {
