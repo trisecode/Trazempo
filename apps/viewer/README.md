@@ -113,16 +113,22 @@ Release a drag to create an adjustment key at the playhead. One drag is one undo
 ### Move an arm target
 
 1. Pause on the frame you want to adjust. In **Edited**, click the visible hand or cup, then click **Arm Target** next to **Select Parent** in the Inspector. This selects the nearest arm controller above the picked layer; clicking the canvas still selects the painted object normally.
-2. Drag the **+** handle, or enter local **X** and **Y** in the Inspector and press **Return** in each field. The handle marks the requested target, not the wrist: beyond the arm’s reach the wrist stops at full extension. Rotation and scale are unavailable on the controller. The resulting X/Y keys use the same **Manual Keys** panel as other adjustments.
+2. Drag the **+** handle, or enter local **X** and **Y** in the Inspector and press **Return** in each field. The handle marks the requested target, not the solved wrist. Rotation and scale are unavailable on the controller. The resulting X/Y keys use the same **Manual Keys** panel as other adjustments.
 3. Step or scrub to review the pose. Use **Undo / Redo** or **Compare** to check the change, then **Save Copy** and reopen the saved sibling to continue editing.
 
 ### Adjust a planted foot
 
 1. Pause in **Edited**. Click the painted foot and choose **Foot Target** next to **Select Parent**. You can also select the leg controller directly in the layer tree.
-2. Drag **+**, or enter **X** and **Y** in the Inspector. These values are in the hip parent's coordinates (the scene if the hip is a root). The handle marks the request; outside reach the foot stops at the reach boundary. Rotation and scale aren't available on the leg controller.
+2. Drag **+**, or enter **X** and **Y** in the Inspector. These values are in the hip parent's coordinates (the scene if the hip is a root). The handle marks the requested target, not the solved ankle. Rotation and scale aren't available on the leg controller.
 3. Select the hip in the layer tree to adjust the body without moving the held target. A hip edit that collapses the sampled pose is rejected. Select the hand and choose **Arm Target** to adjust its wrist on the same rig.
 
 Use **Undo / Redo**, **Compare**, and **Save Copy** as for arm edits. Keep the rig IDs and use `edits_from` when regenerating from Python (see below). See [leg controls](../../docs/leg-controls.md) for plant space and reach.
+
+### Read target limits
+
+With an arm or foot **target** selected, look below Undo / Redo and the edit message in the Inspector (scroll down if needed). The readout follows the playhead and shows the solved elbow or knee angle and its authored range, if present. Angles are interior: 0° is folded and 180° is straight.
+
+**Unreachable** means the solver stopped short of the requested point or pushed it outward to stay within reach or the authored range. **Requested** is the X/Y you edit; **Solved** is where the wrist or ankle lands. Both are in parent-space pixels for an arm or plant-space pixels for a foot. The readout is also available in **Original** and reports that view's unedited pose.
 
 ### Edit manual keys
 

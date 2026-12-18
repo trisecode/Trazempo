@@ -17,6 +17,16 @@ pub mod manual_keys;
 use gesture::Gesture;
 pub use gesture::{Handle, Handles};
 
+/// Read-only feedback from the displayed playhead pose, in the target's solve space.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TargetPose {
+    pub limits: Option<[f64; 2]>,
+    pub angle: f64,
+    pub requested: [f64; 2],
+    pub solved: [f64; 2],
+    pub reachable: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Edits {
     committed: Option<Graph>,
@@ -69,6 +79,36 @@ impl Workspace<'_> {
         let graph = self.current_graph();
         let progress = self.seconds() / graph.duration();
         Some(PROPERTIES.map(|property| value_at(graph, id, progress, property)))
+    }
+
+    pub fn selected_target_pose(&self) -> RenderResult<Option<TargetPose>> {
+        let Some(id) = self.selected_id() else {
+            return Ok(None);
+        };
+        let graph = self.current_graph();
+        let Some(sample) = graph.sample_arm(id, self.seconds())? else {
+            return Ok(None);
+        };
+        let joints = sample.joints;
+        let direction = |[x, y]: [f64; 2]| {
+            let (x, y) = (x - joints.elbow[0], y - joints.elbow[1]);
+            let scale = x.abs().max(y.abs());
+            (x / scale, y / scale)
+        };
+        let (ux, uy) = direction(joints.shoulder);
+        let (vx, vy) = direction(joints.wrist);
+        // atan2 preserves accuracy at both ends of the interior angle range.
+        let angle = (ux * vy - uy * vx)
+            .abs()
+            .atan2(ux * vx + uy * vy)
+            .to_degrees();
+        Ok(Some(TargetPose {
+            limits: graph.node(id).and_then(|node| node.joint_limits()),
+            angle,
+            requested: sample.target,
+            solved: joints.wrist,
+            reachable: sample.is_reachable(),
+        }))
     }
 
     pub fn edit_value(&mut self, property: Property, text: &str) -> RenderResult<bool> {

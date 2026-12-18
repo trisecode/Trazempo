@@ -23,6 +23,7 @@ pub(super) struct EditingUi {
     fields: [Retained<NSTextField>; 5],
     history: [Retained<NSControl>; 2],
     status: Retained<NSTextField>,
+    target: TargetReadout,
 }
 
 impl EditingUi {
@@ -85,6 +86,7 @@ impl EditingUi {
             fields,
             history,
             status,
+            target: TargetReadout::new(inspector),
         };
         ui.feedback(None, "Select a layer to edit its pose.");
         ui
@@ -103,6 +105,7 @@ impl EditingUi {
         let (undo, redo) = ws.history_availability();
         self.history[0].setEnabled(idle && undo);
         self.history[1].setEnabled(idle && redo);
+        self.target.sync(ws);
     }
 
     pub fn end_field_edit(&self, window: &NSWindow) {
@@ -140,6 +143,112 @@ impl EditingUi {
         self.status.setToolTip(Some(&message));
         self.status
             .setTextColor(Some(&color(if error.is_some() { GOLD } else { MUTED })));
+    }
+}
+
+struct TargetReadout {
+    rows: [Retained<NSTextField>; 5],
+    project_rows: Vec<(Retained<NSView>, NSPoint)>,
+    base_height: f64,
+}
+
+impl TargetReadout {
+    const TOP: f64 = 310.;
+    const ROW_HEIGHT: f64 = 16.;
+
+    fn new(inspector: &EditorView) -> Self {
+        // Keep the existing edit controls and action feedback in place. Only
+        // the project metadata below them moves when the target rows are shown.
+        let project_rows = inspector
+            .subviews()
+            .iter()
+            .filter_map(|view| {
+                let origin = view.frame().origin;
+                (origin.y >= Self::TOP).then_some((view, origin))
+            })
+            .collect();
+        let rows = [
+            "Target reachability",
+            "Solved joint angle",
+            "Authored joint range",
+            "Requested target coordinates",
+            "Solved target coordinates",
+        ];
+        let rows = std::array::from_fn(|i| {
+            let field = panel_context::readout(
+                inspector,
+                rows[i],
+                "",
+                [16., Self::TOP + Self::ROW_HEIGHT * i as f64, 186., Self::ROW_HEIGHT],
+                11.,
+                TEXT,
+            );
+            field.setHidden(true);
+            field
+        });
+        Self {
+            rows,
+            project_rows,
+            base_height: inspector.frame().size.height,
+        }
+    }
+
+    fn sync(&self, ws: &Workspace) {
+        let kind = ws.selected_target_kind();
+        let visible = kind.is_some();
+        if self.rows[0].isHidden() == visible {
+            for row in &self.rows {
+                row.setHidden(!visible);
+            }
+            let shift = if visible {
+                Self::ROW_HEIGHT * self.rows.len() as f64
+            } else {
+                0.
+            };
+            for (view, origin) in &self.project_rows {
+                view.setFrameOrigin(NSPoint::new(origin.x, origin.y + shift));
+            }
+            // The inspector still owns these rows and only the main thread changes them.
+            if let Some(body) = unsafe { self.rows[0].superview() } {
+                body.setFrameSize(NSSize::new(
+                    body.frame().size.width,
+                    self.base_height + shift,
+                ));
+            }
+        }
+        let Some(kind) = kind else { return };
+        let (joint, space) = match kind {
+            TargetKind::Arm => ("Elbow", "Parent space"),
+            TargetKind::Foot => ("Knee", "Plant space"),
+        };
+        let (lines, warning) = match ws.selected_target_pose() {
+            Ok(Some(pose)) => {
+                let state = if pose.reachable { "Reachable" } else { "Unreachable" };
+                let range = pose.limits.map_or_else(
+                    || "No authored limits".into(),
+                    |[min, max]| format!("Range: {min}°–{max}°"),
+                );
+                let coords = |label, [x, y]: [f64; 2]| format!("{label}: {x:.1}, {y:.1} px");
+                (
+                    [
+                        format!("{state} · {space}"),
+                        format!("{joint} angle: {:.1}°", pose.angle),
+                        range,
+                        coords("Requested", pose.requested),
+                        coords("Solved", pose.solved),
+                    ],
+                    !pose.reachable,
+                )
+            }
+            _ => (
+                ["Target pose unavailable".into(), String::new(), String::new(), String::new(), String::new()],
+                true,
+            ),
+        };
+        for (row, line) in self.rows.iter().zip(lines) {
+            panel_context::set_readout(row, &line);
+        }
+        self.rows[0].setTextColor(Some(&color(if warning { GOLD } else { TEXT })));
     }
 }
 
