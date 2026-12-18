@@ -124,8 +124,9 @@ class _Nodes:
         Direct children use the upper, forearm, and wrist sockets. The optional
         joint_limits pair bounds the interior knee angle, as for an elbow.
         """
+        options = {} if joint_limits is None else {"joint_limits": joint_limits}
         leg = self.arm(node_id, parent=parent, shoulder=hip_offset, lengths=lengths,
-                       bend=bend, order=order, joint_limits=joint_limits)
+                       bend=bend, order=order, **options)
         self._nodes[leg]["parent_space_target"] = True
         return leg
 

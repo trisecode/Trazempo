@@ -23,6 +23,19 @@ def nodes_by_id(document):
 
 
 class JointLimitTests(unittest.TestCase):
+    def test_leg_preserves_legacy_arm_override(self):
+        class Legacy(SceneGraph):
+            def arm(self, node_id, *, parent, shoulder, lengths, bend, order):
+                return super().arm(node_id, parent=parent, shoulder=shoulder,
+                                   lengths=lengths, bend=bend, order=order)
+
+        scene = Legacy(160, 120, duration=1, fps=24)
+        reference = new_scene()
+        for graph in (scene, reference):
+            graph.group('hip')
+            self.assertEqual(graph.leg('leg', **LEG), 'leg')
+        self.assertEqual(scene.snapshot(), reference.snapshot())
+
     def test_arm_and_instantiated_leg_serialize_limits_inside_arm(self):
         scene = new_scene()
         arm = scene.arm("arm", **ARM, joint_limits=(0, 180), max_stretch=1)
