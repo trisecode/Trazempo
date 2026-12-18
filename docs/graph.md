@@ -121,8 +121,9 @@ Add `arm` to a group, animate its `x` and `y` as the wrist **target**, then atta
 
 - `shoulder` is `[x,y]` in the controller's parent frame, with each coordinate in `[−10000, 10000]`. `lengths` is `[upper, forearm]` in `[0.001, 10000]` pixels per link. `bend` is `"clockwise"` (down from a rightward target ray) or `"counterclockwise"` (up). All three fields are required.
 - The controller has no `shape`, uses the origin pivot (`[0,0]` or omitted), and supports only `x`, `y`, and `opacity` in motion and edits. X/Y are absolute in its parent frame, not offsets from the shoulder; missing tracks default to zero. If the controller itself inherits a socket, its target and shoulder use that frame instead.
-- The solver clamps wrist distance to the reachable interval without stretching. The controller's origin stays at the requested target, so children without a socket follow the target even when the wrist cannot reach it. A pose the solver cannot represent rejects the sample.
-- `upper` starts at the shoulder and points local +X toward the elbow; `forearm` starts at the elbow and points +X toward the wrist. `wrist` starts at the solved wrist and stays level in the controller's parent frame. The frame is applied before the child's own placement, rotation and scale; the child and its descendants retain their own motion and opacity.
+- To opt in, add `"max_stretch": 2` to the controller node **beside** `"arm"`, not inside it. The field requires an arm and accepts only a JSON number in `[1, 8]` (no strings, booleans, or `null`). Omission or `1` keeps fixed lengths. Outside normal reach the arm straightens and lengthens both links by the same ratio, stopping at the target or the cap. The inner reach limit is unchanged.
+- The controller's origin stays at the requested target, so children without a socket or deformation follow the target even when the wrist cannot reach it. A pose the solver cannot represent rejects the sample.
+- `upper` starts at the shoulder and points local +X toward the elbow; `forearm` starts at the elbow and points +X toward the wrist. `wrist` starts at the solved wrist and stays level in the controller's parent frame. Stretch moves these frames but does not scale them. Each frame is applied before the child's own placement, rotation and scale; the child and its descendants retain their own motion and opacity.
 
 ### Arm-driven paths
 
@@ -150,6 +151,7 @@ Use `deform` when one continuous path needs to span several joints. Put the path
 
 - Give every point exactly one anchor. Read commands in order, with curve controls before the endpoint (`control1`, `control2`, `to` for a cubic); `close` has no anchor. Each coordinate is local to its anchor, using the same frames as sockets.
 - Omit `bend` for a single shape that follows the solved joints. For a bend shape, use the same command op at every index, including `move_to` and `close`. All authored points obey the usual path bounds. Use `0 <= start < end <= 180` for `angles`, in degrees. The unsigned solved bend is 0° when straight and 180° when folded. Points interpolate linearly between the two shapes in anchor coordinates, holding the first below `start` and the second above `end`.
+- On an elastic arm, after bend interpolation, the solver multiplies upper- and forearm-anchored X offsets by the solved extension ratio. Y offsets, both wrist offsets, and paint are unchanged. Put endpoints that must track joints at local X = 0 in the appropriate anchors; place controls along each link using rest-length X coordinates.
 - The sampled points subtract the requested controller target, so the normal transform places them at the solved joints even if a manual target edit is out of reach. The sleeve's own pivot, motion, and edits still apply through its sampled transform; its fill and stroke are unchanged.
 
 ## `graph-edits.json`: manual corrections
@@ -227,7 +229,8 @@ Use `Graph::load(dir: &Path)` for `graph.json` and its optional sidecar, or `Gra
 | `Graph::sample(seconds: f64) -> Result<Vec<SampledNode<'_>>, GraphError>` | Read each node, its depth, and its local and world `Transform` and opacity. |
 | `Graph::sample_shape(id: &str, seconds: f64) -> Result<Option<Cow<'_, Shape>>, GraphError>` | Borrow a static shape or compute an owned deformed path by sampling only its parent arm. Returns `None` for a missing or shapeless node. Render, pick, or outline the result with the same node transform and time from `Graph::sample`. `Node::shape()` still returns the authored shape. |
 | `Graph::sample_arm(id: &str, seconds: f64) -> Result<Option<ArmSample>, GraphError>` | Read the adjusted, unclamped `target` and solved `joints` in the controller's parent frame. Subtract `target` from each joint to place it in controller-local coordinates. Returns `None` if the node is missing or has no arm. |
-| `Node::arm() -> Option<&Arm>`, `Node::socket() -> Option<Socket>` | Read authored arm geometry and the inherited socket selection. |
+| `Node::arm() -> Option<&Arm>`, `Node::socket() -> Option<Socket>` | Read authored rest geometry and the inherited socket selection. |
+| `Node::max_stretch() -> Option<f64>` | Read the authored controller cap, or `None` when omitted. |
 | `Node::id() -> &str`, `Node::parent() -> Option<&str>`, `Node::order() -> i32` | Read identity, parent ID, and sibling order. |
 | `Node::pivot() -> Point`, `Node::motion() -> Option<&NodeMotion>` | Read the effective pivot and any authored `timeline::Channel<f64>` values. |
 | `Node::shape() -> Option<&Shape>` | Read the drawable's `geometry()`, `fill()`, and `stroke()`. For text, `Geometry::text_outlines()` yields the positioned contours. |

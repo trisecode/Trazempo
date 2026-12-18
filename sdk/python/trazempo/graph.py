@@ -93,10 +93,16 @@ class _Nodes:
         return node_id
 
     def arm(self, node_id: str, *, shoulder: _Point, lengths: _Point, bend: str,
-            parent: Optional[str] = None, order: int = 0) -> str:
-        """Add a shapeless arm controller; its x/y tracks set the wrist target."""
+            parent: Optional[str] = None, order: int = 0,
+            max_stretch: Optional[float] = None) -> str:
+        """Add an x/y wrist target; max_stretch in [1, 8] opts into extension."""
         node = _node(node_id, parent, order, None)
         node["arm"] = {"shoulder": list(shoulder), "lengths": list(lengths), "bend": bend}
+        if max_stretch is not None:
+            if (isinstance(max_stretch, bool) or not isinstance(max_stretch, (int, float))
+                    or not 1 <= max_stretch <= 8):
+                raise ValueError("max_stretch must be a number in [1, 8]")
+            node["max_stretch"] = max_stretch
         self._insert({node_id: node})
         return node_id
 

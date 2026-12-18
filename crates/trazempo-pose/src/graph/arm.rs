@@ -13,7 +13,7 @@ fn bend<'de, D: Deserializer<'de>>(d: D) -> Result<ElbowSide, D::Error> {
     }
 }
 
-/// Fixed two-link arm geometry in the controller's parent frame.
+/// Rest geometry of a two-link arm in the controller's parent frame.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Arm {
@@ -44,11 +44,65 @@ pub struct ArmSample {
 }
 
 impl Arm {
-    pub(super) fn sample(self, id: &str, local: Transform) -> Result<ArmSample, GraphError> {
+    fn extend(self, target: [f64; 2], cap: f64) -> Option<(TwoLinkPose, f64)> {
+        let [sx, sy] = self.shoulder;
+        let [upper, lower] = self.lengths;
+        let (dx, dy) = (target[0] - sx, target[1] - sy);
+        let distance = dx.hypot(dy);
+        let rest = upper + lower;
+        if distance < rest {
+            return None;
+        }
+        // Validated graph coordinates and lengths bound these calculations.
+        // Solve the straight case directly: rounded scaled lengths can appear
+        // to form a tiny triangle or put a reachable wrist past reach.
+        let stretch = (distance / rest).min(cap);
+        let reach = rest * cap;
+        let along = |length| {
+            [
+                (dx / distance).mul_add(length, sx),
+                (dy / distance).mul_add(length, sy),
+            ]
+        };
+        let wrist = if distance <= reach {
+            target
+        } else {
+            along(reach)
+        };
+        Some((
+            TwoLinkPose {
+                shoulder: self.shoulder,
+                elbow: along(upper * stretch),
+                wrist,
+            },
+            stretch,
+        ))
+    }
+}
+
+impl Node {
+    pub(super) fn sample_arm(
+        &self,
+        local: Transform,
+    ) -> Result<Option<(ArmSample, f64)>, GraphError> {
+        let Some(arm) = self.arm() else {
+            return Ok(None);
+        };
         let target = [local.tx, local.ty];
-        let joints = solve_two_link(self.shoulder, target, self.lengths, self.bend)
-            .map_err(|_| GraphError::Invalid(format!("node '{id}' arm pose is unrepresentable")))?;
-        Ok(ArmSample { target, joints })
+        let (joints, stretch) = match self
+            .max_stretch()
+            .filter(|&cap| cap > 1.)
+            .and_then(|cap| arm.extend(target, cap))
+        {
+            Some(extended) => extended,
+            None => (
+                solve_two_link(arm.shoulder, target, arm.lengths, arm.bend).map_err(|_| {
+                    GraphError::Invalid(format!("node '{}' arm pose is unrepresentable", self.id()))
+                })?,
+                1.,
+            ),
+        };
+        Ok(Some((ArmSample { target, joints }, stretch)))
     }
 }
 
@@ -92,6 +146,14 @@ impl Socket {
 
 pub(super) fn validate(node: &Node, nodes: &[Node]) -> Result<(), GraphError> {
     let invalid = |message| GraphError::Invalid(format!("node '{}' {message}", node.id()));
+    if let Some(cap) = node.max_stretch() {
+        if node.arm().is_none() {
+            return Err(invalid("max_stretch requires an arm"));
+        }
+        if !(1. ..=8.).contains(&cap) {
+            return Err(invalid("max_stretch must be in [1, 8]"));
+        }
+    }
     if let Some(arm) = node.arm() {
         if node.shape().is_some() || node.pivot() != crate::Point(0., 0.) {
             return Err(invalid(

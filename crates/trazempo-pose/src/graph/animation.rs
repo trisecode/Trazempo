@@ -203,11 +203,11 @@ impl Graph {
         if let Some(node) = node {
             if let Some(Object(deform)) = &node.deform {
                 let parent = node.parent().expect("deform requires a parent");
-                let arm = self
-                    .sample_arm(parent, seconds)?
+                let (arm, stretch) = self
+                    .sample_arm_with_stretch(parent, seconds)?
                     .expect("deform requires an arm parent");
                 let shape = node.shape().expect("deform requires a path shape");
-                return Ok(Some(Cow::Owned(deform.sample(shape, arm))));
+                return Ok(Some(Cow::Owned(deform.sample(shape, arm, stretch))));
             }
         }
         self.sample_progress(seconds)?;
@@ -217,13 +217,21 @@ impl Graph {
     /// Sample one arm in its parent frame (its inherited socket frame, if any).
     /// Returns `None` for a missing node or a node without an arm.
     pub fn sample_arm(&self, id: &str, seconds: f64) -> Result<Option<ArmSample>, GraphError> {
+        Ok(self
+            .sample_arm_with_stretch(id, seconds)?
+            .map(|(arm, _)| arm))
+    }
+
+    fn sample_arm_with_stretch(
+        &self,
+        id: &str,
+        seconds: f64,
+    ) -> Result<Option<(ArmSample, f64)>, GraphError> {
         let progress = self.sample_progress(seconds)?;
-        let Some(node) = self.node(id) else {
+        let Some(node) = self.node(id).filter(|node| node.arm().is_some()) else {
             return Ok(None);
         };
-        node.arm()
-            .map(|arm| arm.sample(id, self.sample_local_motion(node, progress).0))
-            .transpose()
+        node.sample_arm(self.sample_local_motion(node, progress).0)
     }
 
     /// Sample in draw order, independently of earlier samples. Finite seconds
@@ -236,8 +244,8 @@ impl Graph {
         for entry in &self.draw_order {
             let node = &self.nodes[entry.index];
             let (mut local_transform, local_opacity) = self.sample_local_motion(node, progress);
-            if let Some(arm) = node.arm() {
-                arms.insert(sampled.len(), arm.sample(node.id(), local_transform)?);
+            if let Some((arm, _)) = node.sample_arm(local_transform)? {
+                arms.insert(sampled.len(), arm);
             }
             let (world_transform, world_opacity) = match entry.parent {
                 Some(index) => {

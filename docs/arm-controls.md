@@ -29,7 +29,7 @@ scene.set_keyframes(right["arm"], "y", [(0, 53, "hold")])  # Aim only this arm.
 scene.save("arms", validator="target/debug/examples/validate_graph")
 ```
 
-- `arm(id, *, shoulder, lengths, bend, parent=None, order=0)` returns the ID of a shapeless group with an origin pivot. Use `(upper, forearm)` lengths and `"clockwise"` or `"counterclockwise"` bend. **X/Y are absolute target coordinates in the controller's parent frame**, not offsets from the shoulder. Arm tracks support X, Y, and opacity, not rotation or scale.
+- `arm(id, *, shoulder, lengths, bend, parent=None, order=0, max_stretch=None)` returns the ID of a shapeless group with an origin pivot. Use `(upper, forearm)` lengths and `"clockwise"` or `"counterclockwise"` bend. **X/Y are absolute target coordinates in the controller's parent frame**, not offsets from the shoulder. Arm tracks support X, Y, and opacity, not rotation or scale.
 - `set_socket(child_id, socket)` accepts `"upper"`, `"forearm"`, or `"wrist"` on a direct child. Draw segments along local +X; the wrist socket stays level in the arm's parent frame. Socketed children follow the solved joints, even if the requested target is out of reach. Regular children follow the requested target instead.
 - `save` validates the geometry, socket relationships, and tracks before publishing. For limits and coordinate details, see the [wire format](graph.md#two-link-arm-controls).
 
@@ -56,6 +56,12 @@ actor.set_deform(sleeve, ("upper", "forearm", "forearm", "wrist"),
 - **Anchor each point.** Use `"upper"`, `"forearm"`, or `"wrist"` in command order, with controls before the endpoint. A cubic contributes `control1`, `control2`, then `to`; `close` contributes no points. Coordinates are local to the selected joint frame.
 - **Optionally add a second pose.** Pass both `bend_angles=(start, end)` and `bend_commands`, with `0 <= start < end <= 180` and the same command operations in the same order as the base path. Rust interpolates points between the two poses using the solved bend angle (0° straight, 180° folded) and holds the nearest pose outside that range. Call `set_deform(sleeve, anchors)` without either keyword to follow the joints using only the base path, replacing any previous bend pose.
 - **Save to validate.** As with sockets, Rust checks the arm relationship and [deformation rules](graph.md#arm-driven-paths) on save. Each template instance copies the deformation and can override it independently.
+
+## Stretch a cartoon limb without scaling the glove
+
+1. Create the controller with `actor.arm("arm", shoulder=(24, 40), lengths=(22, 18), bend="clockwise", max_stretch=1.6)`. Leave the option off (or pass `None`) for fixed lengths. `1` also means fixed; the largest cap is `8`.
+2. Use the continuous sleeve above **instead of** the two socketed lines. Its start and end use `"upper"` and `"wrist"` with X = 0, so they follow the shoulder and glove. Controls in the `"upper"` and `"forearm"` frames use rest-length X offsets; those offsets alone stretch as needed. The sleeve keeps its transverse offsets and stroke width.
+3. Keep the glove in the `"wrist"` socket. It follows the solved tip at its authored size even after the target exceeds the cap. Animate the target or edit its X/Y tracks; the anchors and wrist are sampled together at the new pose.
 
 ## Keep a manual correction when regenerating
 

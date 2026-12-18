@@ -68,7 +68,7 @@ pub(super) fn validate(node: &Node, nodes: &[Node]) -> Result<(), GraphError> {
 }
 
 impl Deform {
-    pub(super) fn sample(&self, shape: &Shape, arm: ArmSample) -> Shape {
+    pub(super) fn sample(&self, shape: &Shape, arm: ArmSample, stretch: f64) -> Shape {
         let Geometry::Path { commands } = shape.geometry() else {
             unreachable!("validated deformation has path geometry");
         };
@@ -97,7 +97,11 @@ impl Deform {
                         point.0 = (1. - t) * point.0 + t * other.0;
                         point.1 = (1. - t) * point.1 + t * other.1;
                     }
-                    let frame = match anchors.next().expect("validated point count") {
+                    let anchor = anchors.next().expect("validated point count");
+                    if stretch > 1. && *anchor != Socket::Wrist {
+                        point.0 *= stretch;
+                    }
+                    let frame = match anchor {
                         Socket::Upper => upper,
                         Socket::Forearm => forearm,
                         Socket::Wrist => wrist,
