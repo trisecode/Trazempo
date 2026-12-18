@@ -1,7 +1,7 @@
 """Draw Después de la lluvia as an editable, twelve-second Trazempo project."""
 
 import argparse
-from math import cos, radians, sin
+from math import cos, hypot, radians, sin, sqrt
 from pathlib import Path
 
 from cartoon import contour, leaf, oval, rgba, track
@@ -11,6 +11,13 @@ WIDTH, HEIGHT = 1920, 1080
 IMPACT = 7.42
 INK, HAIR, LIT_HAIR = "57373f", "673e42", "ac6c5a"
 SKIN, SHADE, LIGHT = "f3bda1", "cf8584", "ffddba"
+HEAD_PIVOT, LIPS = (941, 585), (1105, 508)
+HEAD_TURN = ((0, -2), (1.33, -1), (2.42, 4), (3.12, 5), (4.30, -2),
+             (6.38, -4), (7.32, -2), (7.65, 5), (8.95, 3), (10.7, -1), (12, -2))
+HEAD_DIP = ((0, 0), (1.84, 0), (2.65, 5), (3.36, 5), (4.46, 0), (6.53, -4), (7.29, -2),
+            (7.73, 6), (8.78, 3), (12, 0))
+CUP_REST, CUP_RIM, CUP_WRIST = (1260, 746), (-65, 1), (-77, 66)
+UPPER_ARM, FOREARM = 176, 253
 
 
 def line(scene, name, color, width, start, *segments, **layer):
@@ -185,17 +192,12 @@ def portrait(scene):
     for i, (x, y, a, b) in enumerate(((690, 868, 75, -146), (707, 913, 59, -102), (722, 952, 88, -116),
                                       (851, 914, 93, 15), (804, 994, 105, 8), (872, 1043, 134, -24))):
         line(scene, f"cardigan-fold-{i}", "985852", 2.6, (x, y), (x+a*.63, y+b*.3, x+a, y+b), parent=sitter, order=3)
-    fill("upper-sleeve", "cb856e", (829, 657), (865, 650, 894, 668, 905, 704), (914, 741, 925, 769, 936, 796),
-         (933, 827, 894, 839, 878, 839), (819, 827, 767, 732, 799, 681), (809, 665, 821, 659, 829, 657), order=3)
-    line(scene, "upper-sleeve-seam", "9e5f57", 2.5, (826, 663), (885, 660, 903, 707, 905, 748), parent=sitter, order=3)
     for i, (x, y) in enumerate(((927, 739), (945, 788), (963, 855), (967, 916), (974, 981))):
         oval(scene, f"cardigan-button-{i}", x, y, 5.5, 6.5, "a1685b", parent=sitter, order=4)
         oval(scene, f"button-glance-{i}", x-1, y-2, 2, 2.2, "e8b48b", parent=sitter, order=5)
-    head = scene.group("profile", parent=sitter, pivot=(941, 585), order=4)
-    track(scene, head, "rotation", (0, -2), (1.33, -1), (2.42, 4), (3.12, 5), (4.30, -2),
-          (6.38, -4), (7.32, -2), (7.65, 5), (8.95, 3), (10.7, -1), (12, -2))
-    track(scene, head, "y", (0, 0), (1.84, 0), (2.65, 5), (3.36, 5), (4.46, 0), (6.53, -4), (7.29, -2),
-          (7.73, 6), (8.78, 3), (12, 0))
+    head = scene.group("profile", parent=sitter, pivot=HEAD_PIVOT, order=4)
+    track(scene, head, "rotation", *HEAD_TURN)
+    track(scene, head, "y", *HEAD_DIP)
     fill("neck", SKIN, (886, 516), (942, 516, 980, 530, 992, 558), (963, 581, 955, 613, 967, 650),
          (944, 658, 915, 636, 886, 623), (865, 592, 881, 555, 886, 516), edge=(INK, 3.4), parent=head)
     fill("neck-shadow", SHADE, (894, 535), (964, 521, 995, 549), (966, 572, 954, 597, 952, 624),
@@ -265,31 +267,164 @@ def portrait(scene):
     smile = line(scene, "small-smile", "9a565d", 2.4, (1075, 507), (1090, 517, 1105, 509), parent=head, order=12)
     track(scene, mouth, "opacity", (0, 1), (8.16, 1), (8.48, 0))
     track(scene, smile, "opacity", (0, 0), (8.16, 0), (8.48, 1))
+    return sitter
 
 
-def tea(scene):
-    hinge = (896, 801)
-    arm = scene.group("sipping-sleeve", pivot=hinge, order=13)
-    cup = scene.group("tea-cup", order=14)
-    pose = ((0, 0), (1.84, 0), (2.65, -41), (3.04, -42), (3.45, -40), (4.44, 0), (12, 0))
-    track(scene, arm, "rotation", *pose)
-    # The wrist anchors the porcelain. Keep the rim level except for the small sip tilt.
-    track(scene, cup, "x", *((t, hinge[0]+306*cos(radians(a))+11*sin(radians(a))+58) for t, a in pose))
-    track(scene, cup, "y", *((t, hinge[1]+306*sin(radians(a))-11*cos(radians(a))-44) for t, a in pose))
-    track(scene, cup, "rotation", (0, 0), (1.84, 0), (2.65, 8), (3.04, 9), (3.45, 6), (4.44, 0), (12, 0))
-    contour(scene, "gathered-forearm", "cb856e", (825, 765), (846, 748, 888, 757, 920, 767),
-            (995, 789, 1110, 773, 1202, 767), (1218, 779, 1217, 802, 1202, 810),
-            (1080, 840, 967, 861, 884, 838), (855, 832, 828, 801, 825, 765), parent=arm)
-    contour(scene, "sleeve-shadow-plane", "b47264", (842, 796), (938, 838, 1071, 818, 1208, 795),
-            (1106, 829, 969, 855, 879, 834), (860, 825, 850, 810, 842, 796), parent=arm, order=1)
-    line(scene, "elbow-fold", "a3665b", 2.6, (845, 797), (882, 862, 1016, 856, 1200, 812), parent=arm, order=2)
-    line(scene, "forearm-lit-fold", "ecad8d", 3.2, (885, 767), (978, 802, 1086, 773, 1171, 777), parent=arm, order=2)
-    for i, (x, y, w) in enumerate(((855, 776, 101), (893, 802, 155), (1080, 802, 116))):
-        line(scene, f"sleeve-crease-{i}", "a6645b", 2.2, (x, y), (x+w*.55, y+15, x+w, y+5), parent=arm, order=2)
-    contour(scene, "linen-cuff", "f4dcc3", (1173, 770), (1196, 764), (1216, 782, 1206, 810), (1180, 816),
-            (1190, 798, 1173, 770), edge=("a36b5d", 2.6), parent=arm, order=3)
+def ease(t, start, end):
+    u = max(0, min(1, (t-start)/(end-start)))
+    return u*u*(3-2*u)
+
+
+def eased_value(t, keys):
+    for (start, a), (end, b) in zip(keys, keys[1:]):
+        if t <= end:
+            return a + (b-a)*ease(t, start, end)
+    return keys[-1][1]
+
+
+def rotate(point, angle):
+    x, y = point
+    a = radians(angle)
+    return x*cos(a)-y*sin(a), x*sin(a)+y*cos(a)
+
+
+def along(origin, axis, length, width):
+    x, y = origin
+    u, v = axis
+    return x+u*length-v*width, y+v*length+u*width
+
+
+def arm_axes(shoulder, wrist):
+    dx, dy = wrist[0]-shoulder[0], wrist[1]-shoulder[1]
+    span = hypot(dx, dy)
+    direct = dx/span, dy/span
+    reach = (span*span + UPPER_ARM**2 - FOREARM**2)/(2*span)
+    # The lower circle intersection keeps the elbow weighted toward her lap.
+    elbow = along(shoulder, direct, reach, sqrt(UPPER_ARM**2-reach**2))
+    upper = (elbow[0]-shoulder[0])/UPPER_ARM, (elbow[1]-shoulder[1])/UPPER_ARM
+    fore = (wrist[0]-elbow[0])/FOREARM, (wrist[1]-elbow[1])/FOREARM
+    return elbow, upper, fore
+
+
+def sleeve_cel(scene, cel, shoulder, elbow, upper, fore):
+    """Draw one unbroken shoulder-to-cuff contour around the fixed-length arm."""
+    def u(distance, width):
+        return along(shoulder, upper, distance, width)
+
+    def f(distance, width):
+        return along(elbow, fore, distance, width)
+
+    def cloth(name, color, start, *segments, edge=None, order=0):
+        return contour(scene, f"{cel}-{name}", color, start, *segments, edge=edge, parent=cel, order=order)
+
+    l, r = UPPER_ARM, FOREARM
+    pinch = (1 - upper[0]*fore[0] - upper[1]*fore[1])/2
+    start = u(0, -54)
+    cloth("cloth", "cb856e", start,
+          (*u(33, -54), *u(79, -42), *u(l-64, -37)),
+          (*u(l-36, -22), *f(42, -31), *f(65, -31)),
+          (*f(116, -31), *f(r-45, -22), *f(r, -17)),
+          f(r, 17),
+          (*f(r-50, 23), *f(86, 39), *f(33, 38)),
+          (*f(-19, 39), *u(l+21, 44), *u(l-38, 44)),
+          (*u(96, 53), *u(42, 65), *u(3, 61)),
+          (*u(-49, 55), *u(-47, -37), *start))
+    cloth("shadow", "b47264", u(65, 40),
+          (*u(121, 35), *f(4, 29), *f(58, 27)),
+          (*f(118, 27), *f(r-47, 10), *f(r-10, 12)),
+          (*f(r-53, 23), *f(84, 37), *f(32, 36)),
+          (*f(-15, 37), *u(l+15, 42), *u(l-38, 42)),
+          (*u(107, 48), *u(79, 45), *u(65, 40)), order=1)
+    cloth("shoulder-seam", None, u(-20, 32), (*u(-32, 4), *u(-31, -46), *u(14, -47)),
+          (*u(44, -48), *u(68, -38), *u(83, -36)), edge=("a3655a", 2.5), order=2)
+    cloth("inner-fold", None, u(l-79, -24), (*u(l-33, -17), *f(52-31*pinch, -14)),
+          (*f(47, -9), *f(63, -4), *f(84, -6)), edge=("a6645b", 2.4), order=2)
+    cloth("gather", None, u(l-60, -7), (*u(l-15, 17), *f(46-20*pinch, 12)),
+          edge=("a6645b", 2.1), order=2)
+    cloth("lit-fold", None, f(77, -19), (*f(121, -24), *f(r-57, -13), *f(r-29, -13)),
+          edge=("ecad8d", 3.1), order=2)
+    cloth("cuff", "f4dcc3", f(r-22, -20), (*f(r-9, -21), *f(r+2, -17)),
+          (*f(r+5, 0), *f(r+2, 16)), (*f(r-9, 20), *f(r-22, 22)),
+          (*f(r-16, 0), *f(r-22, -20)), edge=("a36b5d", 2.4), order=3)
     for i in range(3):
-        line(scene, f"woven-cuff-{i}", "c8a08a", 1.3, (1179+i*5, 772-i), (1192+i*5, 788, 1188+i*5, 809-i), parent=arm, order=4)
+        at = r-17+i*5
+        cloth(f"weave-{i}", None, f(at, -17), (*f(at+5, 0), *f(at, 17)),
+              edge=("c8a08a", 1.3), order=4)
+
+
+def grip_cel(scene, cel, fore, tilt, squeeze):
+    axis = rotate(fore, -tilt)
+    # This skin bridge starts inside the cuff and is part of the same path as the fingers.
+    def wrist(length, width):
+        return along(CUP_WRIST, axis, length, width)
+
+    def tip(x, y):
+        return x-3*squeeze, y+3*squeeze
+
+    contour(scene, f"{cel}-hand", SKIN, wrist(-6, -11),
+            (*wrist(3, -11), -73, 48, -66, 38), (-58, 32, -51, 26, *tip(-47, 17)),
+            (-41, 9+3*squeeze, -33, 12, *tip(-35, 19)), (-35, 23, -38, 27, -41, 31),
+            (-23, 25, -12, 22+3*squeeze, *tip(-12, 29)), (-11, 34, -29, 42, -35, 46),
+            (-21, 41, -13, 42, *tip(-14, 47)), (-14, 53, -29, 55, -37, 61),
+            (-48, 70, -62, 67, -68, 64), (-73, 63, *wrist(3, 11), *wrist(-6, 10)),
+            wrist(-6, -11), edge=("9b605e", 2.2), parent=cel)
+    line(scene, f"{cel}-knuckle", "bd7b73", 1.65, (-42, 47), (-35, 45+squeeze, -29, 41+squeeze),
+         parent=cel, order=1)
+    line(scene, f"{cel}-nail", LIGHT, 2, tip(-42, 17), (*tip(-39, 15), *tip(-38, 17)), parent=cel, order=1)
+    line(scene, f"{cel}-glance", LIGHT, 2.6, (-67, 46), (-60, 39, -55, 38, -52, 33), parent=cel, order=1)
+
+
+def sip_motion(scene, sitter, arm, cup):
+    # v3 animates transforms, not path vertices. Expose one complete drawing per frame
+    # during the gesture; the same rest cel can hold through the later rain beat.
+    frames = (0, *range(38, 111))
+    poses = []
+    for frame in frames:
+        t = frame/scene.fps
+        lean = ease(t, 1.66, 2.57) - ease(t, 3.45, 4.56)
+        gather = ease(t, 1.62, 2.37) - ease(t, 3.62, 4.52)
+        body_x, body_y = 6*lean, -3*lean
+        shoulder = 847+body_x+4*gather, 684+body_y-7*gather
+        angle = eased_value(t, HEAD_TURN)
+        lip = rotate((LIPS[0]-HEAD_PIVOT[0], LIPS[1]-HEAD_PIVOT[1]), angle)
+        lip_x = lip[0]+HEAD_PIVOT[0]+body_x
+        lip_y = lip[1]+HEAD_PIVOT[1]+body_y+eased_value(t, HEAD_DIP)
+        tilt = (10*ease(t, 2.18, 2.70) + 4*ease(t, 2.72, 3.12)
+                - 3*ease(t, 3.12, 3.29) - 11*ease(t, 3.30, 4.39))
+        rim_x, rim_y = rotate(CUP_RIM, tilt)
+        # Separate the lift and inward travel so the rim approaches from below.
+        inward = ease(t, 1.95, 2.69) - ease(t, 3.24, 4.30)
+        lift = ease(t, 1.84, 2.69) - ease(t, 3.25, 4.42)
+        x = CUP_REST[0] + (lip_x-rim_x-CUP_REST[0])*inward
+        y = CUP_REST[1] + (lip_y-rim_y-CUP_REST[1])*lift
+        wx, wy = rotate(CUP_WRIST, tilt)
+        elbow, upper, fore = arm_axes(shoulder, (x+wx, y+wy))
+        squeeze = ease(t, 1.56, 1.93) - .42*ease(t, 2.69, 3.09) - .58*ease(t, 4.16, 4.54)
+        poses.append((t, body_x, body_y, x, y, tilt, shoulder, elbow, upper, fore, squeeze))
+    for i, channel in enumerate(("x", "y", "x", "y", "rotation"), start=1):
+        track(scene, sitter if i < 3 else cup, channel, *((p[0], p[i]) for p in poses), curve="linear")
+
+    def cel_at(name, parent, visible, order=0):
+        cel = scene.group(name, parent=parent, order=order)
+        track(scene, cel, "opacity", *visible, curve="hold")
+        return cel
+
+    for i, (t, _, _, _, _, tilt, shoulder, elbow, upper, fore, squeeze) in enumerate(poses[:-1]):
+        # Switch between output sample times to avoid round-off at the hold boundary.
+        half_frame = .5/scene.fps
+        end = poses[i+1][0]-half_frame
+        visible = ((0, 1), (end, 0), (poses[-1][0]-half_frame, 1)) if not i else (
+            (0, 0), (t-half_frame, 1), (end, 0))
+        sleeve = cel_at(f"sip-cel-{i:02d}", arm, visible)
+        fingers = cel_at(f"grip-cel-{i:02d}", cup, visible, order=7)
+        sleeve_cel(scene, sleeve, shoulder, elbow, upper, fore)
+        grip_cel(scene, fingers, fore, tilt, squeeze)
+
+
+def tea(scene, sitter):
+    arm = scene.group("sipping-sleeve", order=13)
+    cup = scene.group("tea-cup", order=14)
+    sip_motion(scene, sitter, arm, cup)
     line(scene, "handle-dark", "9f6571", 13, (50, 18), (110, -5, 103, 48, 53, 51), parent=cup, order=-1)
     line(scene, "handle-enamel", "efb6a9", 6, (53, 16), (105, 0, 98, 42, 62, 47), parent=cup, order=-1)
     contour(scene, "palm-support", SKIN, (-78, 44), (-73, 36, -61, 29, -52, 35),
@@ -303,13 +438,6 @@ def tea(scene):
     oval(scene, "porcelain-lip", 0, 0, 65, 20, "f8d5b4", parent=cup, order=4)
     oval(scene, "amber-tea", 0, 1, 56, 14, "ab6851", parent=cup, order=5)
     line(scene, "tea-sky-reflection", "eaa477", 2.5, (-46, 3), (-34, 11, -9, 13, 13, 10), parent=cup, order=6)
-    contour(scene, "fingers-on-porcelain", SKIN, (-68, 40), (-60, 32, -52, 27, -47, 17),
-            (-41, 9, -33, 12, -35, 19), (-35, 23, -38, 27, -41, 31), (-23, 25, -12, 22, -12, 29),
-            (-11, 34, -29, 42, -35, 46), (-21, 41, -13, 42, -14, 47), (-14, 53, -29, 55, -37, 61),
-            (-48, 70, -64, 66, -71, 59), (-76, 54, -74, 46, -68, 40), edge=("9b605e", 2.2), parent=cup, order=7)
-    line(scene, "finger-joint", "bd7b73", 1.65, (-42, 47), (-35, 45, -29, 41), parent=cup, order=8)
-    line(scene, "nail-glance", LIGHT, 2, (-42, 17), (-39, 15, -38, 17), parent=cup, order=8)
-    line(scene, "hand-lit-plane", LIGHT, 2.6, (-67, 46), (-60, 39, -55, 38, -52, 33), parent=cup, order=8)
     for i, color in enumerate(("fff3d4b9", "ffe7c88f", "fff1db7c")):
         steam = contour(scene, f"steam-{i}", color, (-18+i*18, -12), (-60+i*29, -51, 39+i*18, -67, 7+i*21, -110),
                         (-36+i*21, -141, 13+i*26, -162, 38+i*24, -177), (5+i*26, -147, -13+i*21, -140, 15+i*21, -110),
@@ -360,8 +488,8 @@ def build() -> SceneGraph:
     greenhouse(scene)
     plants(scene)
     table(scene)
-    portrait(scene)
-    rain(scene, tea(scene))
+    sitter = portrait(scene)
+    rain(scene, tea(scene, sitter))
     return scene
 
 
