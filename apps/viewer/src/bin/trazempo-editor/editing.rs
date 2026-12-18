@@ -53,7 +53,7 @@ impl Edits {
         self.committed.as_ref()
     }
 
-    fn commit(&mut self, graph: Graph) {
+    pub(super) fn commit(&mut self, graph: Graph) {
         self.history.undo.push(self.committed.replace(graph));
         self.history.redo.clear();
     }
@@ -282,7 +282,7 @@ impl Workspace<'_> {
         Ok(true)
     }
 
-    fn require_paused(&self) -> RenderResult<()> {
+    pub(super) fn require_paused(&self) -> RenderResult<()> {
         if self.is_original() {
             Err("Switch to Edited to make adjustments.".into())
         } else if self.preview.playing() {
@@ -292,7 +292,7 @@ impl Workspace<'_> {
         }
     }
 
-    fn validate_edit(&mut self, graph: &Graph) -> RenderResult<()> {
+    pub(super) fn validate_edit(&mut self, graph: &Graph) -> RenderResult<()> {
         super::validate_raster(graph, &self.layers, self.preview.frame(), &mut self.scratch)
     }
 

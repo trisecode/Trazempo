@@ -7,6 +7,10 @@ use trazempo_viewer::{
     RenderResult,
 };
 
+// The Inspector will consume this backend in the UI follow-up.
+#[allow(dead_code)]
+#[path = "workspace/characters.rs"]
+pub mod characters;
 #[path = "editing.rs"]
 pub mod editing;
 #[path = "export.rs"]
