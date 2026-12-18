@@ -1,11 +1,11 @@
 """Draw Después de la lluvia as an editable, twelve-second Trazempo project."""
 
 import argparse
-from math import cos, hypot, radians, sin, sqrt
+from math import cos, radians, sin
 from pathlib import Path
 
 from cartoon import contour, leaf, oval, rgba, track
-from trazempo.graph import GraphError, SceneGraph, ellipse, rect, stroke
+from trazempo.graph import GraphError, SceneGraph, ellipse, path, rect, stroke
 
 WIDTH, HEIGHT = 1920, 1080
 IMPACT = 7.42
@@ -288,103 +288,107 @@ def rotate(point, angle):
     return x*cos(a)-y*sin(a), x*sin(a)+y*cos(a)
 
 
-def along(origin, axis, length, width):
-    x, y = origin
-    u, v = axis
-    return x+u*length-v*width, y+v*length+u*width
+def joint_path(scene, arm, name, color, start, *segments, folded=None, edge=None, order=0):
+    """Author one contour in joint coordinates, with an optional tighter fold."""
+    def commands(segments):
+        result = [{"op": "move_to", "to": start[1:]}]
+        for segment in segments:
+            op, fields = {1: ("line_to", ("to",)),
+                          2: ("quad_to", ("control", "to")),
+                          3: ("cubic_to", ("control1", "control2", "to"))}[len(segment)]
+            result.append({"op": op, **{field: point[1:] for field, point in zip(fields, segment)}})
+        if color:
+            result.append({"op": "close"})
+        return result
+
+    anchors = (start[0], *(point[0] for segment in segments for point in segment))
+    node = scene.shape(name, path(commands(segments), fill=rgba(color) if color else None,
+                                 stroke=stroke(rgba(edge[0]), edge[1]) if edge else None),
+                       parent=arm, order=order)
+    if folded is None:
+        scene.set_deform(node, anchors)
+    else:
+        # The first curve's endpoint gathers toward the elbow as the arm folds.
+        bent = ((*segments[0][:-1], folded), *segments[1:])
+        scene.set_deform(node, anchors, bend_angles=(67.35, 112), bend_commands=commands(bent))
 
 
-def arm_axes(shoulder, wrist):
-    dx, dy = wrist[0]-shoulder[0], wrist[1]-shoulder[1]
-    span = hypot(dx, dy)
-    direct = dx/span, dy/span
-    reach = (span*span + UPPER_ARM**2 - FOREARM**2)/(2*span)
-    # The lower circle intersection keeps the elbow weighted toward her lap.
-    elbow = along(shoulder, direct, reach, sqrt(UPPER_ARM**2-reach**2))
-    upper = (elbow[0]-shoulder[0])/UPPER_ARM, (elbow[1]-shoulder[1])/UPPER_ARM
-    fore = (wrist[0]-elbow[0])/FOREARM, (wrist[1]-elbow[1])/FOREARM
-    return elbow, upper, fore
-
-
-def sleeve_cel(scene, cel, shoulder, elbow, upper, fore):
-    """Draw one unbroken shoulder-to-cuff contour around the fixed-length arm."""
+def sleeve(scene, arm):
     def u(distance, width):
-        return along(shoulder, upper, distance, width)
+        return "upper", distance, width
 
     def f(distance, width):
-        return along(elbow, fore, distance, width)
+        return "forearm", distance, width
 
-    def cloth(name, color, start, *segments, edge=None, order=0):
-        return contour(scene, f"{cel}-{name}", color, start, *segments, edge=edge, parent=cel, order=order)
+    def cloth(name, color, start, *segments, **style):
+        return joint_path(scene, arm, name, color, start, *segments, **style)
 
     l, r = UPPER_ARM, FOREARM
-    pinch = (1 - upper[0]*fore[0] - upper[1]*fore[1])/2
     start = u(0, -54)
-    cloth("cloth", "cb856e", start,
-          (*u(33, -54), *u(79, -42), *u(l-64, -37)),
-          (*u(l-36, -22), *f(42, -31), *f(65, -31)),
-          (*f(116, -31), *f(r-45, -22), *f(r, -17)),
-          f(r, 17),
-          (*f(r-50, 23), *f(86, 39), *f(33, 38)),
-          (*f(-19, 39), *u(l+21, 44), *u(l-38, 44)),
-          (*u(96, 53), *u(42, 65), *u(3, 61)),
-          (*u(-49, 55), *u(-47, -37), *start))
-    cloth("shadow", "b47264", u(65, 40),
-          (*u(121, 35), *f(4, 29), *f(58, 27)),
-          (*f(118, 27), *f(r-47, 10), *f(r-10, 12)),
-          (*f(r-53, 23), *f(84, 37), *f(32, 36)),
-          (*f(-15, 37), *u(l+15, 42), *u(l-38, 42)),
-          (*u(107, 48), *u(79, 45), *u(65, 40)), order=1)
-    cloth("shoulder-seam", None, u(-20, 32), (*u(-32, 4), *u(-31, -46), *u(14, -47)),
-          (*u(44, -48), *u(68, -38), *u(83, -36)), edge=("a3655a", 2.5), order=2)
-    cloth("inner-fold", None, u(l-79, -24), (*u(l-33, -17), *f(52-31*pinch, -14)),
-          (*f(47, -9), *f(63, -4), *f(84, -6)), edge=("a6645b", 2.4), order=2)
-    cloth("gather", None, u(l-60, -7), (*u(l-15, 17), *f(46-20*pinch, 12)),
-          edge=("a6645b", 2.1), order=2)
-    cloth("lit-fold", None, f(77, -19), (*f(121, -24), *f(r-57, -13), *f(r-29, -13)),
+    cloth("sip-sleeve-contour", "cb856e", start,
+          (u(33, -54), u(79, -42), u(l-64, -37)),
+          (u(l-36, -22), f(42, -31), f(65, -31)),
+          (f(116, -31), f(r-45, -22), f(r, -17)),
+          (f(r, 17),),
+          (f(r-50, 23), f(86, 39), f(33, 38)),
+          (f(-19, 39), u(l+21, 44), u(l-38, 44)),
+          (u(96, 53), u(42, 65), u(3, 61)),
+          (u(-49, 55), u(-47, -37), start))
+    cloth("sip-sleeve-shadow", "b47264", u(65, 40),
+          (u(121, 35), f(4, 29), f(58, 27)),
+          (f(118, 27), f(r-47, 10), f(r-10, 12)),
+          (f(r-53, 23), f(84, 37), f(32, 36)),
+          (f(-15, 37), u(l+15, 42), u(l-38, 42)),
+          (u(107, 48), u(79, 45), u(65, 40)), order=1)
+    cloth("sip-shoulder-seam", None, u(-20, 32), (u(-32, 4), u(-31, -46), u(14, -47)),
+          (u(44, -48), u(68, -38), u(83, -36)), edge=("a3655a", 2.5), order=2)
+    cloth("sip-inner-fold", None, u(l-79, -24), (u(l-33, -17), f(42.47, -14)),
+          (f(47, -9), f(63, -4), f(84, -6)), folded=f(30.69, -14), edge=("a6645b", 2.4), order=2)
+    cloth("sip-gather", None, u(l-60, -7), (u(l-15, 17), f(39.85, 12)),
+          folded=f(32.25, 12), edge=("a6645b", 2.1), order=2)
+    cloth("sip-lit-fold", None, f(77, -19), (f(121, -24), f(r-57, -13), f(r-29, -13)),
           edge=("ecad8d", 3.1), order=2)
-    cloth("cuff", "f4dcc3", f(r-22, -20), (*f(r-9, -21), *f(r+2, -17)),
-          (*f(r+5, 0), *f(r+2, 16)), (*f(r-9, 20), *f(r-22, 22)),
-          (*f(r-16, 0), *f(r-22, -20)), edge=("a36b5d", 2.4), order=3)
+
+    # Lay the knit edge over the hand's short skin bridge so it stays tucked.
+    cuff = scene.group("sip-cuff", parent=arm, order=15)
+    scene.set_socket(cuff, "forearm")
+    track(scene, cuff, "x", (0, r))
+    contour(scene, "sip-cuff-knit", "f4dcc3", (-22, -20), (-9, -21, 2, -17),
+            (5, 0, 2, 16), (-9, 20, -22, 22), (-16, 0, -22, -20),
+            edge=("a36b5d", 2.4), parent=cuff)
     for i in range(3):
-        at = r-17+i*5
-        cloth(f"weave-{i}", None, f(at, -17), (*f(at+5, 0), *f(at, 17)),
-              edge=("c8a08a", 1.3), order=4)
+        at = -17+i*5
+        line(scene, f"sip-cuff-weave-{i}", "c8a08a", 1.3, (at, -17), (at+5, 0, at, 17),
+             parent=cuff, order=1)
 
 
-def grip_cel(scene, cel, fore, tilt, squeeze):
-    axis = rotate(fore, -tilt)
-    # This skin bridge starts inside the cuff and is part of the same path as the fingers.
-    def wrist(length, width):
-        return along(CUP_WRIST, axis, length, width)
-
-    def tip(x, y):
-        return x-3*squeeze, y+3*squeeze
-
-    contour(scene, f"{cel}-hand", SKIN, wrist(-6, -11),
-            (*wrist(3, -11), -73, 48, -66, 38), (-58, 32, -51, 26, *tip(-47, 17)),
-            (-41, 9+3*squeeze, -33, 12, *tip(-35, 19)), (-35, 23, -38, 27, -41, 31),
-            (-23, 25, -12, 22+3*squeeze, *tip(-12, 29)), (-11, 34, -29, 42, -35, 46),
-            (-21, 41, -13, 42, *tip(-14, 47)), (-14, 53, -29, 55, -37, 61),
-            (-48, 70, -62, 67, -68, 64), (-73, 63, *wrist(3, 11), *wrist(-6, 10)),
-            wrist(-6, -11), edge=("9b605e", 2.2), parent=cel)
-    line(scene, f"{cel}-knuckle", "bd7b73", 1.65, (-42, 47), (-35, 45+squeeze, -29, 41+squeeze),
-         parent=cel, order=1)
-    line(scene, f"{cel}-nail", LIGHT, 2, tip(-42, 17), (*tip(-39, 15), *tip(-38, 17)), parent=cel, order=1)
-    line(scene, f"{cel}-glance", LIGHT, 2.6, (-67, 46), (-60, 39, -55, 38, -52, 33), parent=cel, order=1)
+def grip(scene, cup):
+    # Keep the fingers in porcelain space. The bridge overlaps the cuff around the
+    # solved wrist, so the cup can stay level or tilt independently of the forearm.
+    hand = scene.group("sip-grip", parent=cup, pivot=CUP_WRIST, order=7)
+    contour(scene, "sip-fingers", SKIN, (-84.12, 55.69),
+            (-75.17, 54.75, -73, 48, -66, 38), (-58, 32, -51, 26, -47, 17),
+            (-41, 9, -33, 12, -35, 19), (-35, 23, -38, 27, -41, 31),
+            (-23, 25, -12, 22, -12, 29), (-11, 34, -29, 42, -35, 46),
+            (-21, 41, -13, 42, -14, 47), (-14, 53, -29, 55, -37, 61),
+            (-48, 70, -62, 67, -68, 64), (-73, 63, -72.87, 76.63, -81.92, 76.57),
+            (-84.12, 55.69), edge=("9b605e", 2.2), parent=hand)
+    line(scene, "sip-knuckle", "bd7b73", 1.65, (-42, 47), (-35, 45, -29, 41), parent=hand, order=1)
+    line(scene, "sip-nail", LIGHT, 2, (-42, 17), (-39, 15, -38, 17), parent=hand, order=1)
+    line(scene, "sip-hand-glance", LIGHT, 2.6, (-67, 46), (-60, 39, -55, 38, -52, 33), parent=hand, order=1)
+    return hand
 
 
-def sip_motion(scene, sitter, arm, cup):
-    # v3 animates transforms, not path vertices. Expose one complete drawing per frame
-    # during the gesture; the same rest cel can hold through the later rain beat.
-    frames = (0, *range(38, 111))
+def sip_motion(scene, sitter, shoulder, arm, cup, hand):
+    # Keep the retake's sampled acting beats, but key transforms only. The graph
+    # solves the sleeve and grip attachments between these times as well.
     poses = []
-    for frame in frames:
+    for frame in (0, *range(38, 111)):
         t = frame/scene.fps
         lean = ease(t, 1.66, 2.57) - ease(t, 3.45, 4.56)
         gather = ease(t, 1.62, 2.37) - ease(t, 3.62, 4.52)
         body_x, body_y = 6*lean, -3*lean
-        shoulder = 847+body_x+4*gather, 684+body_y-7*gather
+        shoulder_x, shoulder_y = body_x+4*gather, body_y-7*gather
         angle = eased_value(t, HEAD_TURN)
         lip = rotate((LIPS[0]-HEAD_PIVOT[0], LIPS[1]-HEAD_PIVOT[1]), angle)
         lip_x = lip[0]+HEAD_PIVOT[0]+body_x
@@ -398,33 +402,25 @@ def sip_motion(scene, sitter, arm, cup):
         x = CUP_REST[0] + (lip_x-rim_x-CUP_REST[0])*inward
         y = CUP_REST[1] + (lip_y-rim_y-CUP_REST[1])*lift
         wx, wy = rotate(CUP_WRIST, tilt)
-        elbow, upper, fore = arm_axes(shoulder, (x+wx, y+wy))
         squeeze = ease(t, 1.56, 1.93) - .42*ease(t, 2.69, 3.09) - .58*ease(t, 4.16, 4.54)
-        poses.append((t, body_x, body_y, x, y, tilt, shoulder, elbow, upper, fore, squeeze))
-    for i, channel in enumerate(("x", "y", "x", "y", "rotation"), start=1):
-        track(scene, sitter if i < 3 else cup, channel, *((p[0], p[i]) for p in poses), curve="linear")
+        poses.append((t, body_x, body_y, shoulder_x, shoulder_y,
+                      x+wx-shoulder_x, y+wy-shoulder_y, -wx, -wy, tilt, 1-.04*squeeze))
 
-    def cel_at(name, parent, visible, order=0):
-        cel = scene.group(name, parent=parent, order=order)
-        track(scene, cel, "opacity", *visible, curve="hold")
-        return cel
-
-    for i, (t, _, _, _, _, tilt, shoulder, elbow, upper, fore, squeeze) in enumerate(poses[:-1]):
-        # Switch between output sample times to avoid round-off at the hold boundary.
-        half_frame = .5/scene.fps
-        end = poses[i+1][0]-half_frame
-        visible = ((0, 1), (end, 0), (poses[-1][0]-half_frame, 1)) if not i else (
-            (0, 0), (t-half_frame, 1), (end, 0))
-        sleeve = cel_at(f"sip-cel-{i:02d}", arm, visible)
-        fingers = cel_at(f"grip-cel-{i:02d}", cup, visible, order=7)
-        sleeve_cel(scene, sleeve, shoulder, elbow, upper, fore)
-        grip_cel(scene, fingers, fore, tilt, squeeze)
+    channels = ((sitter, "x"), (sitter, "y"), (shoulder, "x"), (shoulder, "y"),
+                (arm, "x"), (arm, "y"), (cup, "x"), (cup, "y"), (cup, "rotation"), (hand, "scale"))
+    for i, (node, channel) in enumerate(channels, start=1):
+        track(scene, node, channel, *((p[0], p[i]) for p in poses), curve="linear")
 
 
 def tea(scene, sitter):
-    arm = scene.group("sipping-sleeve", order=13)
-    cup = scene.group("tea-cup", order=14)
-    sip_motion(scene, sitter, arm, cup)
+    # Retain the existing transform IDs; only the new wrist target restricts channels.
+    shoulder = scene.group("sipping-sleeve", order=13)
+    arm = scene.arm("sip-wrist-target", shoulder=(847, 684), lengths=(UPPER_ARM, FOREARM),
+                    bend="clockwise", parent=shoulder)
+    sleeve(scene, arm)
+    cup = scene.group("tea-cup", parent=arm, order=14)
+    scene.set_socket(cup, "wrist")
+    sip_motion(scene, sitter, shoulder, arm, cup, grip(scene, cup))
     line(scene, "handle-dark", "9f6571", 13, (50, 18), (110, -5, 103, 48, 53, 51), parent=cup, order=-1)
     line(scene, "handle-enamel", "efb6a9", 6, (53, 16), (105, 0, 98, 42, 62, 47), parent=cup, order=-1)
     contour(scene, "palm-support", SKIN, (-78, 44), (-73, 36, -61, 29, -52, 35),
