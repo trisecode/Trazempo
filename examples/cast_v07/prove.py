@@ -176,6 +176,8 @@ def sheet(heroes, moves, faces, output):
 
 
 def prove(studies, output, metrics, renderer, validator):
+    if output.resolve() == metrics.resolve():
+        raise ValueError('proof and metrics paths must be distinct')
     if output.exists() or metrics.exists():
         raise FileExistsError('use new proof and metrics paths')
     with TemporaryDirectory(prefix='solstice-proof-') as scratch:
@@ -196,6 +198,16 @@ def prove(studies, output, metrics, renderer, validator):
               scale_batch(faces, FACE_IN, FACE_OUT), output)
         metrics.write_text(json.dumps(reports, indent=2)+'\n', encoding='utf-8')
 
+
+def test_duplicate_destinations():
+    with TemporaryDirectory() as root:
+        path = Path(root)/'sheet.png'
+        try:
+            prove(Path(root), path, path, None, None)
+        except ValueError as error:
+            assert str(error) == 'proof and metrics paths must be distinct' and not path.exists()
+            return
+        raise AssertionError('duplicate destination accepted')
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
