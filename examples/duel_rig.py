@@ -18,6 +18,8 @@ SUPPORT_GRIP = (-65, 0)
 HAMMER_HEAD = ((246, -46), (270, -68), (373, -68), (399, -48),
                (399, 49), (375, 66), (270, 66), (246, 46))
 IMPACT_ANGLE = -180 - degrees(atan2(20, 26))
+QUARTER_VIEW = (13, 25)  # half-open exposure windows
+SPEED_CEL = (28, 30)
 
 
 def rotate(point, angle):
@@ -81,6 +83,30 @@ def upper_body(rig, tone, shadow, face, bearer):
          (-w*.67, 109), face=face, order=1)
     head = rig.group("head", parent="torso", order=-1)
     if bearer:
+        # At the crown, the cloth crosses in front of the far arm (left),
+        # but remains under the near arm (right). The IK sockets never swap.
+        front = rig.group("front_coat", parent="left_shoulder", order=1)
+        rig.set_keyframes(front, "opacity", [(0, 0, "hold")])
+        draw(rig, "quarter_chest", front, tone, (-47, -5), (-37, -23, 29, -26, 50, -9),
+             (61, 9, 57, 35, 37, 58), (29, 101), (39, 136), (8, 151), (-4, 132),
+             (-48, 149), (-54, 121), (-40, 80), (-58, 27, -47, -5), face=face)
+        draw(rig, "quarter_lapels", front, SLATE, (-31, -10), (16, -14), (47, 1),
+             (31, 29), (9, 40), (19, 7), (-3, 26), (-38, 12), face=face, order=1)
+        draw(rig, "quarter_belt", front, shadow, (-43, 92), (32, 84), (32, 105),
+             (-46, 112), face=face, order=1)
+        quarter = rig.group("quarter_face", parent=head)
+        rig.set_keyframes(quarter, "opacity", [(0, 0, "hold")])
+        draw(rig, "quarter_profile", quarter, tone, (-30, 22), (-40, -12), (-50, -31),
+             (-56, -68), (-44, -65), (-52, -97), (-27, -88), (-25, -106), (2, -96),
+             (31, -96, 44, -69), (44, -56), (55, -38), (46, -32), (42, -17),
+             (26, -10), (16, 14), (-4, 24, -30, 22), face=face)
+        draw(rig, "quarter_cheek", quarter, SLATE, (4, -76), (33, -66), (35, -51),
+             (50, -39), (32, -33), (35, -24), (17, -16), (9, -24), (11, -48),
+             (-8, -58), face=face, order=1)
+        draw(rig, "quarter_brow", quarter, shadow, (-31, -58), (-9, -62), (-4, -56),
+             (-29, -48), (-31, -58), face=face, order=2)
+        draw(rig, "quarter_eye", quarter, shadow, (14, -55), (36, -54), (35, -48),
+             (18, -47), face=face, order=2)
         draw(rig, "profile", head, tone, (-26, 21), (-32, -15), (-50, -30),
              (-54, -66), (-47, -61), (-63, -95), (-38, -87), (-39, -107), (-10, -94),
              (19, -105, 42, -78), (44, -57), (57, -39), (44, -34), (44, -16), (19, -9),
@@ -97,21 +123,30 @@ def upper_body(rig, tone, shadow, face, bearer):
              (9, 45, 26, 18, 15, -8), (0, -23, -14, -13))
 
 
-def hammer_art(rig):
+def hammer_art(rig, *, smear):
     hammer = rig.group("hammer", parent="right_wrist")
     rig.group("primary_grip", parent=hammer)
     support = rig.group("support_grip", parent=hammer)
     rig.set_keyframes(support, "x", [(0, SUPPORT_GRIP[0], "hold")])
     draw(rig, "hammer_haft", hammer, BLACK, (-112, -9), (273, -11), (272, 10),
          (-112, 10), (-123, 3, -112, -9))
-    draw(rig, "hammer_head", hammer, BLACK, *HAMMER_HEAD)
-    draw(rig, "hammer_bevel", hammer, SLATE, (251, -44), (270, -63), (371, -63),
-         (392, -46), (356, -40), (284, -41), order=1)
-    draw(rig, "hammer_cheek", hammer, COAL, (368, -40), (394, -44), (394, 46),
-         (375, 62), (354, 55), order=1)
+    speed = rig.group("speed_cel", parent=hammer) if smear else None
+    if speed is not None:
+        rig.set_keyframes(speed, "opacity", [(0, 0, "hold")])
+    for part, tone, order, points in (
+        ("head", BLACK, 0, HAMMER_HEAD),
+        ("bevel", SLATE, 1, ((251, -44), (270, -63), (371, -63), (392, -46), (356, -40), (284, -41))),
+        ("cheek", COAL, 1, ((368, -40), (394, -44), (394, 46), (375, 62), (354, 55))),
+    ):
+        draw(rig, f"hammer_{part}", hammer, tone, *points, order=order)
+        if speed is not None:
+            # Sculpt a single alternate head: shorten the radial profile and
+            # pull its trailing edge back up the arc in hammer-local +Y.
+            warped = [(320 + (x-320)*.92 + y*.28, y*(1.9 if y > 0 else .84)) for x, y in points]
+            draw(rig, f"speed_{part}", speed, tone, *warped, order=order)
 
 
-def fighter_template(*, bearer):
+def fighter_template(*, bearer, smear=False):
     """Build unanimated art with stable hip, shoulder, limb, and contact IDs."""
     arms, legs = ((87, 77), (157, 146)) if bearer else ((76, 76), (115, 111))
     shoulders = ((-32, 52), (20, 44)) if bearer else ((-26, 0), (14, 13))
@@ -125,15 +160,28 @@ def fighter_template(*, bearer):
         clothing(rig, side, tone, face, bulk, arms, legs)
     upper_body(rig, main, far, face, bearer)
     if bearer:
-        hammer_art(rig)
+        hammer_art(rig, smear=smear)
     return rig, shoulders
 
 
-def pose_fighter(scene, poses, *, bearer):
+def exposure(scene, ids, ordinary, alternate, window):
+    """Switch ink on whole exposures with no blend or duplicate silhouette."""
+    start, stop = window
+    for nodes, visible in ((ordinary, 1), (alternate, 0)):
+        for name in nodes:
+            scene.set_keyframes(ids[name], "opacity", [(0, visible, "hold"),
+                                (start/scene.fps, 1-visible, "hold"), (stop/scene.fps, visible, "hold")])
+
+
+def pose_fighter(scene, poses, *, bearer, smear=False):
     """Author world-space choreography as local FK and IK tracks on one rig."""
-    template, shoulders = fighter_template(bearer=bearer)
+    template, shoulders = fighter_template(bearer=bearer, smear=smear)
     actor = "hammer_bearer" if bearer else "courier"
     ids = scene.instantiate(template, actor)
+    if bearer:
+        exposure(scene, ids, ("profile", "coat"), ("quarter_face", "front_coat"), QUARTER_VIEW)
+        if smear:
+            exposure(scene, ids, ("hammer_head", "hammer_bevel", "hammer_cheek"), ("speed_cel",), SPEED_CEL)
     keys = {}
 
     def key(node, frame, *, xy=None, rotation=None, scale=None):
@@ -169,9 +217,13 @@ def pose_fighter(scene, poses, *, bearer):
             chest = lean
         key("hip", f, xy=b.hip, rotation=hip)
         key("torso", f, xy=relative(b.collar, b.hip, hip), rotation=chest-hip)
-        key("coat", f, rotation=lean-chest, scale=hypot(*spine)/128)
+        coat_scale = hypot(*spine)/128
+        key("coat", f, rotation=lean-chest, scale=coat_scale)
         key("head", f, xy=rotate((0, -9), -chest), rotation=b.tilt-chest)
         if bearer:
+            # Cancel the authored far shoulder roll to align the chest to the coat.
+            sx, sy = shoulders[0]
+            key("front_coat", f, xy=rotate((-sx, -sy), roll), rotation=lean-chest+roll, scale=coat_scale)
             right = add(b.collar, rotate(shoulders[1], chest))
             target = relative(b.grip, right, chest+roll)
             twist = b.hammer_angle - chest - roll

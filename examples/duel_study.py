@@ -2,7 +2,9 @@
 
 Use zero-based frames and canvas-space pixels. The white floor is implicit at
 FLOOR: flat soles and the striking face describe it without a line or effects.
-KEY_POSES is the acting reference; the body rigs solve the limb joints from\nits sampled wrist and ankle targets.
+KEY_POSES is the acting reference; the body rigs solve the limb joints from
+its sampled wrist and ankle targets. Use --smear for the alternate two-frame
+hammer-head deformation; both cuts share the same timing and contact poses.
 """
 
 import argparse
@@ -96,27 +98,29 @@ KEY_POSES = (
          HammerBearer((1376, 633), (1435, 453), 22,
                       (1242, 713), (1148, SOLE), (1489, 737), (1496, SOLE),
                       (1534, 398), (1458, 466), (1516, 552), -82), (374, 601)),
+    # Hang at the crown a little longer, then spend the swing on the last few
+    # exposures. Contact still takes three frames; the rebound opens sooner.
     Pose(22, "commit",
          Body((552, 711), (642, 615), 20,
               (644, 763), (609, SOLE), (467, 765), (406, 828),
               (584, 696), (655, 677), (711, 683), (720, 622)),
          HammerBearer((1327, 621), (1355, 437), 8,
                       (1202, 710), (1148, SOLE), (1454, 722), (1496, SOLE),
-                      (1412, 357), (1345, 458), (1419, 534), -108), (430, 616)),
+                      (1412, 357), (1345, 458), (1419, 534), -99), (430, 616)),
     Pose(25, "falling-arc",
          Body((525, 741), (618, 660), 51,
               (631, 769), (609, SOLE), (438, 772), (380, 823),
               (552, 732), (512, 683), (683, 735), (709, 669)),
          HammerBearer((1298, 627), (1265, 450), -8,
                       (1185, 717), (1148, SOLE), (1447, 719), (1496, SOLE),
-                      (1276, 350), (1250, 434), (1380, 485), -137), (407, 639)),
+                      (1276, 350), (1250, 434), (1380, 485), -121), (407, 639)),
     Pose(27, "duck-under",
          Body((480, 749), (584, 697), 37,
               (602, 777), (609, SOLE), (379, 774), (352, SOLE),
               (512, 765), (459, 726), (653, 770), (683, 714)),
          HammerBearer((1283, 642), (1202, 480), -20,
                       (1178, 724), (1148, SOLE), (1431, 726), (1496, SOLE),
-                      (1169, 405), (1174, 481), (1270, 552), -164), (376, 658)),
+                      (1169, 405), (1174, 481), (1270, 552), -151), (376, 658)),
     # Tuck the outer glove as the head crosses the dodge lane.
     Pose(30, "catch-the-step",
          Body((431, 756), (534, 726), 21,
@@ -124,7 +128,7 @@ KEY_POSES = (
               (452, 778), (392, 744), (603, 784), (623, 751)),
          HammerBearer((1266, 658), (1191, 517), -29,
                       (1164, 733), (1148, SOLE), (1424, 737), (1496, SOLE),
-                      (1117, 483), (1070, 545), (1223, 581), -198), (343, 687)),
+                      (1117, 483), (1070, 545), (1223, 581), -196), (343, 687)),
     Pose(32, "ground-impact",
          Body((418, 764), (521, 737), 14,
               (557, 781), (609, SOLE), (353, 797), (352, SOLE),
@@ -145,7 +149,7 @@ KEY_POSES = (
               (470, 719), (446, 664), (624, 718), (656, 650)),
          HammerBearer((1272, 701), (1195, 562), -31,
                       (1159, 755), (1148, SOLE), (1405, 746), (1472, 835),
-                      (1097, 534), (1126, 584), (1250, 621), -207), (360, 711)),
+                      (1097, 534), (1126, 578), (1250, 621), -204), (360, 711)),
     Pose(40, "check-back",
          Body((485, 707), (544, 603), -11,
               (564, 764), (581, SOLE), (393, 775), (352, SOLE),
@@ -178,12 +182,12 @@ def sample_poses():
         yield Pose(frame, names.get(frame, ""), Body(*courier), HammerBearer(*bearer), scarf)
 
 
-def build() -> SceneGraph:
-    """Build the study with two editable v3 body rigs on a white stage."""
+def build(*, smear: bool = False) -> SceneGraph:
+    """Build the clean study or its opt-in two-exposure hammer smear."""
     scene = SceneGraph(WIDTH, HEIGHT, duration=FRAMES/FPS, fps=FPS)
     scene.shape("white-stage", rect((0, 0), (WIDTH, HEIGHT), fill=rgba("ffffff")), order=-10)
     poses = tuple(sample_poses())
-    pose_fighter(scene, poses, bearer=True)
+    pose_fighter(scene, poses, bearer=True, smear=smear)
     pose_fighter(scene, poses, bearer=False)
     return scene
 
@@ -192,9 +196,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     parser.add_argument("output", type=Path, help="new project directory for graph.json")
     parser.add_argument("--validator", type=Path, required=True, help="prebuilt validate_graph executable")
+    parser.add_argument("--smear", action="store_true", help="replace the hammer-head art on frames 28 and 29")
     args = parser.parse_args()
     try:
-        build().save(args.output, validator=args.validator)
+        build(smear=args.smear).save(args.output, validator=args.validator)
     except (GraphError, OSError, TypeError, ValueError) as error:
         parser.exit(1, f"error: {error}\n")
     print("Saved graph.json.")
