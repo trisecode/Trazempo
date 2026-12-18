@@ -1,11 +1,11 @@
 """Author El último compás, a silent 120 BPM rubber-hose short, as an editable v3 graph."""
 
 import argparse
-from math import cos, hypot, radians, sin
+from math import cos, radians, sin
 from pathlib import Path
 from random import Random
 
-from trazempo.graph import GraphError, SceneGraph, rect
+from trazempo.graph import GraphError, SceneGraph, path, rect, stroke
 
 if __package__:
     from .cartoon import contour, oval, rgba, track
@@ -15,6 +15,7 @@ else:
 WIDTH, HEIGHT, FPS, SECONDS = 1920, 1080, 24, 10
 FRAMES = FPS * SECONDS
 INK, PAPER, ASH = "171717", "eeeeee", "333333"
+MOTION_DIGITS = {"x": 2, "y": 2, "rotation": 2, "scale": 5}
 
 
 def pen(scene, name, start, *segments, color=INK, width=4, **layer):
@@ -87,8 +88,8 @@ def stage(scene):
                 color=shade, width=3 if j else 6, parent=apron, order=9)
 
 
-def shoe(scene, tag, order):
-    root = scene.group(tag, order=order)
+def shoe(scene, tag, parent, pivot):
+    root = scene.group(tag, parent=parent, pivot=pivot, order=1)
     cut(scene, f"{tag}-leather", INK, (-32, -43), (-25, -58, 6, -56, 14, -37),
         (31, -45, 65, -44, 78, -24), (90, -8, 77, 4, 60, 5), (-42, 5), (-53, -8, -34, -28, -32, -43),
         parent=root)
@@ -100,8 +101,8 @@ def shoe(scene, tag, order):
     return root
 
 
-def glove(scene, tag, order):
-    root = scene.group(tag, order=order)
+def glove(scene, tag, parent, pivot):
+    root = scene.group(tag, parent=parent, pivot=pivot, order=1)
     cut(scene, f"{tag}-cuff", "c5c5c5", (-47, -14), (-19, -20), (-16, 18), (-42, 21),
         (-47, 14, -50, -6, -47, -14), parent=root)
     cut(scene, f"{tag}-palm", PAPER, (-24, -8), (-32, -25, -17, -29, -4, -17),
@@ -149,8 +150,9 @@ def player(scene):
     pen(scene, "ear-sheen", (-127, -303), (-149, -255, -144, -231), color="7c7c7c", width=6, parent=ear, order=1)
     on_frames(scene, ear, "rotation", (0, -4), (8, 19), (12, -17), (20, 23), (25, -10), (34, 13),
               (46, -9), (52, 26), (57, -22), (66, 17), (79, -12), (93, 26), (105, -20),
-              (129, -13), (140, 6), (146, -19), (150, 51), (155, 35), (162, 25), (167, -30),
-              (173, 42), (179, -25), (185, 18), (195, -10), (200, 3), (212, 29), (220, -26),
+              # The loose ear catches up after the launch, then overshoots the body on the rebound.
+              (129, -13), (140, 6), (146, -19), (150, 51), (155, 35), (162, 25), (168, -33),
+              (174, 45), (180, -25), (185, 18), (195, -10), (200, 3), (212, 29), (220, -26),
               (224, 11), (230, -9), (235, 2))
     cut(scene, "terrier-mask", PAPER, (-102, -308), (-92, -387, 26, -401, 77, -338),
         (100, -314, 83, -280, 107, -272), (122, -267, 152, -286, 168, -265),
@@ -333,23 +335,48 @@ def point(pose, x, y):
     return px + size*(c*x - s*y), py + size*(s*x + c*y)
 
 
-def motion(scene, node, poses):
-    for channel, values in zip(("x", "y", "rotation", "scale"), zip(*poses)):
-        # The hose endpoints use this same scale, so keep subpixel scale precision.
-        digits = 5 if channel == "scale" else 2
-        on_frames(scene, node, channel, *((f, round(v, digits)) for f, v in enumerate(values)), curve="linear")
+def motion(scene, node, poses, channels=tuple(MOTION_DIGITS)):
+    for channel, values in zip(channels, zip(*poses)):
+        on_frames(scene, node, channel, *((f, round(v, MOTION_DIGITS[channel])) for f, v in enumerate(values)),
+                  curve="linear")
 
 
-def hose(scene, tag, frame, a, control, width, order):
-    """Expose a new hand-shaped curve on each frame; v3 has no path morph track."""
-    limb = pen(scene, f"{tag}-{frame:03d}", tuple(round(v, 2) for v in a),
-               tuple(round(v, 2) for v in control), width=round(width, 2), order=order)
-    keys = [(0, int(frame == 0))]
-    if frame:
-        keys.append(((frame - .5)/FPS, 1))
-    if frame < FRAMES - 1:
-        keys.append(((frame + .5)/FPS, 0))
-    track(scene, limb, "opacity", *keys, curve="hold")
+def authored_pose(pose):
+    return tuple(round(v, digits) for v, digits in zip(pose, MOTION_DIGITS.values()))
+
+
+def rubber_limb(scene, tag, *, body, body_poses, poses, base, attachment, lengths, bend, arcs, width,
+                order, paint, max_stretch=None):
+    target = scene.arm(f"{tag}-target", parent=body, shoulder=base, lengths=lengths, bend=bend,
+                       order=order, max_stretch=max_stretch)
+    targets, gear_poses = [], []
+    for body_pose, pose in zip(body_poses, poses):
+        x, y, angle, size = authored_pose(body_pose)
+        gear_pose = authored_pose(pose)
+        tip_x, tip_y = point(gear_pose, *attachment)
+        targets.append(point((0, 0, -angle, 1/size), tip_x - x, tip_y - y))
+        # Cancel the figure's tilt and squash at the socket. The glove follows the strings and
+        # the shoe rolls against the stage; neither changes size as the links stretch.
+        gear_poses.append((gear_pose[2] - angle, gear_pose[3]/size))
+    motion(scene, target, targets)
+
+    # Keep both endpoints on their joint origins. Longitudinal handle offsets stretch with the
+    # links, while the crosswise offsets hold an inked bow even when the solved joints are straight.
+    def profile(upper, lower):
+        return [{"op": "move_to", "to": (0, 0)},
+                {"op": "cubic_to", "control1": upper, "control2": lower, "to": (0, 0)}]
+
+    open_arc, tucked_arc = (profile(*handles) for handles in arcs)
+    hose = scene.shape(f"{tag}-hose", path(open_arc, stroke=stroke(rgba(INK), width)), parent=target)
+    scene.set_deform(hose, ("upper", "upper", "forearm", "wrist"),
+                     bend_angles=(12, 105), bend_commands=tucked_arc)
+
+    gear = paint(scene, tag, target, attachment)
+    scene.set_socket(gear, "wrist")
+    # Offset the artwork pivot to the socket. Roll and scale then leave the seam anchored.
+    for channel, value in zip(("x", "y"), attachment):
+        on_frames(scene, gear, channel, (0, -value))
+    motion(scene, gear, gear_poses, ("rotation", "scale"))
 
 
 # Frame, floor mark, lift, roll. Repeat the same mark to hold a plant; a few low skids break up the steps.
@@ -404,47 +431,45 @@ BASS_FRONT = (
 
 
 def dance(scene, musician, instrument):
+    actors = (musician, instrument)
     bodies = [[between(keys, f) for f in range(FRAMES)] for keys in (PLAYER, BASS)]
-    for i, (node, poses) in enumerate(zip((musician, instrument), bodies)):
+    for i, (node, poses) in enumerate(zip(actors, bodies)):
         motion(scene, node, poses)
         shadow = oval(scene, f"dance-shadow-{i}", 0, 882, 158 if i else 185, 25, "23232371", order=-6+i)
         on_frames(scene, shadow, "x", *((f, x) for f, (x, _, _, _) in enumerate(poses)), curve="linear")
         on_frames(scene, shadow, "opacity", *((f, max(.49, 1 - max(0, 676 - y)*.004))
                   for f, (_, y, _, _) in enumerate(poses)), curve="linear")
-    for i, (tag, shoulder, string_y) in enumerate((("fretting", (57, -140), -261), ("plucking", (85, -106), -43))):
-        palm = glove(scene, tag, 5+i)
+    for i, (tag, shoulder, string_y, lengths, arcs, cap) in enumerate((
+        ("fretting", (57, -140), -261, (164, 136), (((112, -132), (48, -46)), ((86, 4), (38, -19))), 3.5),
+        ("plucking", (85, -106), -43, (155, 129), (((102, 140), (43, 31)), ((79, -8), (36, 10))), 3.4),
+    )):
         poses = []
         for f, (m, b) in enumerate(zip(*bodies)):
-            stroke = pluck(f)
+            snap = pluck(f)
             if i:
-                y = string_y + 26*stroke
+                y = string_y + 26*snap
             else:
                 slide, = between(((0, 0), (50, 0), (90, -18), (132, -31), (144, 31),
                                    (157, 26), (183, 2), (210, 23), (232, 0)), f)
                 # When close together, fret lower so the forearm leaves the shoulder below the muzzle.
                 close = min(22, max(0, (480 - abs(b[0] - m[0]))*.16))
-                y = string_y + 12*stroke + slide + close
+                y = string_y + 12*snap + slide + close
             x = -115 + 110*(y + 386)/440
-            anchor = point(b, x + (15*stroke if i else 0), y)
-            angle = b[2] + (-14 + 32*stroke if i else -20 - 8*stroke)
-            hand = (*anchor, angle)
-            sx, sy = point(m, *shoulder)
-            wx, wy = point(hand, -32, 2)
-            dx, dy = wx - sx, wy - sy
-            reach = hypot(dx, dy)
-            stretch = min(1, reach/790)
-            # The last handle points into the cuff; changing string or wrist angle cannot open a seam.
-            cx, cy = point(hand, -32 - min(110, 16 + reach*.23), 2)
-            bow = (77 + 26*stroke + stretch*82) if i else (-25 - stretch*104)
-            hose(scene, tag, f, (sx, sy), (sx + dx*.24, sy + dy*.22 + bow, cx, cy, wx, wy),
-                 27 - 10*stretch, 4 if i else 0)
-            poses.append(hand)
-        motion(scene, palm, poses)
-    for i, (tag, hip, steps) in enumerate((
-        ("player-back", (-52, -12), PLAYER_BACK), ("player-front", (44, -12), PLAYER_FRONT),
-        ("bass-back", (-57, 114), BASS_BACK), ("bass-front", (69, 108), BASS_FRONT),
+            anchor = point(b, x + (15*snap if i else 0), y)
+            angle = b[2] + (-14 + 32*snap if i else -20 - 8*snap)
+            poses.append((*anchor, angle, 1))
+        rubber_limb(scene, tag, body=musician, body_poses=bodies[0], poses=poses, base=shoulder,
+                    attachment=(-32, 2), lengths=lengths, bend="clockwise" if i else "counterclockwise",
+                    arcs=arcs, width=23 if i else 21, order=6 if i else -1, paint=glove, max_stretch=cap)
+
+    # The trailing shoe stretches after the hands have recoiled; the leading leg and both bass legs
+    # keep fixed lengths, so the landing, held floor marks and final heel click read separately.
+    for i, (tag, hip, steps, lengths, cap) in enumerate((
+        ("player-back", (-52, -12), PLAYER_BACK, (101, 89), 1.25),
+        ("player-front", (44, -12), PLAYER_FRONT, (92, 82), None),
+        ("bass-back", (-57, 100), BASS_BACK, (57, 51), None),
+        ("bass-front", (69, 70), BASS_FRONT, (65, 58), None),
     )):
-        foot = shoe(scene, tag, -3+i//2)
         size = 1 if i < 2 else .72
         poses = []
         for f in range(FRAMES):
@@ -452,17 +477,14 @@ def dance(scene, musician, instrument):
             # Roll around the support point, rather than pushing the toe or heel through the floor.
             contact = 69 if angle >= 0 else -41
             sole_x, sole_y = point((0, 0, angle, size), contact, 5)
-            step = (x + contact*size - sole_x, 870 - lift - sole_y, angle, size)
-            ax, ay = point(bodies[i//2][f], *hip)
-            bx, by = point(step, -16, -41)
-            dx, dy = bx - ax, by - ay
-            knee = min(67, 17 + hypot(dx, dy)*.18)
-            if i % 2 == 0:
-                knee *= -1
-            hose(scene, tag, f, (ax, ay), (ax + dx*.21 + knee, ay + dy*.30,
-                 bx - dx*.17 + knee*.43, by - dy*.32, bx, by), 28 if i < 2 else 19, -5+i//2)
-            poses.append(step)
-        motion(scene, foot, poses)
+            poses.append((x + contact*size - sole_x, 870 - lift - sole_y, angle, size))
+        side = -1 if i % 2 else 1
+        upper, lower = lengths
+        arcs = (((upper*.66, side*18*size), (lower*.38, side*11*size)),
+                ((upper*.58, 0), (lower*.34, side*4*size)))
+        rubber_limb(scene, tag, body=actors[i//2], body_poses=bodies[i//2], poses=poses, base=hip,
+                    attachment=(-16, -41), lengths=lengths, bend="clockwise" if side > 0 else "counterclockwise",
+                    arcs=arcs, width=28 if i < 2 else 19, order=-3+i%2, paint=shoe, max_stretch=cap)
 
 
 def accents(scene):
