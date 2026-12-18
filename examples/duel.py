@@ -1,7 +1,7 @@
 """Duelo en las salinas: an eight-second, hand-drawn vector action short."""
 
 import argparse
-from math import atan2, degrees, hypot, sin
+from math import atan2, degrees, hypot, sin, sqrt
 from pathlib import Path
 from random import Random
 
@@ -13,6 +13,10 @@ else:
     from cartoon import contour, oval, rgba, track
 
 WIDTH, HEIGHT, FPS = 1920, 1080, 24
+DURATION = 8
+LAST_FRAME = DURATION * FPS - 1
+HAMMER_MISS, HAMMER_LAND = 39, 44
+CAST, CONTACT = 85, 90
 WATERLINE = 766
 INK = "291e36"
 # Art colors: shadow, local color, lit plane, reflected rim.
@@ -24,8 +28,32 @@ def keys(scene, node, channel, values, curve="ease_in_out"):
     track(scene, node, channel, *((frame / FPS, value) for frame, value in values), curve=curve)
 
 
+def sampled_keys(scene, node, channel, motion, tolerance=.75, decimals=2):
+    """Keep linear spans within a subpixel/degree budget instead of storing every sample."""
+    points = [(f, round(v, decimals)) for f, v in motion]
+
+    def simplify(lo, hi):
+        if hi-lo > 1:
+            start, a = points[lo]
+            end, b = points[hi]
+            at = lambda i: abs(points[i][1] - (a+(b-a)*(points[i][0]-start)/(end-start)))
+            split = max(range(lo+1, hi), key=at)
+            if at(split) > tolerance:
+                yield from simplify(lo, split)
+                yield points[split]
+                yield from simplify(split, hi)
+
+    first, last = points[0], points[-1]
+    if all(v == first[1] for _, v in points):
+        if first[1] != (1 if channel == "scale" else 0):
+            keys(scene, node, channel, [first], "linear")
+    else:
+        keys(scene, node, channel, [first, *simplify(0, len(points)-1), last], "linear")
+
+
 def gate(scene, node, start, end):
-    keys(scene, node, "opacity", [(0, 0), (start, 1), (end, 0)], "hold")
+    before = [(0, 0)] if start else []
+    keys(scene, node, "opacity", [*before, (start, 1), (end, 0)], "hold")
 
 
 def backdrop(scene, camera):
@@ -77,39 +105,86 @@ def backdrop(scene, camera):
                 (x+45*k, y+37*k), (x-46*k, y+18*k), parent=glaze)
 
 
-# frame, anchor x, lift, pelvis, shoulders, near elbow/fist, far elbow/fist,
+# Frame, anchor x, lift, pelvis, neck, near elbow guide/wrist, far elbow guide/wrist,
 # near knee/ankle, far knee/ankle, head tilt, scarf billow, hammer angle (bearer).
 COURIER = (
-    (0, 546, 0, (0,-184), (30,-310), (39,-233), (99,-217), (59,-254), (116,-273), (72,-103), (99,-9), (-64,-102), (-96,-9), -7, 7),
-    (33, 566, 0, (0,-181), (47,-305), (44,-245), (122,-237), (79,-253), (135,-273), (81,-101), (114,-9), (-71,-98), (-115,-9), -13, -2),
-    (55, 552, 0, (-8,-136), (32,-235), (-11,-183), (-56,-145), (73,-181), (155,-158), (73,-73), (113,-9), (-72,-79), (-119,-9), 10, 17),
-    (61, 586, 0, (-29,-91), (64,-124), (16,-83), (-60,-67), (130,-103), (198,-76), (-2,-31), (83,-9), (-106,-65), (-161,-9), 22, -5),
-    (65, 950, -5, (-48,-85), (60,-113), (-7,-65), (-91,-54), (137,-87), (211,-71), (27,-49), (112,-27), (-142,-64), (-231,-39), 18, 18),
-    (71, 1068, 0, (-37,-104), (54,-149), (-15,-104), (-92,-66), (117,-115), (194,-91), (52,-52), (149,-9), (-104,-71), (-199,-22), 8, 3),
-    (86, 977, 0, (-24,-157), (7,-276), (-61,-208), (-152,-223), (64,-212), (131,-163), (48,-82), (101,-9), (-87,-78), (-153,-9), -9, 13),
-    (102, 960, 0, (-35,-164), (-7,-284), (-87,-239), (-189,-209), (54,-212), (121,-189), (48,-81), (116,-9), (-102,-79), (-149,-9), -15, -11),
-    (108, 1055, -28, (3,-169), (77,-288), (119,-308), (225,-345), (25,-208), (-37,-182), (104,-99), (159,-8), (-63,-107), (-151,-9), 13, 20),
-    (112, 1075, -10, (7,-165), (76,-286), (132,-315), (231,-333), (38,-216), (-29,-183), (104,-98), (146,-9), (-65,-95), (-158,-9), 14, 15),
-    (128, 999, 0, (0,-159), (45,-268), (94,-211), (174,-202), (-24,-215), (-83,-171), (65,-71), (125,-9), (-54,-82), (-114,-9), -3, -6),
-    (138, 916, -9, (-8,-177), (22,-297), (80,-231), (135,-185), (6,-224), (-58,-165), (53,-96), (96,-51), (-83,-91), (-166,-9), -12, 19),
-    (153, 846, 0, (0,-180), (29,-304), (73,-232), (93,-176), (19,-220), (-32,-186), (62,-95), (98,-9), (-56,-90), (-95,-9), -11, 12),
-    (191, 846, 0, (0,-185), (24,-311), (64,-237), (82,-173), (16,-225), (-31,-190), (62,-97), (98,-9), (-56,-95), (-95,-9), -10, 1),
+    # Guard, check step, then go under the hammer rather than away from it.
+    (0, 546, 0, (0,-184), (30,-310), (39,-233), (109,-227), (63,-243), (134,-272), (72,-103), (99,-9), (-64,-102), (-96,-9), -7, 7),
+    (12, 579, -4, (8,-178), (43,-299), (67,-231), (124,-209), (76,-233), (119,-261), (86,-96), (108,-33), (-58,-91), (-129,-5), -12, 12),
+    (24, 617, 0, (0,-181), (47,-305), (44,-229), (126,-245), (81,-242), (151,-260), (81,-101), (117,-9), (-72,-99), (-139,-9), -9, -5),
+    (33, 596, 0, (-8,-136), (32,-235), (-21,-183), (-78,-166), (73,-181), (155,-158), (73,-73), (138,-9), (-72,-79), (-118,-9), 10, 13),
+    (38, 632, 0, (-29,-91), (64,-124), (12,-80), (-71,-67), (130,-101), (200,-79), (-2,-31), (83,-9), (-106,-65), (-154,-9), 22, -5),
+    (40, 784, -6, (-49,-75), (65,-104), (3,-62), (-88,-55), (143,-82), (215,-73), (32,-36), (115,-31), (-134,-49), (-220,-26), 19, 8),
+    (42, 950, -5, (-48,-85), (60,-113), (-7,-59), (-95,-53), (137,-70), (215,-69), (27,-49), (112,-27), (-142,-64), (-231,-39), 18, 22),
+    (47, 1068, 0, (-37,-104), (54,-149), (-15,-94), (-100,-67), (125,-89), (190,-93), (52,-52), (139,-9), (-104,-71), (-199,-22), 8, 4),
+    (53, 1062, 0, (-13,-118), (55,-191), (-25,-147), (-100,-124), (117,-139), (185,-150), (77,-57), (145,-3), (-82,-68), (-162,-9), -5, -13),
+    # Rise into a feint; pull the tossing arm back before the salt counter.
+    (60, 1010, 0, (-24,-157), (7,-276), (-52,-209), (-126,-218), (59,-207), (141,-182), (57,-82), (99,-9), (-87,-78), (-122,-9), -9, 14),
+    (67, 1050, -8, (0,-174), (48,-290), (79,-221), (163,-223), (10,-215), (-37,-178), (67,-95), (129,-19), (-57,-104), (-113,-9), 5, -9),
+    (74, 982, 0, (-35,-156), (-7,-266), (-91,-212), (-157,-242), (58,-195), (121,-164), (48,-81), (122,-9), (-103,-79), (-145,-9), -17, -15),
+    (80, 1008, 0, (-31,-146), (7,-252), (-77,-196), (-116,-153), (63,-182), (131,-162), (51,-80), (120,-9), (-106,-79), (-171,-9), -9, 2),
+    (83, 1046, -13, (-10,-157), (53,-266), (22,-188), (98,-157), (37,-189), (-28,-146), (90,-93), (141,-24), (-60,-101), (-158,-9), 3, 13),
+    (CAST, 1071, -23, (3,-169), (77,-288), (118,-252), (191,-294), (17,-215), (-31,-175), (104,-99), (157,-19), (-63,-107), (-151,-9), 13, 20),
+    (CONTACT, 1094, -8, (7,-165), (82,-286), (124,-296), (204,-337), (31,-216), (-32,-179), (108,-98), (142,-9), (-65,-95), (-168,-9), 14, 14),
+    (96, 1081, 0, (-7,-150), (59,-254), (118,-213), (181,-176), (14,-189), (-64,-164), (89,-62), (155,-9), (-63,-83), (-159,-9), 18, -15),
+    # Brake, step back into guard, then let weight and cloth settle separately.
+    (105, 1004, 0, (0,-159), (45,-268), (87,-205), (164,-191), (-18,-207), (-70,-162), (65,-71), (116,-9), (-54,-82), (-114,-9), -3, -6),
+    (115, 921, -9, (-8,-177), (22,-297), (69,-222), (137,-199), (6,-219), (-59,-163), (53,-96), (96,-51), (-83,-91), (-159,-9), -12, 19),
+    (127, 848, 0, (0,-170), (29,-286), (64,-213), (112,-167), (15,-214), (-35,-168), (62,-95), (103,-9), (-56,-83), (-95,-9), -4, 14),
+    (141, 839, 0, (0,-186), (23,-317), (64,-242), (110,-202), (17,-242), (-45,-196), (62,-97), (112,-9), (-56,-95), (-86,-9), -13, -8),
+    (157, 850, 0, (3,-179), (32,-304), (72,-226), (105,-173), (19,-226), (-33,-187), (63,-95), (101,-9), (-58,-91), (-101,-9), -8, 11),
+    (174, 846, 0, (0,-186), (26,-313), (65,-240), (101,-189), (19,-229), (-29,-183), (62,-97), (105,-9), (-55,-96), (-97,-9), -12, 5),
+    (LAST_FRAME, 846, 0, (0,-185), (24,-311), (64,-237), (98,-179), (16,-225), (-31,-190), (62,-97), (105,-9), (-56,-95), (-97,-9), -10, 1),
 )
 BEARER = (
-    (0, 1364, 0, (-8,-207), (6,-369), (41,-274), (110,-235), (-45,-284), (-71,-226), (64,-107), (126,-9), (-70,-109), (-121,-9), 4, 8, -146),
-    (33, 1356, 0, (-8,-217), (3,-383), (44,-284), (115,-239), (-54,-289), (-71,-229), (63,-117), (122,-9), (-68,-118), (-125,-9), 3, 1, -137),
-    (54, 1372, 0, (-22,-205), (-50,-357), (-112,-333), (-84,-401), (5,-304), (-38,-362), (64,-99), (138,-9), (-86,-101), (-141,-9), 19, -14, -143),
-    (59, 1368, -8, (-22,-216), (8,-374), (38,-410), (100,-467), (-5,-415), (39,-466), (67,-109), (135,-9), (-87,-115), (-159,-9), -7, 17, -77),
-    (63, 1342, 0, (-7,-199), (65,-326), (107,-296), (174,-277), (116,-276), (157,-261), (116,-104), (176,-9), (-81,-93), (-147,-9), 17, 15, 2),
-    (68, 1338, 0, (-11,-164), (85,-267), (108,-208), (198,-230), (132,-224), (170,-225), (111,-85), (180,-9), (-88,-84), (-159,-9), 22, -11, 32),
-    (84, 1362, 0, (-6,-171), (76,-297), (111,-236), (181,-209), (128,-260), (164,-222), (113,-93), (154,-9), (-78,-86), (-143,-9), 17, 7, 36),
-    (104, 1392, 0, (0,-204), (67,-355), (121,-285), (155,-232), (103,-301), (129,-251), (106,-103), (145,-9), (-55,-109), (-118,-9), 9, -13, 22),
-    (110, 1445, 0, (-41,-218), (-81,-367), (-60,-285), (22,-271), (-31,-308), (41,-242), (58,-109), (114,-9), (-109,-111), (-159,-9), -28, -21, -17),
-    (117, 1510, -11, (-31,-189), (-101,-337), (-104,-254), (-62,-205), (-49,-302), (-6,-270), (58,-89), (165,-48), (-116,-91), (-171,-9), -23, -32, -49),
-    (132, 1515, 0, (-5,-164), (48,-289), (67,-211), (50,-239), (62,-237), (72,-205), (72,-84), (128,-9), (-67,-75), (-133,-9), 22, 18, 34),
-    (155, 1488, 0, (0,-178), (51,-304), (63,-222), (119,-232), (71,-246), (104,-218), (72,-88), (131,-9), (-65,-85), (-126,-9), 14, -12, 31),
-    (191, 1482, 0, (0,-184), (49,-321), (66,-235), (117,-225), (70,-255), (105,-223), (75,-91), (125,-9), (-65,-88), (-127,-9), 9, 7, 29),
+    # The hammer lags the draw, leads the drop, then pulls the body into the brine.
+    (0, 1364, 0, (-8,-207), (6,-369), (41,-274), (101,-235), (-45,-284), (-73,-238), (64,-107), (126,-9), (-70,-109), (-121,-9), 4, 8, -146),
+    (15, 1331, -5, (-7,-212), (-1,-375), (31,-280), (103,-245), (-45,-290), (-75,-241), (62,-122), (124,-35), (-79,-112), (-98,-4), -1, 13, -151),
+    (26, 1327, 0, (-8,-207), (-19,-371), (27,-287), (85,-232), (-60,-277), (-105,-220), (66,-112), (121,-9), (-69,-109), (-96,-9), 4, -5, -151),
+    (30, 1347, 0, (-18,-204), (-37,-358), (-81,-253), (-115,-298), (-9,-284), (39,-230), (68,-102), (137,-9), (-80,-104), (-120,-9), 12, -9, -148),
+    (33, 1362, 0, (-22,-205), (-48,-355), (-140,-316), (-131,-383), (1,-287), (64,-245), (64,-99), (144,-9), (-86,-101), (-130,-9), 18, -14, -133),
+    (36, 1358, -5, (-22,-216), (8,-363), (19,-421), (106,-419), (-6,-291), (-61,-238), (67,-109), (142,-9), (-87,-107), (-151,-9), -6, 11, -66),
+    (38, 1351, 0, (-10,-208), (48,-349), (76,-409), (152,-387), (66,-265), (109,-224), (100,-105), (166,-9), (-79,-107), (-154,-9), 5, 19, -34),
+    (40, 1342, 0, (-7,-199), (65,-326), (108,-328), (194,-292), (101,-258), (153,-229), (116,-104), (176,-9), (-81,-93), (-147,-9), 17, 15, 2),
+    (44, 1338, 0, (-11,-164), (85,-267), (114,-219), (210,-217), (120,-196), (167,-177), (111,-85), (180,-9), (-88,-84), (-159,-9), 22, -11, 33),
+    (51, 1344, 0, (-6,-162), (89,-267), (121,-203), (202,-215), (110,-196), (157,-163), (114,-86), (179,-9), (-84,-84), (-153,-9), 25, -19, 32),
+    (58, 1373, 0, (-6,-171), (76,-297), (111,-236), (181,-209), (125,-225), (153,-178), (113,-93), (155,-9), (-78,-86), (-125,-18), 17, 4, 28),
+    (69, 1399, -5, (1,-199), (58,-332), (108,-274), (189,-260), (73,-257), (121,-207), (102,-104), (162,-21), (-69,-105), (-105,-9), 7, -12, -1),
+    (76, 1388, 0, (0,-194), (86,-330), (134,-260), (193,-217), (103,-260), (168,-213), (110,-100), (170,-9), (-59,-103), (-117,-9), 13, -4, 13),
+    (83, 1379, 0, (0,-207), (69,-356), (117,-289), (176,-240), (103,-271), (157,-226), (106,-105), (178,-9), (-60,-109), (-126,-9), 6, 12, 15),
+    (87, 1385, 0, (-11,-213), (39,-365), (90,-299), (150,-251), (87,-284), (137,-231), (101,-108), (173,-9), (-70,-104), (-135,-9), -1, 5, 2),
+    (91, 1430, 0, (-28,-216), (-59,-372), (-43,-281), (31,-258), (5,-286), (61,-237), (79,-104), (128,-9), (-96,-111), (-151,-9), -24, -16, -15),
+    (97, 1506, -13, (-38,-199), (-109,-350), (-87,-265), (-32,-207), (-62,-274), (-4,-230), (56,-96), (142,-55), (-121,-91), (-173,-9), -31, -32, -40),
+    (103, 1540, -5, (-26,-182), (-82,-324), (-83,-238), (-41,-198), (-41,-250), (14,-214), (48,-82), (130,-22), (-98,-89), (-177,-9), -16, -16, -49),
+    (112, 1533, 0, (-18,-157), (5,-279), (-2,-205), (45,-169), (65,-210), (118,-171), (69,-73), (124,-9), (-67,-73), (-158,-9), 11, 20, -3),
+    (123, 1512, 0, (-5,-164), (48,-289), (65,-205), (99,-179), (103,-205), (139,-158), (72,-84), (129,-9), (-67,-75), (-137,-9), 22, 18, 27),
+    (139, 1488, 0, (0,-178), (51,-304), (69,-223), (126,-217), (83,-221), (130,-183), (72,-88), (131,-9), (-65,-85), (-126,-9), 14, -12, 31),
+    (154, 1477, 0, (2,-192), (42,-332), (68,-245), (116,-223), (71,-246), (125,-205), (78,-98), (142,-9), (-65,-98), (-115,-9), 4, 12, 26),
+    (175, 1484, 0, (0,-181), (53,-313), (72,-230), (128,-216), (82,-236), (134,-196), (75,-90), (135,-9), (-65,-89), (-122,-9), 10, -6, 31),
+    (LAST_FRAME, 1482, 0, (0,-184), (49,-321), (66,-235), (117,-225), (78,-240), (129,-191), (75,-91), (135,-9), (-65,-88), (-122,-9), 9, 7, 29),
 )
+
+
+def inbetweens(poses):
+    """Sample monotone cubic breakdowns: carry speed through keys, brake at reversals."""
+    def blend(a, b, c, d, dt, left, right, t):
+        if isinstance(b, tuple):
+            return tuple(blend(*p, dt, left, right, t) for p in zip(a, b, c, d))
+        speed = (c-b) / dt
+
+        def tangent(other):
+            return 2*speed*other/(speed+other) if speed*other > 0 else 0
+
+        m0, m1 = tangent((b-a)/left), tangent((d-c)/right)
+        return b + (c-b)*t*t*(3-2*t) + dt*t*(1-t)*(m0*(1-t)-m1*t)
+
+    for i, (b, c) in enumerate(zip(poses, poses[1:])):
+        a, d = poses[max(i-1, 0)], poses[min(i+2, len(poses)-1)]
+        dt = c[0]-b[0]
+        left, right = max(1, b[0]-a[0]), max(1, d[0]-c[0])
+        for f in range(b[0], c[0]):
+            yield (f, *blend(a[1:], b[1:], c[1:], d[1:], dt, left, right, (f-b[0])/dt))
+    yield poses[-1]
 
 
 class Cel:
@@ -136,62 +211,155 @@ class Cel:
         return oval(self.scene, f"{self.actor}-{name}", *self.point(x, y), rx, ry, color,
                     parent=parent, order=self.next_layer())
 
-    def rig(self, name, origins, angles, lengths=None, *, flutter=0):
-        node = self.scene.group(f"{self.actor}-{name}", parent=self.actor, order=self.next_layer())
-        keys(self.scene, node, "x", ((p[0], xy[0]*self.sx) for p, xy in zip(self.poses, origins)))
-        keys(self.scene, node, "y", ((p[0], xy[1]*self.sy) for p, xy in zip(self.poses, origins)))
-        rotation = [(p[0], a*self.sx*self.sy) for p, a in zip(self.poses, angles)]
-        gusts = [(f+(g-f)//2, (a+b)/2 + flutter*sin(f*.21+1.1))
-                 for (f,a), (g,b) in zip(rotation, rotation[1:]) if flutter and g-f > 10]
-        keys(self.scene, node, "rotation", sorted(rotation + gusts))
+    def rig(self, name, origins, angles, lengths=None, *, flutter=0, parent=None, exposures=None):
+        node = self.scene.group(f"{self.actor}-{name}", parent=parent or self.actor, order=self.next_layer())
+        if origins is not None:
+            for axis, component, sign in (("x", 0, self.sx), ("y", 1, self.sy)):
+                if exposures is None:
+                    sampled_keys(self.scene, node, axis, ((p[0], xy[component]*sign) for p, xy in zip(self.poses, origins)))
+                else:
+                    keys(self.scene, node, axis, ((f, round(xy[component]*sign))
+                                                   for f, xy in zip(exposures, origins)), "hold")
+        if exposures is not None and len(angles) == len(exposures):
+            keys(self.scene, node, "rotation", ((f, round(a*self.sx*self.sy))
+                                                 for f, a in zip(exposures, angles)), "hold")
+        else:
+            rotation = ((p[0], a*self.sx*self.sy + flutter*(.7*sin(p[0]*.21+1.1) + .3*sin(p[0]*.43)))
+                        for p, a in zip(self.poses, angles))
+            sampled_keys(self.scene, node, "rotation", rotation)
         if lengths is not None:
-            keys(self.scene, node, "scale", ((p[0], d) for p, d in zip(self.poses, lengths)))
+            sampled_keys(self.scene, node, "scale", ((p[0], d) for p, d in zip(self.poses, lengths)), .006, 3)
         return node
 
     def bone(self, name, starts, ends, length=100):
-        angles, lengths = [], []
-        for (x, y), (u, v) in zip(starts, ends):
-            angle = degrees(atan2(x-u, v-y))
-            if angles:
-                angle = angles[-1] + (angle - angles[-1] + 180) % 360 - 180
-            angles.append(angle)
-            lengths.append(hypot(u-x, v-y) / length)
-        return self.rig(name, starts, angles, lengths)
+        lengths = [hypot(x-u, y-v)/length for (x,y), (u,v) in zip(starts, ends)]
+        return self.rig(name, starts, aiming((u-x, v-y) for (x,y), (u,v) in zip(starts, ends)), lengths)
 
 
-def limb(cel, prefix, points, palette, leg=False, rear=False):
+def aiming(vectors):
+    angles = []
+    for x, y in vectors:
+        angle = degrees(atan2(-x, y))
+        if angles:
+            angle = angles[-1] + (angle - angles[-1] + 180) % 360 - 180
+        angles.append(angle)
+    return angles
+
+
+def leg(cel, prefix, points, palette, rear=False):
     start, joint, end = points
     shadow, tint, lit, rim = palette
-    upper = cel.bone(prefix + ("-thigh" if leg else "-sleeve"), start, joint)
-    w = 39 if leg else 29
+    upper = cel.bone(prefix+"-thigh", start, joint)
+    w = 39
     cel.draw(upper, prefix+"-fold", shadow if rear else tint, (-w,-13),
              (4,-25,w,-7), (w+8,38,w-9,67), (w-8,102), (-w+9,109), (-w-12,38,-w,-13), edge=(INK, 6))
     cel.draw(upper, prefix+"-seam", tint if rear else lit, (-w+5,3), (4,-5,w-4,2),
              (w-5,36,w-14,66), (-w+11,84), (-w+22,35), (-w+9,53))
-    lower = cel.bone(prefix + ("-shin" if leg else "-forearm"), joint, end)
-    if leg:
-        leather = "34334b" if rear else "463449"
-        cel.draw(lower, prefix+"-gaiter", leather, (-31,-14), (30,-11), (29,39,19,89),
-                 (21,100), (-20,102), (-22,80), (-32,37), edge=(INK, 6))
-        cel.draw(lower, prefix+"-boot-flare", lit if not rear else tint, (-25,-5), (24,-4), (21,31), (-28,39))
-        toes = cel.rig(prefix+"-foot", end, [0 if y >= -10 else (24 if rear else -22) for _, y in end])
-        cel.draw(toes, prefix+"-shoe", leather, (-19,-24), (20,-23), (24,-7,33,-6),
-                 (54,-2,51,12), (3,13), (-7,10), (-20,11), (-24,2), edge=(INK, 6))
-        cel.draw(toes, prefix+"-sole", None, (-20,5), (3,7,51,7), edge=(rim, 4))
-    else:
-        cel.draw(lower, prefix+"-gauntlet", shadow if rear else tint, (-25,-10), (24,-9), (19,63),
-                 (16,84,9,98), (-14,96), (-24,52), edge=(INK, 6))
-        cel.draw(lower, prefix+"-cuff", lit, (-23,49), (20,43), (17,62), (-20,68), edge=(INK, 3))
-        hand = cel.scene.group(f"{cel.actor}-{prefix}-closed-hand", parent=lower, order=400)
-        cel.draw(hand, prefix+"-fist", "b76a60" if rear else "e39372", (-14,78),
-                 (6,73,17,88), (20,111,-5,116), (-23,112,-25,95), (-14,78), edge=(INK, 5))
-        cel.draw(hand, prefix+"-knuckles", None, (-16,94), (-6,87,11,93), edge=("ffd1a2", 3))
-        if prefix == "leading" and palette == ORANGE:
-            keys(cel.scene, hand, "opacity", [(0,1),(105,0),(124,1)], "hold")
-            palm = cel.draw(lower, "salt-throwing-palm", "ffd0a4", (-14,82), (-26,91), (-31,107),
-                            (-26,111), (-15,102), (-20,123), (-12,126), (-4,110), (0,128), (8,128),
-                            (8,109), (19,119), (25,116), (15,94), (14,80), edge=(INK, 4))
-            gate(cel.scene, palm, 105, 124)
+    lower = cel.bone(prefix+"-shin", joint, end)
+    leather = "34334b" if rear else "463449"
+    cel.draw(lower, prefix+"-gaiter", leather, (-31,-14), (30,-11), (29,39,19,89),
+             (21,100), (-20,102), (-22,80), (-32,37), edge=(INK, 6))
+    cel.draw(lower, prefix+"-boot-flare", lit if not rear else tint, (-25,-5), (24,-4), (21,31), (-28,39))
+    toes = cel.rig(prefix+"-foot", end, [max(0, min(1, (-9-y)/24))*(24 if rear else -22) for _, y in end])
+    cel.draw(toes, prefix+"-shoe", leather, (-19,-24), (20,-23), (24,-7,33,-6),
+             (54,-2,51,12), (3,13), (-7,10), (-20,11), (-24,2), edge=(INK, 6))
+    cel.draw(toes, prefix+"-sole", None, (-20,5), (3,7,51,7), edge=(rim, 4))
+
+
+def arm_layout(shoulder, guide, wrist, upper, lower):
+    """Bound the reach; use the elbow guide to choose bend and screen foreshortening."""
+    sx, sy = shoulder
+    x, y = wrist[0]-sx, wrist[1]-sy
+    distance = hypot(x, y)
+    dx, dy = (x/distance, y/distance) if distance else (0, 1)
+    bend = dx*(guide[1]-sy) - dy*(guide[0]-sx)
+    bend = max(-1, min(1, bend/24))
+    reach = max((upper+lower)*(.77-.15*abs(bend)), min((upper+lower)*.989, distance))
+    along = (reach*reach + upper*upper - lower*lower)/(2*reach)
+    rise = sqrt(upper*upper - along*along)*bend
+    return (dx*along-dy*rise, dy*along+dx*rise), (dx*reach, dy*reach)
+
+
+def ink_arm(cel, root, prefix, f, end, elbow, wrist, palette, shoulder_width, rear):
+    """One closed shoulder-to-wrist drawing, with tangents carried around the elbow."""
+    ex, ey = elbow
+    wx, wy = wrist
+    a, b = hypot(ex, ey), hypot(wx-ex, wy-ey)
+    u, v = (ex/a, ey/a), ((wx-ex)/b, (wy-ey)/b)
+    tx, ty = u[0]+v[0], u[1]+v[1]
+    length = hypot(tx, ty)
+    tangent = tx/length, ty/length
+    turn = u[0]*v[1]-u[1]*v[0]
+    shadow, mid, *_ = palette
+
+    def at(point, axis, advance, across):
+        x, y = point
+        dx, dy = axis
+        return round(x+dx*advance-dy*across), round(y+dy*advance+dx*across)
+
+    s, e, w = (0, 0), elbow, wrist
+    sides = []
+    for side in (1, -1):
+        # The inside gathers at the bend; the outside rolls over the point of the elbow.
+        joint_width = 20 + 7*max(0, side*turn) - 2*max(0, -side*turn)
+        sides.append((at(s, u, 0, side*shoulder_width), at(s, u, a*.44, side*(shoulder_width+3)),
+                      at(e, tangent, 0, side*joint_width), at(e, tangent, a*.27, side*joint_width),
+                      at(e, tangent, -a*.30, side*joint_width), at(w, v, -b*.45, side*17),
+                      at(w, v, 2, side*12)))
+    p, q = sides
+    outline = cel.draw(root, f"{prefix}-outline-{f}", shadow if rear else mid, p[0],
+                       (*p[1], *p[4], *p[2]), (*p[3], *p[5], *p[6]), q[6],
+                       (*q[5], *q[3], *q[2]), (*q[4], *q[1], *q[0]),
+                       (*at(s, u, -29, 0), *p[0]), edge=(INK, 6))
+    gate(cel.scene, outline, f, end)
+    return v
+
+
+def arm(cel, prefix, neck, pelvis, guides, wrists, palette, *, rear=False, bearer=False):
+    # Evaluate the attachment in the jacket's frame; its scale and lean also move the shoulder.
+    shoulder_x = (1 if rear else -1)*(38 if bearer else 30)
+    shoulders = [(x + ((v-y)*shoulder_x + (u-x)*16)/132, y + (-(u-x)*shoulder_x + (v-y)*16)/132)
+                 for (x,y), (u,v) in zip(neck, pelvis)]
+    root = cel.rig(prefix+"-shoulder", shoulders, [0]*len(shoulders))
+    # V3 holds static paths, so save the densest drawings for the swing and counter.
+    frames = [*range(0, 30, 3), *range(30, 36, 2), *range(36, 46), *range(46, 82, 2),
+              *range(82, 96), *range(96, 138, 2), *range(138, LAST_FRAME+1, 4)]
+    hands, directions, upper = [], [], []
+    for f, end in zip(frames, frames[1:]+[LAST_FRAME+1]):
+        elbow, wrist = arm_layout(shoulders[f], guides[f], wrists[f], 92 if bearer else 84, 78 if bearer else 73)
+        vx, vy = ink_arm(cel, root, prefix, f, end, elbow, wrist, palette, 29 if bearer else 24, rear)
+        hands.append((wrist[0]+11*vx, wrist[1]+11*vy))
+        directions.append((vx, vy))
+        upper.append(elbow)
+    plane = cel.rig(prefix+"-shoulder-plane", None, aiming(upper), parent=root, exposures=frames)
+    cel.draw(plane, prefix+"-cloth-light", palette[1 if rear else 2], (-13,0),
+             (-24,21,-14,40), (-6,49), (2,21,6,3), (-7,-7,-13,0))
+    return root, frames, hands, aiming(directions)
+
+
+def hand(cel, prefix, arm_pose, *, rear=False, throws=False, grip=None):
+    shoulder, frames, positions, angles = arm_pose
+    if grip is not None:
+        rig = cel.scene.group(f"{cel.actor}-{prefix}-grip", parent=grip, order=cel.next_layer())
+        # The shaft runs along local X underneath these closed fingers. Share its exact pivot and roll.
+        cel.draw(rig, prefix+"-grip-fingers", "dc936e", (-16,-13), (-8,-22,8,-21,13,-13),
+                 (21,-9,19,6), (17,16,7,16), (-2,20,-13,13), (-20,9,-19,-5,-16,-13), edge=(INK, 5))
+        cel.draw(rig, prefix+"-thumb", "f4bc92", (-14,-8), (-11,-18,3,-16,7,-10),
+                 (11,-6,7,-2), (-1,-8,-10,0), edge=("965e5b", 3))
+        cel.draw(rig, prefix+"-grip-fold", None, (12,-3), (4,1,12,10), edge=("965e5b", 3))
+        return
+    rig = cel.rig(prefix+"-hand", positions, angles, parent=shoulder, exposures=frames)
+    fist = cel.draw(rig, prefix+"-fist", "b76a60" if rear else "e39372", (-12,-14),
+                    (6,-20,15,-8), (21,11,6,16), (-4,22,-17,13), (-22,2,-12,-14), edge=(INK, 5))
+    gleam = cel.draw(rig, prefix+"-knuckles", None, (-13,1), (-6,-7,10,-3), edge=("ffd1a2", 3))
+    if throws:
+        start, stop = CAST-2, CONTACT+13
+        for node in (fist, gleam):
+            keys(cel.scene, node, "opacity", [(0,1),(start,0),(stop,1)], "hold")
+        palm = cel.draw(rig, "salt-throwing-palm", "ffd0a4", (-11,-16), (-22,-7), (-26,8),
+                        (-20,12), (-11,4), (-16,22), (-9,25), (-2,10), (0,27), (7,27),
+                        (8,10), (17,20), (24,15), (14,-4), (12,-16), edge=(INK, 4))
+        gate(cel.scene, palm, start, stop)
 
 
 def face(cel, head, pony, bearer, palette):
@@ -219,7 +387,7 @@ def face(cel, head, pony, bearer, palette):
     cel.draw(head, "cheek-light", "ffe0ae", (31,-45), (49,-52), (58,-48), (47,-41))
     lips = cel.draw(head, "lips", None, (51,-29), (60,-34,66,-28), edge=(INK, 3))
     breath = cel.draw(head, "sharp-breath", INK, (46,-28), (58,-41,65,-31), (63,-21), (54,-25), (46,-28))
-    start, end = (108,129) if bearer else (104,119)
+    start, end = (CONTACT, CONTACT+19) if bearer else (CAST-2, CONTACT+11)
     keys(cel.scene, lips, "opacity", [(0,1),(start,0),(end,1)], "hold")
     gate(cel.scene, breath, start, end)
     if bearer:
@@ -243,11 +411,12 @@ def fighter(scene, camera, name, poses, palette, *, bearer=False, reflected=Fals
     cel = Cel(scene, root, sx, sy, poses)
     shadow, mid, lit, rim = palette
     size = 1.08 if bearer else 1
-    keys(scene, root, "x", ((p[0], p[1]) for p in poses))
-    keys(scene, root, "y", ((p[0], WATERLINE + sy*p[2]) for p in poses))
+    sampled_keys(scene, root, "x", ((p[0], p[1]) for p in poses))
+    sampled_keys(scene, root, "y", ((p[0], WATERLINE + sy*p[2]) for p in poses))
     keys(scene, root, "scale", [(0, size)])
     if reflected:
-        keys(scene, root, "opacity", [(0,.31),(60,.27),(70,.21),(90,.32),(116,.23),(151,.31)])
+        keys(scene, root, "opacity", [(0,.31),(HAMMER_MISS,.28),(HAMMER_LAND+5,.21),
+                                     (67,.32),(CONTACT+5,.23),(136,.31)])
     pelvis, neck, ne, nf, fe, ff, nk, na, fk, fa = [list(p[i] for p in poses) for i in range(3, 13)]
     offset = lambda points, dx, dy: [(x+dx, y+dy) for x, y in points]
     scarf = cel.rig("wind-scarf", neck, [p[14] for p in poses], flutter=9*sx*sy)
@@ -256,9 +425,10 @@ def fighter(scene, camera, name, poses, palette, *, bearer=False, reflected=Fals
                  (-35,dy-30,-102,dy+15,-length,dy-42), (-length+29,dy-3,-length-10,dy+9),
                  (-96,dy+13,-68,dy+49,0,dy+21), edge=(INK, 5))
         cel.draw(scarf, f"scarf-rim-{i}", None, (-19,dy), (-92,dy+9,-145,dy-12,-length+19,dy-25), edge=(lit, 4))
-    limb(cel, "trailing-leg", (offset(pelvis,-20,2), fk, fa), palette, leg=True, rear=True)
-    limb(cel, "trailing-arm", (offset(neck,31,13), fe, ff), palette, rear=True)
-    limb(cel, "leading-leg", (offset(pelvis,17,5), nk, na), palette, leg=True)
+    leg(cel, "trailing-leg", (offset(pelvis,-20,2), fk, fa), palette, rear=True)
+    far_arm = arm(cel, "trailing-arm", neck, pelvis, fe, ff, palette, rear=True, bearer=bearer)
+    hand(cel, "trailing-arm", far_arm, rear=True)
+    leg(cel, "leading-leg", (offset(pelvis,17,5), nk, na), palette)
     torso = cel.bone("torso", neck, pelvis, 132)
     w = 70 if bearer else 52
     cel.draw(torso, "jacket", mid, (-w,14), (-49,-14,35,-19,w,8), (w-12,54,32,96), (54,140),
@@ -274,13 +444,17 @@ def fighter(scene, camera, name, poses, palette, *, bearer=False, reflected=Fals
     if not bearer:
         cel.draw(torso, "dispatch-pouch", "793842", (-56,71), (-21,76), (-23,116), (-60,123), (-65,108), edge=(INK, 5))
         cel.draw(torso, "dispatch-flap", "ed995a", (-58,75), (-22,77), (-27,93), (-61,97))
-    pony = cel.rig("hair-in-wind", offset(neck,3,-12), [p[13]+p[14]*.57 for p in poses], flutter=-5*sx*sy)
-    head = cel.rig("face", offset(neck,3,-12), [p[13] for p in poses])
+    head_anchor = cel.rig("head-anchor", offset(neck,3,-12), [0]*len(poses))
+    pony = cel.rig("hair-in-wind", None, [p[13]+p[14]*.57 for p in poses], flutter=-5*sx*sy, parent=head_anchor)
+    head = cel.rig("face", None, [p[13] for p in poses], parent=head_anchor)
     face(cel, head, pony, bearer, palette)
     cel.draw(head, "collar", shadow, (-47,9), (-21,17,26,4), (35,18), (5,41), (-40,36), (-52,27), edge=(INK, 5))
     cel.draw(head, "collar-rim", None, (-45,18), (-3,27,25,14), edge=(lit, 5))
+    near_arm = arm(cel, "leading", neck, pelvis, ne, nf, palette, bearer=bearer)
+    hammer = None
     if bearer:
-        hammer = cel.rig("wind-hammer", nf, [p[15] for p in poses])
+        shoulder, frames, positions, _ = near_arm
+        hammer = cel.rig("wind-hammer", positions, [p[15] for p in poses], parent=shoulder, exposures=frames)
         cel.draw(hammer, "haft", "385865", (-52,-11), (330,-10), (332,12), (-51,13), edge=(INK, 7))
         cel.draw(hammer, "haft-inlay", None, (-43,-5), (300,-5), edge=("adf4d2", 5))
         cel.draw(hammer, "hammer-shell", "2d6271", (250,-70), (319,-89), (380,-58), (390,48),
@@ -289,15 +463,22 @@ def fighter(scene, camera, name, poses, palette, *, bearer=False, reflected=Fals
         cel.draw(hammer, "hammer-endcap", "b9f5d4", (348,-56), (377,-56), (386,44), (341,77), (336,2), edge=("314e61", 5))
         cel.draw(hammer, "hammer-coil", None, (265,37), (239,-1,291,-52,327,-22),
                  (354,12,298,54,282,23), (268,1,302,-15,310,6), edge=("b9f5d4", 7))
-    limb(cel, "leading", (offset(neck,-30,17), ne, nf), palette)
+    hand(cel, "leading", near_arm, throws=not bearer, grip=hammer)
 
 
 def effects(scene, camera):
     rng = Random(113)
     air = scene.group("air-drawn-in-salt", parent=camera, order=4)
-    miss = contour(scene, "hammer-afterimage", "a5ffebc9", (1478,213), (1169,231,866,488,833,745),
-                   (882,644,1002,480,1102,401), (1193,306,1336,241,1478,213), parent=air)
-    gate(scene, miss, 61, 66)
+    # Expose the trail in sections behind the head, never ahead of the impact.
+    high = contour(scene, "hammer-afterimage", "a5ffeb8c", (1417,-2), (1153,-29,959,67,818,322),
+                   (936,190,1102,19,1417,-2), parent=air)
+    gate(scene, high, HAMMER_MISS-1, HAMMER_MISS+1)
+    middle = contour(scene, "hammer-afterimage-middle", "a5ffebac", (1021,71), (853,165,764,387,798,557),
+                     (815,400,897,216,1021,71), parent=air)
+    gate(scene, middle, HAMMER_MISS+1, HAMMER_MISS+3)
+    low = contour(scene, "hammer-afterimage-low", "a5ffeba2", (864,221), (771,368,751,588,825,746),
+                  (797,602,784,447,864,221), parent=air)
+    gate(scene, low, HAMMER_MISS+3, HAMMER_LAND+1)
     shock = scene.group("hammer-impact-in-brine", parent=air, pivot=(836,753), order=2)
     for i, (rx, ry) in enumerate(((102,16),(158,23),(204,29))):
         contour(scene, f"brine-ring-{i}", None, (836-rx,753), (836-rx,753-ry,836+rx,753-ry,836+rx,753),
@@ -305,22 +486,23 @@ def effects(scene, camera):
     for i, (dx, dy) in enumerate(((-190,-89),(-138,-119),(-74,-95),(58,-133),(145,-106),(196,-57))):
         contour(scene, f"brine-fan-{i}", "e5fff0c8", (836+dx*.17,751), (836+dx*.56,742+dy*.34,836+dx,751+dy),
                 (836+dx*.79,766+dy*.37,836+dx*.53,757), (836+dx*.30,763), parent=shock, order=1)
-    keys(scene, shock, "scale", [(67,.44),(72,.94),(87,1.47)], "ease_out")
-    keys(scene, shock, "opacity", [(67,0),(68,1),(72,.83),(87,0)], "linear")
+    keys(scene, shock, "scale", [(HAMMER_LAND,.44),(HAMMER_LAND+4,.94),(HAMMER_LAND+18,1.47)], "ease_out")
+    keys(scene, shock, "opacity", [(HAMMER_LAND-1,0),(HAMMER_LAND,1),(HAMMER_LAND+4,.83),(HAMMER_LAND+18,0)], "linear")
     for i in range(15):
         # Thin asymmetrical streaks, biased toward the moving cel, not the screen edge.
         x, y = rng.randrange(350, 800), rng.randrange(432, 747)
         w = rng.randrange(105, 520)
         streak = contour(scene, f"crossing-streak-{i}", "fff1cbbd", (x,y), (x+w,y-11),
                          (x+w*.66,y+3), parent=air, order=1)
-        gate(scene, streak, 62+i%3, 66+i%4)
-    for i, (start, x, y, run) in enumerate(((61,496,753,188),(65,768,745,267),(70,936,759,208),(138,874,754,126))):
+        gate(scene, streak, HAMMER_MISS+i%3, HAMMER_LAND+i%4)
+    for i, (start, x, y, run) in enumerate(((HAMMER_MISS,496,753,188),(42,768,745,267),
+                                            (47,936,759,208),(115,880,754,126))):
         tail = contour(scene, f"skid-wake-{i}", "ffebce9c", (x+run,y), (x+run*.5,y-1,x,y-28),
                        (x+run*.21,y-12,x-38,y-13), (x+run*.34,y+6,x+run,y), parent=air, order=1)
         keys(scene, tail, "x", [(start,0),(start+12,-84)], "ease_out")
         keys(scene, tail, "opacity", [(start-1,0),(start,.93),(start+13,0)], "linear")
-    for name, start, x, y, color in (("hammer-spray", 68, 877, 754, "d6fff0"),
-                                     ("counter-spray", 108, 1188, 434, "fff1bc")):
+    for name, start, x, y, color in (("hammer-spray", HAMMER_LAND, 877, 754, "d6fff0"),
+                                     ("counter-spray", CAST+1, 1258, 437, "fff1bc")):
         group = scene.group(name, parent=air, order=3)
         keys(scene, group, "opacity", [(0,0),(start-1,0),(start,1),(start+8,.79),(start+27,0)], "linear")
         for j in range(23):
@@ -338,36 +520,39 @@ def effects(scene, camera):
             (1202,467,1213,480,1165,550), (1073,691,999,798,780,750), parent=wave, order=1)
     contour(scene, "salt-wave-rim", None, (864,666), (1043,625,1036,453,1215,393),
             edge=("fff9df", 8), parent=wave, order=2)
-    keys(scene, wave, "scale", [(104,.24),(108,.80),(110,1.17),(118,1.37),(127,1.55)], "ease_out")
-    keys(scene, wave, "opacity", [(103,0),(104,.45),(108,.91),(111,1),(124,0)], "linear")
+    keys(scene, wave, "scale", [(CAST-2,.28),(CAST,.76),(CONTACT,1.17),(CONTACT+7,1.37),(CONTACT+14,1.55)], "ease_out")
+    keys(scene, wave, "opacity", [(CAST-2,0),(CAST,.78),(CONTACT,.94),(CONTACT+2,.82),(CONTACT+12,0)], "linear")
     burst = contour(scene, "contact-star", "fffde1", (1329,439), (1195,324), (1354,400), (1375,267),
                     (1393,405), (1630,302), (1442,439), (1524,500), (1402,468), (1350,606),
                     (1364,474), (1207,526), parent=air, order=7, pivot=(1380,438))
-    keys(scene, burst, "scale", [(110,1.22),(112,.84),(114,.39)], "ease_out")
-    gate(scene, burst, 110, 114)
-    flash = scene.shape("contact-flash", rect((-650,-550), (3220,2180), fill=rgba("fff1c6d9")), parent=camera, order=20)
-    keys(scene, flash, "opacity", [(0,0),(110,1),(111,.27),(112,.08),(113,0)], "hold")
+    keys(scene, burst, "scale", [(CONTACT,1.02),(CONTACT+1,.74),(CONTACT+4,.34)], "ease_out")
+    gate(scene, burst, CONTACT, CONTACT+4)
+    flash = scene.shape("contact-flash", rect((-650,-550), (3220,2180), fill=rgba("fff1c6a6")), parent=camera, order=20)
+    keys(scene, flash, "opacity", [(0,0),(CONTACT,1),(CONTACT+1,.22),(CONTACT+2,0)], "hold")
     for i in range(19):
         x, y = rng.randrange(-200, 2000), rng.randrange(550, 1030)
         dust = oval(scene, f"drifting-salt-{i}", x, y, rng.randrange(6,24), 2, "fff3cd61", parent=air, order=-1)
-        keys(scene, dust, "x", [(0,0),(191,-235-i*8)], "linear")
-        keys(scene, dust, "y", [(0,0),(98,18*sin(i)),(191,-8)], "linear")
+        keys(scene, dust, "x", [(0,0),(LAST_FRAME,-235-i*8)], "linear")
+        keys(scene, dust, "y", [(0,0),(98,18*sin(i)),(LAST_FRAME,-8)], "linear")
 
 
 def build() -> SceneGraph:
     """Build editable vector paths, nested groups and frame-aligned motion tracks."""
-    scene = SceneGraph(WIDTH, HEIGHT, duration=8, fps=FPS)
+    scene = SceneGraph(WIDTH, HEIGHT, duration=DURATION, fps=FPS)
     camera = scene.group("camera", pivot=(960, 550))
-    camera_poses = ((0,0,8,1.03),(32,-18,18,1.12),(54,-35,42,1.12),(60,-7,9,1.02),
-                    (68,9,-12,1.08),(70,-16,14,1.09),(75,4,0,1.07),(101,-62,40,1.25),
-                    (108,-99,53,1.31),(110,-124,68,1.37),(112,-85,41,1.29),(116,-111,57,1.28),
-                    (125,-91,54,1.24),(150,-82,25,1.08),(191,-54,10,1.02))
+    camera_poses = ((0,0,8,1.03),(24,-9,18,1.09),(34,-8,58,.94),(36,-8,67,.94),(40,-1,4,1.02),
+                    (HAMMER_LAND,9,-12,1.08),(46,-16,14,1.09),(51,4,0,1.08),(69,-51,35,1.20),
+                    (83,-76,47,1.24),(CONTACT,-116,62,1.32),(92,-83,40,1.27),(98,-124,55,1.26),
+                    (108,-94,53,1.24),(131,-76,24,1.10),(LAST_FRAME,-54,10,1.02))
+    camera_samples = tuple(inbetweens(camera_poses))
     for column, channel in enumerate(("x", "y", "scale"), start=1):
-        keys(scene, camera, channel, ((p[0],p[column]) for p in camera_poses))
+        sampled_keys(scene, camera, channel, ((p[0],p[column]) for p in camera_samples),
+                     .002 if channel == "scale" else .6, 3 if channel == "scale" else 2)
     backdrop(scene, camera)
     for name, poses, palette, bearer in (("courier", COURIER, ORANGE, False), ("hammer-bearer", BEARER, TEAL, True)):
-        fighter(scene, camera, name+"-reflection", poses, palette, bearer=bearer, reflected=True)
-        fighter(scene, camera, name, poses, palette, bearer=bearer)
+        samples = tuple(inbetweens(poses))
+        fighter(scene, camera, name+"-reflection", samples, palette, bearer=bearer, reflected=True)
+        fighter(scene, camera, name, samples, palette, bearer=bearer)
     effects(scene, camera)
     return scene
 
