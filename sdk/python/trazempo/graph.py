@@ -106,8 +106,34 @@ class _Nodes:
         self._insert({node_id: node})
         return node_id
 
+    def leg(self, node_id: str, *, parent: str, hip_offset: _Point, lengths: _Point,
+            bend: str, order: int = 0) -> str:
+        """Add a fixed-length leg directly under its hip and return its ID.
+
+        The hip offset is hip-local. Thigh/shin lengths and the ankle target use
+        the hip parent's frame (scene coordinates for a root hip). Use
+        set_leg_targets to place the ankle; until then X and Y default to zero.
+        Direct children use the upper, forearm, and wrist sockets.
+        """
+        leg = self.arm(node_id, parent=parent, shoulder=hip_offset, lengths=lengths,
+                       bend=bend, order=order)
+        self._nodes[leg]["parent_space_target"] = True
+        return leg
+
+    def set_leg_targets(self, node_id: str, keys: Iterable[tuple[float, _Point, object]]) -> None:
+        """Replace both target tracks with (seconds, (x, y), outgoing curve) keys."""
+        if not self._nodes[node_id].get("parent_space_target"):
+            raise ValueError(f"node {node_id!r} is not a leg")
+        x_keys: list[_Key] = []
+        y_keys: list[_Key] = []
+        for seconds, (x, y), curve in keys:
+            x_keys.append((seconds, x, curve))
+            y_keys.append((seconds, y, curve))
+        self.set_keyframes(node_id, "x", x_keys)
+        self.set_keyframes(node_id, "y", y_keys)
+
     def set_socket(self, node_id: str, socket: str) -> None:
-        """Attach a direct arm child to the upper, forearm, or wrist frame."""
+        """Attach a direct arm/leg child to the upper, forearm, or wrist frame."""
         self._nodes[node_id]["socket"] = socket
 
     def set_deform(self, node_id: str, anchors: Iterable[str], *,
