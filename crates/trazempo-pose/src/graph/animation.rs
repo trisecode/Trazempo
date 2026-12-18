@@ -1,9 +1,10 @@
-use super::{Graph, GraphError, Node};
+use super::{ArmSample, Graph, GraphError, Node};
 use crate::{
-    Point,
     timeline::{Channel, Curve},
+    Point,
 };
-use serde::{Deserialize, Deserializer, de};
+use serde::{de, Deserialize, Deserializer};
+use std::collections::BTreeMap;
 
 const MAX_KEYS: usize = 256;
 const PIXELS: f64 = 10_000.;
@@ -190,25 +191,37 @@ pub struct SampledNode<'a> {
 }
 
 impl Graph {
+    /// Sample one arm in its parent frame (its inherited socket frame, if any).
+    /// Returns `None` for a missing node or a node without an arm.
+    pub fn sample_arm(&self, id: &str, seconds: f64) -> Result<Option<ArmSample>, GraphError> {
+        let progress = self.sample_progress(seconds)?;
+        let Some(node) = self.node(id) else {
+            return Ok(None);
+        };
+        node.arm()
+            .map(|arm| arm.sample(id, self.sample_local_motion(node, progress).0))
+            .transpose()
+    }
+
     /// Sample in draw order, independently of earlier samples. Finite seconds
-    /// outside the scene hold its endpoints; unrepresentable world matrices
-    /// fail the entire sample before any data is returned to the renderer.
+    /// outside the scene hold its endpoints; unrepresentable arm poses or world
+    /// matrices fail the entire sample before data is returned to the renderer.
     pub fn sample(&self, seconds: f64) -> Result<Vec<SampledNode<'_>>, GraphError> {
-        if !seconds.is_finite() {
-            return Err(GraphError::Invalid("sample time must be finite".into()));
-        }
-        let progress = seconds.clamp(0., self.duration) / self.duration;
+        let progress = self.sample_progress(seconds)?;
         let mut sampled: Vec<SampledNode<'_>> = Vec::with_capacity(self.draw_order.len());
+        let mut arms = BTreeMap::new();
         for entry in &self.draw_order {
             let node = &self.nodes[entry.index];
-            let (local_transform, local_opacity) = NodeMotion::sample(
-                node.motion(),
-                self.edits.get(node.id()),
-                node.pivot(),
-                progress,
-            );
+            let (mut local_transform, local_opacity) = self.sample_local_motion(node, progress);
+            if let Some(arm) = node.arm() {
+                arms.insert(sampled.len(), arm.sample(node.id(), local_transform)?);
+            }
             let (world_transform, world_opacity) = match entry.parent {
                 Some(index) => {
+                    if let Some(socket) = node.socket() {
+                        // Validation requires this parent to be an arm controller.
+                        local_transform = socket.transform(arms[&index]).compose(local_transform);
+                    }
                     let parent = &sampled[index];
                     (
                         parent.world_transform.compose(local_transform),
@@ -233,5 +246,21 @@ impl Graph {
             });
         }
         Ok(sampled)
+    }
+
+    fn sample_progress(&self, seconds: f64) -> Result<f64, GraphError> {
+        if !seconds.is_finite() {
+            return Err(GraphError::Invalid("sample time must be finite".into()));
+        }
+        Ok(seconds.clamp(0., self.duration) / self.duration)
+    }
+
+    fn sample_local_motion(&self, node: &Node, progress: f64) -> (Transform, f64) {
+        NodeMotion::sample(
+            node.motion(),
+            self.edit_motion(node.id()),
+            node.pivot(),
+            progress,
+        )
     }
 }

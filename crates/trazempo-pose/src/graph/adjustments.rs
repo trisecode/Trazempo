@@ -1,6 +1,7 @@
 use super::{
-    Graph, GraphError, edits,
+    arm, edits,
     keys::{Change, KeyEdit},
+    Graph, GraphError,
 };
 use crate::timeline::Channel;
 use std::sync::Arc;
@@ -25,6 +26,11 @@ impl Graph {
     /// The receiver and the filesystem are unchanged.
     pub fn with_adjustments(&self, bytes: Option<&[u8]>) -> Result<Self, GraphError> {
         let edits = bytes.map(edits::parse).transpose()?.unwrap_or_default();
+        for (id, motion) in &edits {
+            if self.node(id).is_some_and(|node| node.arm().is_some()) {
+                arm::validate_motion(id, motion)?;
+            }
+        }
         Ok(Self {
             canvas: self.canvas,
             duration: self.duration,

@@ -2,6 +2,7 @@
 
 mod adjustments;
 mod animation;
+mod arm;
 mod edits;
 mod font;
 mod keys;
@@ -9,12 +10,13 @@ mod shapes;
 
 pub use adjustments::AdjustmentProperty;
 pub use animation::{NodeMotion, SampledNode, Transform};
+pub use arm::{Arm, ArmSample, Socket};
 pub use shapes::{Geometry, PathCommand, Shape, Stroke, TextAlign};
 
 use crate::Point;
 use serde::{
+    de::{value::MapAccessDeserializer, MapAccess, Visitor},
     Deserialize, Deserializer,
-    de::{MapAccess, Visitor, value::MapAccessDeserializer},
 };
 use std::{
     collections::BTreeMap,
@@ -85,9 +87,13 @@ pub struct Node {
     motion: Option<Object<NodeMotion>>,
     #[serde(default, deserialize_with = "animation::present")]
     shape: Option<Shape>,
+    #[serde(default, deserialize_with = "animation::present")]
+    arm: Option<Object<Arm>>,
+    #[serde(default, deserialize_with = "animation::present")]
+    socket: Option<Socket>,
 }
 
-// The pivot, motion, and shape decoders reject NaN; Node exposes no mutation.
+// Validation rejects non-finite numbers; Node exposes no mutation.
 impl Eq for Node {}
 
 impl Node {
@@ -111,6 +117,14 @@ impl Node {
     /// An optional vector shape drawn before the node's children.
     pub fn shape(&self) -> Option<&Shape> {
         self.shape.as_ref()
+    }
+    /// An optional arm driven by this node's X/Y target.
+    pub fn arm(&self) -> Option<&Arm> {
+        self.arm.as_ref().map(|Object(arm)| arm)
+    }
+    /// The arm frame this node inherits from its direct parent, if any.
+    pub fn socket(&self) -> Option<Socket> {
+        self.socket
     }
 }
 
@@ -214,6 +228,7 @@ impl Graph {
         let draw_order = draw_entries(&nodes)?;
         for node in &nodes {
             animation::validate(node)?;
+            arm::validate(node, &nodes)?;
         }
         Ok(Self {
             canvas,

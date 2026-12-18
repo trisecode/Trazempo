@@ -81,6 +81,8 @@ This graph traverses `actor`, `hand`, then `title`, regardless of the order in t
 | `nodes[].pivot` | Optional `[x, y]` in node-local pixels, each −10,000 to 10,000 inclusive. Defaults to `[0, 0]`. |
 | `nodes[].motion` | Optional object with channels `x`, `y`, `rotation`, `scale`, and `opacity`. Each channel is optional. |
 | `nodes[].shape` | Optional vector shape, drawn before its children. A node without a shape can still transform and fade its subtree. |
+| `nodes[].arm` | Optional [two-link arm controller](#two-link-arm-controls) on a node without a shape. |
+| `nodes[].socket` | Optional `"upper"`, `"forearm"`, or `"wrist"` frame inherited from a direct `arm` parent. |
 
 All other fields are required, including `parent` on roots. Omit optional fields rather than setting them to `null`. Unknown and duplicate fields, positional arrays in place of objects, trailing values, and malformed JSON are rejected. The UTF-8 document is limited to 1 MiB (1,048,576 bytes), including whitespace. The node limit also bounds hierarchy depth; neither loading nor sampling recurses through parent links.
 
@@ -101,6 +103,26 @@ Curves can overshoot their key values. At sampling, negative scale is clamped to
 
 Finite times outside the scene hold the first or last scene sample. Non-finite sample times, or a world matrix outside the finite `f32` range (for example, from multiplying large scales down a chain), reject the whole sample with `GraphError::Invalid`. Composition itself is in `f64`.
 
+## Two-link arm controls
+
+Add `arm` to a group, animate its `x` and `y` as the wrist **target**, then attach shapes or groups as direct socket children. This is optional in graph version 3; no migration or extra ID references are needed.
+
+```json
+[
+  {
+    "id": "actor--arm", "parent": null, "order": 0,
+    "arm": { "shoulder": [20, 30], "lengths": [40, 35], "bend": "clockwise" },
+    "motion": { "x": [[0, 75, "hold"]], "y": [[0, 50, "hold"]] }
+  },
+  { "id": "actor--hand", "parent": "actor--arm", "order": 0, "socket": "wrist" }
+]
+```
+
+- `shoulder` is `[x,y]` in the controller's parent frame, with each coordinate in `[−10000, 10000]`. `lengths` is `[upper, forearm]` in `[0.001, 10000]` pixels per link. `bend` is `"clockwise"` (down from a rightward target ray) or `"counterclockwise"` (up). All three fields are required.
+- The controller has no `shape`, uses the origin pivot (`[0,0]` or omitted), and supports only `x`, `y`, and `opacity` in motion and edits. X/Y are absolute in its parent frame, not offsets from the shoulder; missing tracks default to zero. If the controller itself inherits a socket, its target and shoulder use that frame instead.
+- The solver clamps wrist distance to the reachable interval without stretching. The controller's origin stays at the requested target, so children without a socket follow the target even when the wrist cannot reach it. A pose the solver cannot represent rejects the sample.
+- `upper` starts at the shoulder and points local +X toward the elbow; `forearm` starts at the elbow and points +X toward the wrist. `wrist` starts at the solved wrist and stays level in the controller's parent frame. The frame is applied before the child's own placement, rotation and scale; the child and its descendants retain their own motion and opacity.
+
 ## `graph-edits.json`: manual corrections
 
 Place this optional file beside `graph.json`:
@@ -116,7 +138,7 @@ Place this optional file beside `graph.json`:
 
 IDs match exactly and are independent of node and layer order. Each optional property is an additive delta track in normalized time, with the same key and curve rules as node motion. The inclusive key bounds are ±10,000 for `x`, `y`, and `scale`; ±3,600 for `rotation`; and ±1 for `opacity`. Omitted properties add nothing. Deltas are added to sampled authored values (or defaults) before the usual scale/opacity clamps, pivot transforms, and parent composition. An edit at `0.5` applies at 2 seconds in a 4-second scene and at 4 seconds in an 8-second scene.
 
-The sidecar is limited to 1 MiB and 4,096 unique node IDs. Unknown or duplicate fields, duplicate IDs, and invalid tracks reject the project, even for missing nodes. Valid edits for missing nodes are retained but not applied. Warnings list each missing ID once, in ascending order; if the ID returns, its edits apply again.
+The sidecar is limited to 1 MiB and 4,096 unique node IDs. Unknown or duplicate fields, duplicate IDs, and invalid tracks reject the project, even for missing nodes. Valid edits for missing nodes are retained but not applied. Warnings list each missing ID once, in ascending order; if the ID returns, its edits apply again if compatible. A rotation or scale track targeting an existing arm controller is rejected; either track is still valid for an orphan. Arm X/Y deltas adjust the requested target, not the clamped wrist.
 
 Use `scene.save(new_dir, validator=..., edits_from=old_dir)` to carry the optional sidecar byte for byte without changing the source. Alternatively, pass the example's `nodes` list as `edits=[{"id": "hand", "deltas": {"rotation": [[0, -12, "hold"]]}}]` to author the sidecar from Python. Pass only one of the two options. Deltas passed to `edits` are already normalized, unlike `set_keyframes`. The SDK exposes orphan diagnostics as `trazempo.graph.GraphEditWarning` before publishing (so a warning promoted to an error also prevents publication).
 
@@ -174,6 +196,8 @@ Use `Graph::load(dir: &Path)` for `graph.json` and its optional sidecar, or `Gra
 | `Graph::warnings() -> impl Iterator<Item = String> + '_` | Read orphan-edit diagnostics without the `warning: ` prefix. Loading and sampling do not print. |
 | `Graph::draw_order() -> impl ExactSizeIterator<Item = &Node>` | Walk parents before children, in drawing order. |
 | `Graph::sample(seconds: f64) -> Result<Vec<SampledNode<'_>>, GraphError>` | Read each node, its depth, and its local and world `Transform` and opacity. |
+| `Graph::sample_arm(id: &str, seconds: f64) -> Result<Option<ArmSample>, GraphError>` | Read the adjusted, unclamped `target` and solved `joints` in the controller's parent frame. Subtract `target` from each joint to place it in controller-local coordinates. Returns `None` if the node is missing or has no arm. |
+| `Node::arm() -> Option<&Arm>`, `Node::socket() -> Option<Socket>` | Read authored arm geometry and the inherited socket selection. |
 | `Node::id() -> &str`, `Node::parent() -> Option<&str>`, `Node::order() -> i32` | Read identity, parent ID, and sibling order. |
 | `Node::pivot() -> Point`, `Node::motion() -> Option<&NodeMotion>` | Read the effective pivot and any authored `timeline::Channel<f64>` values. |
 | `Node::shape() -> Option<&Shape>` | Read the drawable's `geometry()`, `fill()`, and `stroke()`. For text, `Geometry::text_outlines()` yields the positioned contours. |
