@@ -173,7 +173,7 @@ def exposure(scene, ids, ordinary, alternate, window):
                                 (start/scene.fps, 1-visible, "hold"), (stop/scene.fps, visible, "hold")])
 
 
-def pose_fighter(scene, poses, *, bearer, smear=False):
+def pose_fighter(scene, poses, *, bearer, smear=False, later_turns=(), impacts=((32, 34),), compact=False):
     """Author world-space choreography as local FK and IK tracks on one rig."""
     template, shoulders = fighter_template(bearer=bearer, smear=smear)
     actor = "hammer_bearer" if bearer else "courier"
@@ -190,7 +190,8 @@ def pose_fighter(scene, poses, *, bearer, smear=False):
             channels.update(zip(("x", "y"), xy))
         for channel, value in channels.items():
             if value is not None:
-                keys.setdefault((ids[node], channel), []).append((frame/scene.fps, value, "linear"))
+                keys.setdefault((ids[node], channel), []).append(
+                    (frame/scene.fps, round(value, 9) if compact else value, "linear"))
 
     # The pelvis commits first; the torso follows the spine gesture and the
     # shoulder rolls after the weight transfer. Hold their orientations during
@@ -198,6 +199,9 @@ def pose_fighter(scene, poses, *, bearer, smear=False):
     turns = [(0, 0, 0), (13, 7, 0), (18, -5, 3), (24, -13, 11),
              (32, -9, -5), (34, -9, -5), (40, -4, 4), (47, 0, 0)]
     timing = {f: (hip, shoulder) for f, hip, shoulder in inbetweens(turns)}
+    if later_turns:
+        timing.update((f, (hip, shoulder)) for f, hip, shoulder in inbetweens(later_turns))
+    contact_start = {f: start for start, stop in impacts for f in range(start, stop+1)}
     feet = {"left": [], "right": []}
     grip_keys = []
     impact_lean = None
@@ -209,8 +213,8 @@ def pose_fighter(scene, poses, *, bearer, smear=False):
             hip, roll = -hip*.7, -roll*.6
         spine = relative(b.hip, b.collar, 0)
         lean = degrees(atan2(-spine[0], spine[1]))
-        if bearer and 32 <= f <= 34:
-            if f == 32:
+        if bearer and f in contact_start:
+            if f == contact_start[f]:
                 impact_lean = lean
             chest = impact_lean
         else:
@@ -242,24 +246,29 @@ def pose_fighter(scene, poses, *, bearer, smear=False):
             key(side+"_shoulder", f, rotation=angle)
             if hand is not None:
                 key(side+"_arm", f, xy=relative(hand, shoulder, chest+angle))
-            feet[side].append((f/scene.fps, ankle))
+            feet[side].append((f/scene.fps, tuple(round(v, 9) for v in ankle) if compact else ankle))
 
-    def support(f, target, roll, twist):
+    def support(target, roll, twist):
         # Express the second grip in the opposing shoulder's frame. It shares
         # the torso, but does not use a second animated copy of the weapon.
         from_right = add(target, rotate(SUPPORT_GRIP, twist))
         grip = add(shoulders[1], rotate(from_right, roll))
-        key("left_arm", f, xy=relative(grip, shoulders[0], -roll))
+        return relative(grip, shoulders[0], -roll)
 
     if bearer:
         for a, b in zip(grip_keys, grip_keys[1:]):
-            support(*a)
-            # The support point follows a rotational arc between exposure keys.
-            # A midpoint keeps the fixed arm on that arc through the fast fall.
+            start = support(*a[1:])
+            key("left_arm", a[0], xy=start)
+            # A midpoint stays on the rotational arc between exposure keys.
+            # In longer cuts only spend a key when the chord misses visibly.
             f, (x, y), roll, twist = a
             g, (u, v), turn, end = b
-            support((f+g)/2, ((x+u)/2, (y+v)/2), (roll+turn)/2, (twist+end)/2)
-        support(*grip_keys[-1])
+            mid = support(((x+u)/2, (y+v)/2), (roll+turn)/2, (twist+end)/2)
+            stop = support(*b[1:])
+            miss = hypot(*(m-(s+e)/2 for m, s, e in zip(mid, start, stop)))
+            if not compact or miss > .35:
+                key("left_arm", (f+g)/2, xy=mid)
+        key("left_arm", grip_keys[-1][0], xy=support(*grip_keys[-1][1:]))
 
     for (node, channel), track in keys.items():
         if all(value == track[0][1] for _, value, _ in track):
