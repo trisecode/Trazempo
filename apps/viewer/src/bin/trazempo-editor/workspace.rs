@@ -98,6 +98,25 @@ impl ViewTransform {
             .then(|| ((x - left) / self.scale, (y - top) / self.scale))
     }
 
+    /// Output frame and thirds in viewport points. The native pane clips the
+    /// rules without moving them when the image extends past the viewport.
+    pub fn framing_guides(&self) -> Option<[Rect; 8]> {
+        let [x, y, w, h] = self.image;
+        let line = 1_f64.min(w / 3.).min(h / 3.);
+        (line > 0.).then(|| {
+            [
+                [x, y, w, line],
+                [x, y + h - line, w, line],
+                [x, y, line, h],
+                [x + w - line, y, line, h],
+                [x + w / 3. - line / 2., y, line, h],
+                [x + w * 2. / 3. - line / 2., y, line, h],
+                [x, y + h / 3. - line / 2., w, line],
+                [x, y + h * 2. / 3. - line / 2., w, line],
+            ]
+        })
+    }
+
     pub fn visible_bounds(&self, [x, y, w, h]: Rect) -> Option<Rect> {
         let [left, top, _, _] = self.image;
         let [_, _, vw, vh] = self.viewport;
@@ -225,6 +244,30 @@ impl<'a> Workspace<'a> {
 
     pub fn selected_id(&self) -> Option<&'a str> {
         self.selected.map(|i| self.layers[i].id)
+    }
+
+    /// Camera2D is represented by ordinary groups, not a graph node kind.
+    pub fn camera_selected(&self) -> bool {
+        let Some((stem, "anchor" | "lens" | "focus")) =
+            self.selected_id().and_then(|id| id.rsplit_once("--"))
+        else {
+            return false;
+        };
+        let mut parent = None;
+        for role in ["anchor", "lens", "focus"] {
+            let Some(node) = self.graph.node(&format!("{stem}--{role}")) else {
+                return false;
+            };
+            if node.parent() != parent
+                || node.shape().is_some()
+                || node.arm().is_some()
+                || node.visual_link().is_some()
+            {
+                return false;
+            }
+            parent = Some(node.id());
+        }
+        true
     }
 
     pub fn selected_parent(&self) -> Option<usize> {

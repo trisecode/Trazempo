@@ -1,0 +1,13 @@
+{
+  "version": 3, "canvas": {"width": 120, "height": 80}, "duration": 2, "fps": 2,
+  "nodes": [
+    {"id":"shot--anchor","parent":null,"order":0,"motion":{"x":[[0,60,"hold"]],"y":[[0,40,"hold"]]}},
+    {"id":"shot--lens","parent":"shot--anchor","order":0,"motion":{"rotation":[[0,-90,"hold"]],"scale":[[0,2,"hold"]]}},
+    {"id":"shot--focus","parent":"shot--lens","order":0,"motion":{"x":[[0,-24,"hold"]],"y":[[0,-12,"hold"]]}},
+    {"id":"left-arm","parent":"shot--focus","order":0,"arm":{"shoulder":[4,10],"lengths":[8,8],"bend":"clockwise"},"motion":{"x":[[0,14,"hold"]],"y":[[0,10,"hold"]]}},
+    {"id":"left-hand","parent":"left-arm","order":0,"socket":"wrist","shape":{"geometry":{"kind":"rect","origin":[-2,-2],"size":[4,4]},"fill":[255,0,0,255]}},
+    {"id":"right-arm","parent":"shot--focus","order":1,"arm":{"shoulder":[24,14],"lengths":[8,8],"bend":"clockwise"},"motion":{"x":[[0,34,"hold"]],"y":[[0,14,"hold"]]}},
+    {"id":"right-hand","parent":"right-arm","order":0,"socket":"wrist","shape":{"geometry":{"kind":"rect","origin":[-2,-2],"size":[4,4]},"fill":[0,255,0,255]}},
+    {"id":"witness--focus","parent":null,"order":1,"motion":{"x":[[0,8,"linear"],[0.5,12,"hold"]]},"shape":{"geometry":{"kind":"rect","origin":[0,4],"size":[8,8]},"fill":[0,0,255,255]}}
+  ]
+}

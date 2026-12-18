@@ -3,6 +3,8 @@ use super::workspace::{
     editing::project_selection_handles, project::OpenedProject, Layout, Rect, ViewTransform,
     Workspace, Zoom, ZoomAction,
 };
+#[path = "desktop/camera_ui.rs"]
+mod camera_ui;
 #[path = "character_ui.rs"]
 mod character_ui;
 #[path = "editing_ui.rs"]
@@ -73,6 +75,7 @@ struct Controls {
     clip: Retained<NSView>,
     image: Retained<NSImageView>,
     bitmap: Retained<NSBitmapImageRep>,
+    guides: Retained<camera_ui::Guides>,
     selection: SelectionUi,
     marker_bounds: Cell<Option<Rect>>,
     layer_action: Cell<Option<isize>>,
@@ -246,6 +249,7 @@ impl EditorView {
         ui.clip.setFrame(rect(layout.viewport));
         let transform = ui.zoom.get().transform(ui.canvas, (w, h));
         ui.image.setFrame(rect(transform.image));
+        ui.guides.arrange(w, h, &transform);
         ui.selection.marker.setFrame(rect([0., 0., w, h]));
         position_marker(ui, &transform);
         ui.selection
@@ -338,6 +342,7 @@ fn position_marker(ui: &Controls, transform: &ViewTransform) {
 fn refresh_selection(root: &EditorView, ws: &Workspace, reveal: bool) -> RenderResult<()> {
     let ui = root.ivars().get().unwrap();
     ui.selection.sync(ws, reveal);
+    ui.guides.setHidden(!ws.camera_selected());
     ui.timeline.sync_lanes(ws);
     refresh_pose(root, ws)
 }
@@ -639,6 +644,8 @@ fn mount_workspace<P: Probe>(
     root.addSubview(&clip);
     let image = image_view(canvas, &bitmap, mtm);
     clip.addSubview(&image);
+    let guides = camera_ui::Guides::new(mtm);
+    clip.addSubview(&guides);
 
     label(&root, "Trazempo", [16., 14., 82., 23.], 16., TEXT);
     let command = |title: &str, name, tag, frame| {
@@ -725,6 +732,7 @@ fn mount_workspace<P: Probe>(
         clip,
         image,
         bitmap,
+        guides,
         selection,
         marker_bounds: Cell::new(None),
         layer_action: Cell::new(None),
