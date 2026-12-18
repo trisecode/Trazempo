@@ -220,6 +220,30 @@ impl<'a> Workspace<'a> {
         }
     }
 
+    pub fn arm_target_ancestor(&self) -> Option<usize> {
+        std::iter::successors(self.selected_parent(), |&i| self.layers[i].parent)
+            .find(|&i| self.is_arm_target(i) && self.layers[i].effective.selectable())
+    }
+
+    pub fn select_arm_target(&mut self) -> bool {
+        let Some(row) = self.arm_target_ancestor() else {
+            return false;
+        };
+        self.select_row(row);
+        true
+    }
+
+    pub fn selected_is_arm_target(&self) -> bool {
+        self.selected_row()
+            .is_some_and(|row| self.is_arm_target(row))
+    }
+
+    fn is_arm_target(&self, row: usize) -> bool {
+        self.graph
+            .node(self.layers[row].id)
+            .is_some_and(|node| node.arm().is_some())
+    }
+
     pub fn select_row(&mut self, row: usize) {
         self.cancel_drag();
         if self.layers[row].effective.selectable() {

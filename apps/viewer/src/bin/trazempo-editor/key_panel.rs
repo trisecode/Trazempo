@@ -2,9 +2,9 @@
 use super::*;
 use crate::workspace::{
     editing::manual_keys::KeyEdit,
-    properties::{PROPERTIES, Property, property_name},
+    properties::{property_name, Property, PROPERTIES},
 };
-use key_controls::{Popup, field, key_button};
+use key_controls::{field, key_button, Popup};
 use std::cell::RefCell;
 use trazempo_pose::timeline::{Curve, Key};
 
@@ -13,6 +13,7 @@ mod key_curve_ui;
 use key_curve_ui::CurveEditor;
 
 pub(super) const WIDTH: f64 = 376.;
+const ARM_PROPERTY_BLOCKER: &str = "Arm targets do not support rotation or scale. Choose X or Y.";
 
 #[derive(Clone, Copy)]
 #[repr(isize)]
@@ -198,6 +199,8 @@ impl KeyPanel {
             Some("Finish or cancel the drag to edit keys.")
         } else if scope.0.is_none() {
             Some("Select a visible, unlocked layer to edit keys.")
+        } else if !ws.can_edit_property(property) {
+            Some(ARM_PROPERTY_BLOCKER)
         } else {
             None
         };
@@ -237,7 +240,9 @@ impl KeyPanel {
     fn enable(&self) {
         let active = self.blocker.get().is_none();
         let selected = self.selected.get().is_some();
-        self.property.0.setEnabled(active);
+        self.property
+            .0
+            .setEnabled(active || self.blocker.get() == Some(ARM_PROPERTY_BLOCKER));
         self.key
             .0
             .setEnabled(active && !self.times.borrow().is_empty());

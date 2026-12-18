@@ -1,7 +1,7 @@
 //! Explicit edits to exact manual key times; generated motion is never writable here.
 use super::super::{
+    properties::{track, Property},
     Workspace,
-    properties::{Property, track},
 };
 use trazempo_pose::timeline::{Curve, Key};
 use trazempo_viewer::RenderResult;
@@ -34,6 +34,7 @@ impl Workspace<'_> {
         let id = self
             .selected_id()
             .ok_or("Select an unlocked layer to edit keys.")?;
+        self.require_property(property)?;
         let graph = self.current_graph();
         let candidate = match edit {
             KeyEdit::Add => {

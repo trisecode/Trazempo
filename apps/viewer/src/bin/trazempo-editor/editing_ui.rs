@@ -3,7 +3,7 @@ use super::*;
 pub(super) use crate::workspace::editing::Handles;
 use crate::workspace::{
     editing::Handle,
-    properties::{PROPERTIES, Property, property_name},
+    properties::{property_name, Property, PROPERTIES},
 };
 use objc2_app_kit::{NSFrameRectWithWidth, NSTextAlignment};
 
@@ -93,7 +93,7 @@ impl EditingUi {
         let pose = ws.local_values();
         let idle = !ws.is_original() && !ws.dragging() && !ws.preview.playing();
         for (i, field) in self.fields.iter().enumerate() {
-            field.setEnabled(idle && pose.is_some());
+            field.setEnabled(idle && pose.is_some() && ws.can_edit_property(PROPERTIES[i]));
             let text = pose.map_or(String::new(), |values| display_number(values[i]));
             if field.stringValue().to_string() != text {
                 field.setStringValue(&NSString::from_str(&text));
@@ -121,6 +121,8 @@ impl EditingUi {
             "Pause playback to edit."
         } else if ws.selected_id().is_none() {
             "Select a layer to edit its pose."
+        } else if ws.selected_is_arm_target() {
+            "+ Move arm target · X/Y\nDrag the handle · Esc cancels"
         } else {
             "+ Move   ○ Rotate   □ Scale\nDrag a handle · Esc cancels"
         };
@@ -156,13 +158,11 @@ pub(super) fn paint_handles(handles: Handles) {
     let (x, y) = handles.center(Handle::Move);
     let (_, ry) = handles.center(Handle::Rotate);
     let (sx, _) = handles.center(Handle::Scale);
-    for bounds in [
-        [x - 0.5, y.min(ry), 1., (ry - y).abs()],
-        [x.min(sx), y - 0.5, (sx - x).abs(), 1.],
-    ] {
-        fill(MINT, bounds);
+    if handles.kinds().len() > 1 {
+        fill(MINT, [x - 0.5, y.min(ry), 1., (ry - y).abs()]);
+        fill(MINT, [x.min(sx), y - 0.5, (sx - x).abs(), 1.]);
     }
-    for kind in Handle::ALL {
+    for &kind in handles.kinds() {
         let (x, y) = handles.center(kind);
         let square = [x - 8., y - 8., 16., 16.];
         if kind == Handle::Scale {

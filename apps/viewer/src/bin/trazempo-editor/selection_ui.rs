@@ -3,6 +3,7 @@ use super::*;
 use objc2_app_kit::{NSControlSize, NSFrameRectWithWidth, NSTextAlignment};
 
 const SELECT_PARENT: isize = -1;
+const SELECT_ARM_TARGET: isize = -2;
 
 struct Row {
     id: String,
@@ -18,6 +19,7 @@ pub(super) struct SelectionUi {
     rows: Vec<Row>,
     id: Retained<NSTextField>,
     parent: Retained<NSControl>,
+    arm_target: Retained<NSControl>,
     selected: Cell<Option<usize>>,
 }
 
@@ -102,6 +104,15 @@ impl SelectionUi {
             [16., 58., 112., 23.],
         );
         parent.setEnabled(false);
+        let arm_target = layer_button(
+            root,
+            inspector,
+            "Arm Target",
+            "Select nearest arm target",
+            SELECT_ARM_TARGET,
+            [128., 58., 80., 23.],
+        );
+        arm_target.setHidden(true);
         let marker = Marker::new(root.mtm());
         clip.addSubview(&marker);
         Self {
@@ -111,6 +122,7 @@ impl SelectionUi {
             rows,
             id,
             parent,
+            arm_target,
             selected: Cell::new(None),
         }
     }
@@ -119,6 +131,10 @@ impl SelectionUi {
     pub fn apply(&self, tag: isize, ws: &mut Workspace) -> bool {
         if tag == SELECT_PARENT {
             ws.select_parent();
+            return false;
+        }
+        if tag == SELECT_ARM_TARGET {
+            ws.select_arm_target();
             return false;
         }
         let row = tag as usize / 3;
@@ -184,6 +200,8 @@ impl SelectionUi {
         }
         panel_context::set_readout(&self.id, ws.selected_id().unwrap_or("No selection"));
         self.parent.setEnabled(ws.selected_parent().is_some());
+        self.arm_target
+            .setHidden(ws.arm_target_ancestor().is_none());
     }
 }
 

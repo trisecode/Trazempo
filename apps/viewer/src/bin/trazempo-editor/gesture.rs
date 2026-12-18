@@ -19,7 +19,10 @@ impl Handle {
 }
 
 #[derive(Clone, Copy)]
-pub struct Handles([Point; 3]);
+pub struct Handles {
+    centers: [Point; 3],
+    translation_only: bool,
+}
 
 impl Handles {
     pub(super) fn new(pivot: Point, view: &ViewTransform) -> Option<Self> {
@@ -28,19 +31,35 @@ impl Handles {
         view.in_viewport(pivot).then(|| {
             let rotation_y = if y >= ARM + HIT { y - ARM } else { y + ARM };
             let scale_x = if x + ARM + HIT < w { x + ARM } else { x - ARM };
-            Self([pivot, (x, rotation_y), (scale_x, y)])
+            Self {
+                centers: [pivot, (x, rotation_y), (scale_x, y)],
+                translation_only: false,
+            }
         })
     }
 
+    pub(super) fn translation_only(mut self, enabled: bool) -> Self {
+        self.translation_only = enabled;
+        self
+    }
+
+    pub fn kinds(self) -> &'static [Handle] {
+        if self.translation_only {
+            &[Handle::Move]
+        } else {
+            &Handle::ALL
+        }
+    }
+
     pub fn center(self, kind: Handle) -> Point {
-        self.0[kind as usize]
+        self.centers[kind as usize]
     }
 
     pub(super) fn hit(self, view: &ViewTransform, point: Point) -> Option<Handle> {
         if !view.in_viewport(point) {
             return None;
         }
-        Handle::ALL.into_iter().find(|&kind| {
+        self.kinds().iter().copied().find(|&kind| {
             let (x, y) = self.center(kind);
             (point.0 - x).abs() <= HIT && (point.1 - y).abs() <= HIT
         })

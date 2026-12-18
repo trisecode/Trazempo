@@ -110,6 +110,12 @@ In the Inspector, type a local **X** or **Y** (parent-space pixels), **Rotation*
 
 Release a drag to create an adjustment key at the playhead. One drag is one undoable action, including both channels of a diagonal move. Press **Esc** before releasing to cancel. **Undo** and **Redo** step through completed actions. The editor replaces an existing key at the same time without changing its curve; otherwise it adds a linear key. Like existing graph adjustment tracks, a lone key holds its delta throughout the clip. Closing the editor discards adjustments not saved to a copy; `graph-frames` always uses the files on disk.
 
+### Move an arm target
+
+1. Pause on the frame you want to adjust. In **Edited**, click the visible hand or cup, then click **Arm Target** next to **Select Parent** in the Inspector. This selects the nearest arm controller above the picked layer; clicking the canvas still selects the painted object normally.
+2. Drag the **+** handle, or enter local **X** and **Y** in the Inspector and press **Return** in each field. The handle marks the requested target, not the wrist: beyond the arm’s reach the wrist stops at full extension. Rotation and scale are unavailable on the controller. The resulting X/Y keys use the same **Manual Keys** panel as other adjustments.
+3. Step or scrub to review the pose. Use **Undo / Redo** or **Compare** to check the change, then **Save Copy** and reopen the saved sibling to continue editing.
+
 ### Edit manual keys
 
 With playback paused in **Edited**, select an unlocked layer and click **Manual Keys** at the top of the timeline. The panel shows the object ID as selectable text and labels the current **Playhead** frame. Choose the property in the first menu. **Add at Playhead** inserts a linear manual key with the currently sampled local value; it does not affect the pose at that frame. It may change nearby frames because it splits the manual track. If an overshooting curve produces a delta outside the key bounds, Add reports an error and leaves the pose unchanged. The second menu shows the key targeted by Move, Delete, and Apply Curve, by frame or by its off-grid position. The selected manual marker gets an outline, and selecting it does not seek the playhead. The menu includes keys too close together to distinguish on the ruler. Generated keys are not editable.

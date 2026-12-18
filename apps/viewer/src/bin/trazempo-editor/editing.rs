@@ -1,12 +1,12 @@
 //! Validated snapshot transactions for the v3 graph workspace.
 use super::{
-    ViewTransform, Workspace,
     history::Stacks,
-    properties::{PROPERTIES, Property, value_at, with_value},
+    properties::{value_at, with_value, Property, PROPERTIES},
+    ViewTransform, Workspace,
 };
 use trazempo_pose::{
-    Point,
     graph::{Graph, Transform},
+    Point,
 };
 use trazempo_viewer::RenderResult;
 
@@ -50,6 +50,18 @@ impl Edits {
 }
 
 impl Workspace<'_> {
+    pub fn can_edit_property(&self, property: Property) -> bool {
+        !(self.selected_is_arm_target() && matches!(property, Property::Rotation | Property::Scale))
+    }
+
+    fn require_property(&self, property: Property) -> RenderResult<()> {
+        if self.can_edit_property(property) {
+            Ok(())
+        } else {
+            Err("Arm targets do not support rotation or scale.".into())
+        }
+    }
+
     pub fn local_values(&self) -> Option<[f64; 5]> {
         let id = self.selected_id()?;
         let graph = self.current_graph();
@@ -65,6 +77,7 @@ impl Workspace<'_> {
         let id = self
             .selected_id()
             .ok_or("Select an unlocked layer to edit.")?;
+        self.require_property(property)?;
         let value = text.trim().parse::<f64>().unwrap_or(f64::NAN);
         let seconds = self.seconds();
         let Some(graph) = with_value(self.current_graph(), id, seconds, property, value)? else {
@@ -82,7 +95,9 @@ impl Workspace<'_> {
         let Some((world_pivot, parent)) = self.handle_pose()? else {
             return Ok(false);
         };
-        let Some(handles) = project_handles(&view, world_pivot) else {
+        let Some(handles) =
+            project_selection_handles(&view, world_pivot, self.selected_is_arm_target())
+        else {
             return Ok(false);
         };
         let Some(kind) = handles.hit(&view, point) else {
@@ -252,9 +267,14 @@ impl Workspace<'_> {
         };
         let entries = self.current_graph().sample(self.seconds())?;
         let entry = entries[row];
-        let parent = self
-            .selected_parent()
-            .map_or(Transform::IDENTITY, |p| entries[p].world_transform);
+        let parent = if entry.node.arm().is_some() {
+            // Controller motion is translation-only. Its sampled linear basis
+            // is exactly the inherited basis, including a parent's socket.
+            entry.world_transform
+        } else {
+            self.selected_parent()
+                .map_or(Transform::IDENTITY, |p| entries[p].world_transform)
+        };
         Ok(Some((
             entry.world_transform.map_point(entry.node.pivot()),
             parent,
@@ -265,4 +285,12 @@ impl Workspace<'_> {
 pub fn project_handles(view: &ViewTransform, Point(x, y): Point) -> Option<Handles> {
     let [left, top, _, _] = view.image;
     Handles::new((left + view.scale * x, top + view.scale * y), view)
+}
+
+pub fn project_selection_handles(
+    view: &ViewTransform,
+    pivot: Point,
+    arm_target: bool,
+) -> Option<Handles> {
+    project_handles(view, pivot).map(|handles| handles.translation_only(arm_target))
 }

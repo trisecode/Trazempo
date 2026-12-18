@@ -1,7 +1,7 @@
 //! AppKit adapter: native controls and display-only composition of the graph raster.
 use super::workspace::{
-    Layout, Rect, ViewTransform, Workspace, Zoom, ZoomAction, editing::project_handles,
-    project::OpenedProject,
+    editing::project_selection_handles, project::OpenedProject, Layout, Rect, ViewTransform,
+    Workspace, Zoom, ZoomAction,
 };
 #[path = "editing_ui.rs"]
 mod editing_ui;
@@ -27,13 +27,13 @@ mod selection_ui;
 #[path = "timeline_ui.rs"]
 mod timeline_ui;
 use super::workspace::timeline::Transport;
-use editing_ui::{EditAction, EditingUi, property_for_sender};
+use editing_ui::{property_for_sender, EditAction, EditingUi};
 use export_ui::ExportUi;
 use objc2::{
-    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, class, define_class, msg_send,
-    rc::{Retained, autoreleasepool},
+    class, define_class, msg_send,
+    rc::{autoreleasepool, Retained},
     runtime::{AnyObject, Sel},
-    sel,
+    sel, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly,
 };
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSBitmapImageRep, NSColor,
@@ -41,7 +41,7 @@ use objc2_app_kit::{
     NSImageView, NSMenu, NSMenuItem, NSRectFill, NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{
-    NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString, ns_string,
+    ns_string, NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString,
 };
 use playback_probe::{Disabled, Drive, EventSample, Probe, Sample, Stamps};
 use selection_ui::SelectionUi;
@@ -53,8 +53,8 @@ use std::{
 };
 use timeline_ui::TimelineView;
 use trazempo_pose::{
-    Point,
     graph::{Canvas, Graph, VERSION},
+    Point,
 };
 use trazempo_viewer::RenderResult;
 
@@ -74,7 +74,7 @@ struct Controls {
     selection: SelectionUi,
     marker_bounds: Cell<Option<Rect>>,
     layer_action: Cell<Option<isize>>,
-    handle_pivot: Cell<Option<Point>>,
+    handle_anchor: Cell<Option<(Point, bool)>>,
     inspector: Retained<NSView>,
     editing: EditingUi,
     edit_action: Cell<Option<EditAction>>,
@@ -293,9 +293,9 @@ fn position_marker(ui: &Controls, transform: &ViewTransform) {
         ui.marker_bounds
             .get()
             .and_then(|r| transform.visible_bounds(r)),
-        ui.handle_pivot
+        ui.handle_anchor
             .get()
-            .and_then(|p| project_handles(transform, p)),
+            .and_then(|(p, arm_target)| project_selection_handles(transform, p, arm_target)),
     );
 }
 
@@ -311,7 +311,8 @@ fn refresh_pose(root: &EditorView, ws: &Workspace) -> RenderResult<()> {
     let bounds = ws.selection_bounds();
     ui.marker_bounds
         .set(bounds.as_ref().ok().copied().flatten());
-    ui.handle_pivot.set(ws.handle_pivot()?);
+    ui.handle_anchor
+        .set(ws.handle_pivot()?.map(|p| (p, ws.selected_is_arm_target())));
     position_marker(ui, &root.viewport(ui));
     ui.editing.sync(ws);
     ui.timeline.sync_key_panel(ws);
@@ -698,7 +699,7 @@ fn mount_workspace<P: Probe>(
         selection,
         marker_bounds: Cell::new(None),
         layer_action: Cell::new(None),
-        handle_pivot: Cell::new(None),
+        handle_anchor: Cell::new(None),
         inspector,
         editing,
         edit_action: Cell::new(None),
