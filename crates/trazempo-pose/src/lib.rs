@@ -1,5 +1,6 @@
-//! Stateless pose evaluation and validated scene/edits persistence.
+//! Stateless pose evaluation, validated scene/edits persistence, and audio mixing.
 
+pub mod audio_mix;
 #[cfg(feature = "persistence")]
 pub mod graph;
 pub mod ik;
