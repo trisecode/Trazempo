@@ -6,6 +6,7 @@ import struct
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from trazempo.audio_assets import AudioAsset, AudioAssetError, AudioAssetStatus
 from trazempo.audio_assets import check_audio_assets, prepare_audio_asset, relink_audio_asset
@@ -87,6 +88,67 @@ class AudioAssetTests(unittest.TestCase):
         self.assertEqual(check_audio_assets(self.bundle, [asset], check_sources=True),
                          {asset.id: AudioAssetStatus("ready", "ready")})
 
+    def test_decode_does_not_write_a_source_copy_to_destination_scratch(self):
+        original = self.original.read_bytes()
+        run = subprocess.run
+
+        def decode(*args, **kwargs):
+            staged_files = [path for path in self.root.rglob("*") if path.is_file() and path != self.original]
+            self.assertNotIn(original, [path.read_bytes() for path in staged_files])
+            return run(*args, **kwargs)
+
+        with patch("trazempo.audio_assets.subprocess.run", side_effect=decode):
+            asset = self.prepare()
+        self.assertEqual(asset.sample_frames, 24000)
+        self.assertEqual(self.original.read_bytes(), original)
+
+    def test_aligned_wav_truncation_rejects_riff_and_data_overruns(self):
+        original = self.original.read_bytes()
+        truncated = self.root / "aligned.wav"
+        cut = original[:44 + 8192]
+        for index, data in enumerate((cut, cut[:4] + struct.pack("<I", len(cut) - 8) + cut[8:])):
+            with self.subTest(riff_size=data[4:8]):
+                target = self.root / f"incomplete-{index}"
+                truncated.write_bytes(data)
+                with self.assertRaisesRegex(AudioAssetError, "truncated WAV"):
+                    prepare_audio_asset(truncated, target, asset_id="step")
+                self.assertFalse(target.exists())
+                self.assertEqual(truncated.read_bytes(), data)
+                self.assertEqual(self.original.read_bytes(), original)
+
+    def test_xing_and_info_reject_complete_frame_truncation_on_import_and_relink(self):
+        asset = self.prepare()
+        prior = self.bundle / asset.prepared_path
+        before = prior.read_bytes()
+        for marker, args in ((b"Info", ["-b:a", "64k"]), (b"Xing", ["-q:a", "4"])):
+            with self.subTest(marker=marker):
+                mp3 = self.root / (marker.decode() + ".mp3")
+                subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-f",
+                                "wav", "-i", self.original, *args, "-f", "mp3", mp3], check=True)
+                packets = subprocess.check_output(["ffprobe", "-v", "error", "-protocol_whitelist", "file",
+                                                   "-f", "mp3", "-i", mp3, "-show_packets", "-of", "json"])
+                encoded = mp3.read_bytes()
+                intact = prepare_audio_asset(mp3, self.root / f"intact-{mp3.stem}", asset_id="step")
+                self.assertEqual(intact.sample_frames, 24000)
+                flags_at = encoded.index(marker) + len(marker)
+                cut = encoded[:int(json.loads(packets)["packets"][-1]["pos"])]
+                if marker == b"Xing":  # Exercise the frame count with no declared byte count.
+                    flags, = struct.unpack_from(">I", cut, flags_at)
+                    self.assertEqual(flags & 3, 3)
+                    cut = cut[:flags_at] + struct.pack(">I", flags & ~2) + cut[flags_at + 4:]
+                mp3.write_bytes(cut)
+                for relink in (False, True):
+                    with self.subTest(relink=relink):
+                        target = self.root / f"incomplete-{mp3.stem}-{relink}"
+                        with self.assertRaisesRegex(AudioAssetError, "truncated MP3"):
+                            if relink:
+                                relink_audio_asset(asset, target, source=mp3)
+                            else:
+                                prepare_audio_asset(mp3, target, asset_id="step")
+                        self.assertFalse(target.exists())
+                        self.assertEqual(prior.read_bytes(), before)
+                        self.assertEqual(mp3.read_bytes(), cut)
+
     def test_missing_corrupt_and_relinked_media_leave_previous_bundles_alone(self):
         asset = self.prepare()
         prepared = self.bundle / asset.prepared_path
@@ -152,7 +214,7 @@ class AudioAssetTests(unittest.TestCase):
             (self.root / "a.flac", ValueError, "audio source must be a local WAV or MP3 path"),
             (self.root / "missing.wav", FileNotFoundError, "missing.wav"),
             (invalid, AudioAssetError, "FFmpeg could not decode WAV"),
-            (truncated, AudioAssetError, "FFmpeg could not decode WAV"),
+            (truncated, AudioAssetError, "truncated WAV"),
             (empty, AudioAssetError, "invalid prepared WAV"),
             (wrong, AudioAssetError, "FFmpeg could not decode MP3"),
         ]:

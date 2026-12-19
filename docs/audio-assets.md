@@ -17,7 +17,9 @@ assert status.prepared == "ready"
 new_asset = relink_audio_asset(asset, "scratch/relinked", source="recordings/new-step.mp3")
 ```
 
-The destination's parent must already exist. Python 3.9+ and an installed `ffmpeg` on `PATH` are required for preparation or relinking, not for checks or use of already-prepared PCM. The SDK snapshots a regular input in private scratch, forces the WAV or MP3 demuxer based on the extension, and enables only FFmpeg's local `file` protocol. URLs, share syntax, `..` path segments and symlink input files are rejected. Use a trusted FFmpeg and trusted local parent directories; this is not a sandbox for concurrent filesystem edits or a resource quota for large input.
+The destination's parent must already exist. Preparation and relinking require Python 3.9+ and an installed `ffmpeg` on `PATH` with the seekable `fd` input protocol (`ffmpeg -protocols`); checks and prepared PCM do not. The SDK opens the original read-only and passes its descriptor to FFmpeg with the WAV or MP3 demuxer forced. No source copy is written to scratch. URLs, share syntax, `..` path segments and symlink input files are rejected. Use trusted local parent directories and an original that is not being edited during preparation.
+
+Preparation rejects RIFF WAV chunks that overrun declared lengths and MP3 files shorter than their Xing/Info declarations. An MP3 without a length declaration can still be missing complete tail frames without showing a decoder error.
 
 `check_audio_assets(project, records)` reports each ID's prepared status as `ready`, `missing`, or `corrupt` (including unreadable files or checksum, header, or frame-count mismatch). With no records it returns `{}` without opening files. `check_sources=True` also checks the recorded originals by hash; leave it off for untrusted or copied projects. A missing or changed original does not invalidate usable prepared PCM. If the original is still byte-for-byte the same, omit `source` to relink from it. A changed original needs explicit replacement; a missing original needs locating or replacing. A failed relink leaves existing files untouched.
 

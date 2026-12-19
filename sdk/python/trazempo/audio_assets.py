@@ -88,24 +88,92 @@ class AudioAssetStatus:
 
 
 @contextmanager
-def _regular_file(path: Path):
+def _regular_file(path: Path, *, buffering=-1):
     # No symlink leaf or special file. Nonblocking open avoids waiting on FIFOs.
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
     if not stat.S_ISREG(path.lstat().st_mode):
         raise ValueError("expected a regular audio file")
-    with os.fdopen(os.open(path, flags | getattr(os, "O_BINARY", 0)), "rb") as stream:
+    with os.fdopen(os.open(path, flags | getattr(os, "O_BINARY", 0)), "rb", buffering) as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise ValueError("expected a regular audio file")
         yield stream
 
 
-def _digest(stream, copy_to=None) -> str:
+def _digest(stream) -> str:
     digest = sha256()
     for block in iter(lambda: stream.read(1024 * 1024), b""):
         digest.update(block)
-        if copy_to is not None:
-            copy_to.write(block)
     return digest.hexdigest()
+
+
+def _check_wav_length(stream, size):
+    header = stream.read(12)
+    if header[:4] not in (b"RIFF", b"RIFX") or header[8:] != b"WAVE":
+        return
+    order = "little" if header[:4] == b"RIFF" else "big"
+    end = 8 + int.from_bytes(header[4:8], order)
+    if not 12 <= end <= size:
+        raise AudioAssetError("truncated WAV: invalid RIFF length")
+    while stream.tell() < end:
+        chunk = stream.read(8)
+        length = int.from_bytes(chunk[4:], order)
+        if len(chunk) != 8 or stream.tell() + length > end:
+            raise AudioAssetError("truncated WAV: chunk exceeds RIFF length")
+        stream.seek(length + (length & 1), os.SEEK_CUR)
+
+
+def _mp3_frame_length(header):
+    if len(header) < 4 or header[0] != 0xff or header[1] & 0xe6 != 0xe2:
+        return 0
+    version, bitrate, rate = (header[1] >> 3) & 3, header[2] >> 4, (header[2] >> 2) & 3
+    if version == 1 or not 1 <= bitrate <= 14 or rate == 3:
+        return 0
+    rates = (44100, 48000, 32000)
+    if version == 3:
+        kbps = (32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)[bitrate - 1]
+        return 144000 * kbps // rates[rate] + ((header[2] >> 1) & 1)
+    kbps = (8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)[bitrate - 1]
+    return 72000 * kbps // (rates[rate] // (2 if version == 2 else 4)) + ((header[2] >> 1) & 1)
+
+
+def _check_mp3_length(stream, size):
+    offset = 0
+    header = stream.read(10)
+    while len(header) == 10 and header[:3] == b"ID3" and max(header[6:]) < 128:
+        offset += 10 + sum(byte << shift for byte, shift in zip(header[6:], (21, 14, 7, 0)))
+        if header[3] == 4 and header[5] & 16:  # Optional ID3v2.4 footer.
+            offset += 10
+        stream.seek(offset)
+        header = stream.read(10)
+    first_length = _mp3_frame_length(header)
+    if not first_length:
+        return
+    mono = header[3] >> 6 == 3
+    side_info = (17 if mono else 32) if header[1] & 0x18 == 0x18 else (9 if mono else 17)
+    tag_offset = offset + 4 + side_info
+    stream.seek(tag_offset)
+    tag = stream.read(16)
+    if tag[:4] not in (b"Xing", b"Info") and not header[1] & 1:  # CRC-protected frame.
+        tag_offset += 2
+        stream.seek(tag_offset)
+        tag = stream.read(16)
+    if tag[:4] not in (b"Xing", b"Info"):
+        return
+    flags = int.from_bytes(tag[4:8], "big")
+    fields = 8 + 4 * ((flags & 1) + bool(flags & 2))
+    if len(tag) < fields or tag_offset + fields > offset + first_length:
+        raise AudioAssetError("truncated MP3: incomplete Xing/Info fields")
+    if flags & 2 and offset + int.from_bytes(tag[fields - 4:fields], "big") > size:
+        raise AudioAssetError("truncated MP3: Xing/Info byte count exceeds input")
+    frames = int.from_bytes(tag[8:12], "big") if flags & 1 else 0
+    # The Xing/Info frame itself is not one of the declared audio frames.
+    position = offset + first_length
+    for _ in range(frames):
+        stream.seek(position)
+        length = _mp3_frame_length(stream.read(4))
+        position += length
+        if not length or position > size:
+            raise AudioAssetError("truncated MP3: Xing/Info frame count exceeds input")
 
 
 def _inspect_wav(path: Path) -> tuple[int, str]:
@@ -193,18 +261,26 @@ def _prepare(source: Path, destination: _Path, asset_id: str, expected_source: O
         staged = work / "bundle"
         media = staged / _MEDIA
         media.mkdir(parents=True, mode=0o700)
-        snapshot = work / f"source.{demuxer}"
-        with _regular_file(source) as original, snapshot.open("xb") as copy:
-            source_digest = _digest(original, copy)
-        if expected_source is not None and source_digest != expected_source:
-            raise AudioAssetError("original audio has changed; pass an explicit replacement")
         prepared = work / "prepared.wav"
-        result = subprocess.run([
-            "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-n",
-            "-protocol_whitelist", "file", "-f", demuxer, "-err_detect", "explode", "-i", snapshot,
-            "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1",
-            "-c:a", "pcm_s16le", "-ar", str(_RATE), "-ac", "2", "-fflags", "+bitexact", "-f", "wav", prepared,
-        ], capture_output=True)
+        # Pass the open original, not its pathname or a scratch copy. Unlike
+        # pipe:, fd: preserves seeking on a regular file for gapless MP3.
+        with _regular_file(source, buffering=0) as original:
+            source_digest = _digest(original)
+            if expected_source is not None and source_digest != expected_source:
+                raise AudioAssetError("original audio has changed; pass an explicit replacement")
+            original.seek(0)
+            check_length = _check_wav_length if demuxer == "wav" else _check_mp3_length
+            check_length(original, os.fstat(original.fileno()).st_size)
+            original.seek(0)
+            result = subprocess.run([
+                "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-n",
+                "-protocol_whitelist", "fd", "-f", demuxer, "-err_detect", "explode", "-i", "fd:",
+                "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1",
+                "-c:a", "pcm_s16le", "-ar", str(_RATE), "-ac", "2", "-fflags", "+bitexact", "-f", "wav", prepared,
+            ], stdin=original, capture_output=True)
+            original.seek(0)
+            if result.returncode == 0 and _digest(original) != source_digest:
+                raise AudioAssetError("original audio changed during preparation")
         if result.returncode:
             detail = result.stderr.decode("utf-8", errors="replace").strip()
             raise AudioAssetError(f"FFmpeg could not decode {demuxer.upper()}: {detail}")
