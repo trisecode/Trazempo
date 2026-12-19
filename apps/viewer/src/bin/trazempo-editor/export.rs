@@ -1,4 +1,7 @@
-//! Own the encoder and publish only after both outputs finish successfully.
+//! Own the encoders and publish only after every requested output succeeds.
+#[path = "export/audio.rs"]
+mod audio;
+
 use super::project::{Stage, publish_sibling};
 use std::{
     fs::{self, DirBuilder, Permissions},
@@ -19,7 +22,10 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-use trazempo_pose::graph::Graph;
+use trazempo_pose::{
+    audio_mix::{Mixer, SAMPLE_RATE},
+    graph::Graph,
+};
 use trazempo_viewer::{RenderResult, graph_playback::write_frames};
 
 type Outcome = Result<PathBuf, String>;
@@ -72,14 +78,27 @@ impl ExportJob {
         edits: Option<Vec<u8>>,
         total: u32,
         encoders: [Command; 2],
+        select_mix: impl FnOnce(&Path) -> RenderResult<Option<Arc<Mixer>>> + Send + 'static,
     ) -> RenderResult<Self> {
         let state = Arc::new(State::default());
         let shared = Arc::clone(&state);
         let worker = thread::Builder::new()
             .name("trazempo-export".into())
             .spawn(move || {
-                export(source, &scene, edits.as_deref(), total, encoders, &shared)
-                    .map_err(|error| error.to_string())
+                let run = || -> RenderResult<PathBuf> {
+                    shared.check_canceled()?;
+                    let mix = select_mix(&source)?;
+                    export(
+                        source,
+                        &scene,
+                        edits.as_deref(),
+                        total,
+                        encoders,
+                        mix.as_deref(),
+                        &shared,
+                    )
+                };
+                run().map_err(|error| error.to_string())
             })?;
         Ok(Self {
             state,
@@ -240,6 +259,7 @@ fn export(
     edits: Option<&[u8]>,
     total: u32,
     mut commands: [Command; 2],
+    mixer: Option<&Mixer>,
     state: &State,
 ) -> RenderResult<PathBuf> {
     state.check_canceled()?;
@@ -254,6 +274,12 @@ fn export(
     let canvas = graph.canvas();
     let size = format!("{}x{}", canvas.width, canvas.height);
     let fps = graph.fps().to_string();
+    let wav = media.join("mix.wav");
+    if let Some(mixer) = mixer {
+        audio::write_mix(&wav, mixer, u64::from(total), graph.fps())
+            .map_err(|error| format!("Cannot stage mix.wav: {error}"))?;
+        fs::set_permissions(&wav, Permissions::from_mode(0o600))?;
+    }
     for cmd in &mut commands {
         // Relative output names avoid treating user paths as FFmpeg URLs or patterns.
         cmd.current_dir(&media)
@@ -278,13 +304,31 @@ fn export(
                 &fps,
                 "-i",
                 "pipe:0",
-                "-threads",
-                "2",
-                "-fps_mode",
-                "passthrough",
             ]);
     }
+    if mixer.is_some() {
+        commands[1].args(["-f", "wav", "-i", "mix.wav"]);
+    }
+    for cmd in &mut commands {
+        cmd.args(["-threads", "2", "-fps_mode", "passthrough"]);
+    }
     commands[0].args(["-c:v", "png", "-start_number", "0", "frames/%03d.png"]);
+    if mixer.is_some() {
+        // Both inputs cover the exposure grid. Do not shorten the video to an
+        // AAC packet boundary, or quantize the MP4 edit list to milliseconds.
+        commands[1].args([
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-movie_timescale",
+            &SAMPLE_RATE.to_string(),
+        ]);
+    }
     commands[1].args([
         "-vf",
         "format=rgb24,pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0:black",
@@ -366,5 +410,11 @@ fn export(
         return Err(incomplete.into());
     }
     fs::set_permissions(movie, Permissions::from_mode(0o600))?;
+    if mixer.is_some() {
+        let metadata = fs::symlink_metadata(&wav)?;
+        if !metadata.is_file() || metadata.len() <= 44 {
+            return Err("Export did not produce a complete mix.wav".into());
+        }
+    }
     state.publish(&media, &source)
 }

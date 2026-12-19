@@ -14,6 +14,7 @@ use std::{
 };
 use trazempo_pose::{
     audio_mix::Mixer,
+    audio_project::AudioDocument,
     graph::{Graph, GraphError},
 };
 use trazempo_viewer::{
@@ -172,14 +173,40 @@ impl OpenedProject {
         self.start_export_with(workspace, [Command::new("ffmpeg"), Command::new("ffmpeg")])
     }
 
+    pub fn start_silent_export(&self, workspace: &Workspace<'_>) -> RenderResult<ExportJob> {
+        self.start_export_mode(
+            workspace,
+            [Command::new("ffmpeg"), Command::new("ffmpeg")],
+            false,
+        )
+    }
+
     pub(crate) fn start_export_with(
         &self,
         workspace: &Workspace<'_>,
         encoders: [Command; 2],
     ) -> RenderResult<ExportJob> {
+        self.start_export_mode(workspace, encoders, true)
+    }
+
+    fn start_export_mode(
+        &self,
+        workspace: &Workspace<'_>,
+        encoders: [Command; 2],
+        include_audio: bool,
+    ) -> RenderResult<ExportJob> {
         if !std::ptr::eq(workspace.graph, &self.graph) {
             return Err("Cannot export a workspace from another project.".into());
         }
+        let snapshots = include_audio.then(|| {
+            let original = self
+                .audio
+                .document()
+                .map(|doc| doc.cloned())
+                .map_err(str::to_owned);
+            let committed = workspace.audio_document().map(AudioDocument::mixer);
+            (original, committed)
+        });
         ExportJob::start(
             self.source.clone(),
             Arc::clone(&self.scene),
@@ -189,6 +216,13 @@ impl OpenedProject {
                 .map(<[u8]>::to_vec),
             workspace.preview.frame_count(),
             encoders,
+            move |source| match snapshots {
+                Some((original, committed)) => validate_export_audio(source, original, committed)
+                    .map_err(|error| {
+                        format!("cannot export audio for {}: {error}", source.display()).into()
+                    }),
+                None => Ok(None),
+            },
         )
     }
 
@@ -225,6 +259,26 @@ impl OpenedProject {
 
         publish_sibling(&staged, &self.source, "-edited")
     }
+}
+
+fn validate_export_audio(
+    source: &Path,
+    opened: Result<Option<AudioDocument>, String>,
+    committed: Option<Arc<Mixer>>,
+) -> RenderResult<Option<Arc<Mixer>>> {
+    let opened = opened?;
+    let current = audio_copy::Snapshot::open(source);
+    let current = current.document()?;
+    // Exact manifest bytes include the digests of all prepared WAVs; the
+    // shared loader just verified their current contents. Disk only guards
+    // the source, never supplies the mix in place of the user's session edits.
+    if opened.as_ref().map(AudioDocument::manifest_bytes)
+        != current.map(AudioDocument::manifest_bytes)
+        || opened.is_some() != committed.is_some()
+    {
+        return Err("audio.json changed since open; reopen the project".into());
+    }
+    Ok(committed)
 }
 
 pub(super) fn publish_sibling(staged: &Path, source: &Path, suffix: &str) -> RenderResult<PathBuf> {
