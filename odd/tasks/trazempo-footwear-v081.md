@@ -11,15 +11,17 @@ S6. “Medir talón y punta visibles respecto del suelo durante cada apoyo previ
 S7. “Entregar primeros planos sin efectos a velocidad normal y 3× lenta, más las tres tomas completas con cámara. Verificar los 206 cuadros de cada personaje y conservar los originales de v0.8.”
 
 ## Tasks
-T1 S1 · visual baseline · running · commit pending
-T2 S2 · Vela upper · pending · commit pending
-T3 S3 · flexible sole · pending · commit pending
-T4 S4 · folds · pending · commit pending
-T5 S5 · materials · pending · commit pending
-T6 S6 · contact and editor verification · pending · commit pending
-T7 S7 · comparison and full takes · pending · commit pending
+T1 S1 · visual baseline · done · e985f81 · 98 closeups; 1236 samples
+T2 S2 · Vela upper · done · 5782436 · 412 cuffs, sole delta 0 px
+T3 S3 · flexible sole · done · a721bfa · 14022 samples; 8221 flat supports; 0.1508 px contact error
+T4 S4 · folds · done · d7216d3 · 7462 samples; 6 px compression; sole unchanged
+T5 S5 · materials · done · 1d42ac4 · six projects; 15060 foot samples, rigid cap
+T6 S6 · contact and editor verification · done · 7163d49 · 223140 samples, 12 edits, 6 reopens, 1854 legacy frames
+T7 S7 · comparison and full takes · done · docs(footwear): record final comparisons and editable takes · 3090 frames
 
 ## Log
 L1. “se aplicaron bien lso efectos, lo unico nose si se arreglar ahora o despues el lo de los zapatos cuando doblan el pie para movelos los zapatos en la parte de arriba no se doblan parace como si tuvieran unas cubetas en vez de zapatos, le zalata qeu se adapten al movimeinto, como lo vez se arregla eso o seguimos”
 L2. “hazme el plan para arreglar ese problema”
 L3. trazempo-v081 v2 · [{"op":"run","mode":"all","item":"baseline"}]
+
+L4. T7 evidence: exports/trazempo-v081/{metrics.json,crops.csv,preview.jpg}; six editable copies matched, nine videos verified.

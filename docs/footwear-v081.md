@@ -63,3 +63,9 @@ Across 216 support intervals the six new projects passed 223,140 painted heel/to
 Select the leg’s Foot Target in the inspector and adjust the ankle while paused. Use Save Copy to keep corrections separate from the generated project. The mounted AppKit check uses frame 150 in each fixed and effects take. It compares isolated shoe pixels, the opposite leg, history after reopening and the exported frame. This checks inspector actions rather than physical mouse dragging. Reproduce locally with `source target/v08/env.sh` then `python3 -B target/v081/editor/prove.py`.
 
 All 12 Foot Target edits moved the rendered sole and cuff. The opposite foot stayed unchanged. All six copies reopened with 48 exact history transitions. The exported edited frame matched the reopened bitmap in each project.
+
+## Local comparisons
+
+In `exports/trazempo-v081/`, choose `short` (Pip), `tall` (Vela) or `broad` (Oro). `compare.mp4` and `slow.mp4` show identical effects-free crops, original on the left and fitted on the right. `full.mp4` retains the v0.8 camera and effects. Open `fixed/project` or `effects/project` to edit.
+
+The nine 1080p24 movies contain 3,090 decoded frames with exact timestamps: 206 per full or normal take, 618 per slow comparison. Minimum SSIM was 0.998141. All 2,472 painted shoe bounds had at least 26.31 native pixels of clearance. See `metrics.json`, `crops.csv` and `preview.jpg` in the bundle. The original 27 v0.8 files retained their hashes.
