@@ -177,6 +177,57 @@ fn failed_output_is_not_reported_as_completion_and_can_be_retried() {
 }
 
 #[test]
+fn pause_preserves_a_pending_terminal_callback_without_replaying() {
+    for (prior, terminal, state, end) in [
+        (None, Clock::Finished, State::Completed, 48_000),
+        (Some(0.75), Clock::Finished, State::Completed, 48_000),
+        (Some(0.25), Clock::Failed, State::Failed, 12_000),
+    ] {
+        let (mut transport, device) = transport();
+        transport.resume().unwrap();
+        let mut frame = 0;
+        if let Some(seconds) = prior {
+            frame = (48_000.0 * seconds) as u64;
+            device.borrow_mut().clock = Clock::Time(seconds);
+            position(&mut transport, State::Playing, frame);
+        }
+        device.borrow_mut().clock = Clock::Waiting;
+        transport.pause();
+        transport.resume().unwrap();
+        position(&mut transport, State::Paused, frame);
+        assert_eq!(device.borrow().calls, [Call::Start(0)]);
+
+        device.borrow_mut().clock = terminal;
+        transport.resume().unwrap();
+        position(&mut transport, state, end);
+        assert_eq!(device.borrow().calls, [Call::Start(0), Call::Halt]);
+    }
+}
+
+#[test]
+fn seek_or_restart_can_discard_an_unsettled_pause() {
+    for restart in [false, true] {
+        let (mut transport, device) = transport();
+        transport.resume().unwrap();
+        transport.pause(); // No callback (e.g. interruption), not EOF.
+        position(&mut transport, State::Paused, 0);
+        assert_eq!(device.borrow().calls, [Call::Start(0)]);
+        if restart {
+            transport.restart().unwrap();
+            position(&mut transport, State::Playing, 0);
+            assert_eq!(
+                device.borrow().calls,
+                [Call::Start(0), Call::Halt, Call::Start(0)]
+            );
+        } else {
+            transport.seek(24_000).unwrap();
+            position(&mut transport, State::Paused, 24_000);
+            assert_eq!(device.borrow().calls, [Call::Start(0), Call::Halt]);
+        }
+    }
+}
+
+#[test]
 fn canonical_wav_uses_mixer_frames_at_a_block_boundary_and_pads_or_crops() {
     let mixer = Mixer::new(vec![Track {
         clips: vec![Clip {

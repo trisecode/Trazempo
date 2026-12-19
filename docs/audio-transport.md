@@ -13,6 +13,9 @@ Classic RIFF size limits apply; no new dependency or external program is used.
   from zero. Seeking before the end while playing resumes from the new cursor;
   seeking while paused or completed leaves playback paused. Seeking to or past
   the end completes without playing. At completion, `resume()` is a no-op.
+  If pause finds output stopped but no terminal callback has arrived, the cursor
+  stays paused and `resume()` only polls. An explicit seek or restart can discard
+  the pending session; a missing callback is not treated as completion.
 - `position()` returns the current state and sample frame. A real completion
   or an explicit seek to end reports `Completed` at the exclusive end. A
   native decode/playback failure callback reports `Failed` at the last observed

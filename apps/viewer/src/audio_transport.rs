@@ -60,6 +60,10 @@ pub enum Clock {
 pub trait Output {
     fn start(&mut self, frame: u64) -> Result<(), AudioError>;
     fn clock(&self) -> Clock;
+    /// Freeze and discard the session, or preserve it while awaiting terminal status.
+    fn try_pause(&mut self) -> Option<Clock> {
+        (!matches!(self.clock(), Clock::Waiting)).then(|| self.halt())
+    }
     /// Freeze the cursor, report its last observation and discard the session.
     fn halt(&mut self) -> Clock;
 }
@@ -70,6 +74,7 @@ pub struct AudioTransport {
     output: Option<Box<dyn Output>>,
     duration: u64,
     position: Position,
+    pause_pending: bool,
 }
 
 impl AudioTransport {
@@ -90,6 +95,7 @@ impl AudioTransport {
         let mut transport = Self {
             output: None,
             duration: duration_frames,
+            pause_pending: false,
             position: Position {
                 state: State::Paused,
                 frame: 0,
@@ -104,7 +110,9 @@ impl AudioTransport {
     }
 
     pub fn position(&mut self) -> Position {
-        if self.position.state == State::Playing {
+        if self.pause_pending {
+            self.pause_session();
+        } else if self.position.state == State::Playing {
             let clock = self.active().clock();
             self.observe(clock);
             if self.position.state != State::Playing {
@@ -114,9 +122,13 @@ impl AudioTransport {
         self.position
     }
 
-    /// Start at the current cursor, or do nothing when already playing or at EOF.
+    /// Start at the current cursor. A pending pause is polled without starting playback.
     pub fn resume(&mut self) -> Result<(), AudioError> {
+        let was_pending = self.pause_pending;
         let Position { state, frame } = self.position();
+        if was_pending {
+            return Ok(());
+        }
         if matches!(state, State::Paused | State::Failed) {
             self.active().start(frame)?;
             self.position.state = State::Playing;
@@ -126,11 +138,16 @@ impl AudioTransport {
 
     pub fn pause(&mut self) {
         if self.position.state == State::Playing {
-            let clock = self.active().halt();
+            self.pause_session();
+        }
+    }
+
+    fn pause_session(&mut self) {
+        let clock = self.active().try_pause();
+        self.pause_pending = clock.is_none();
+        self.position.state = State::Paused;
+        if let Some(clock) = clock {
             self.observe(clock);
-            if self.position.state == State::Playing {
-                self.position.state = State::Paused;
-            }
         }
     }
 
@@ -155,9 +172,10 @@ impl AudioTransport {
     }
 
     fn reset_to(&mut self, frame: u64) {
-        if self.position.state == State::Playing {
+        if self.position.state == State::Playing || self.pause_pending {
             self.active().halt();
         }
+        self.pause_pending = false;
         self.position.frame = frame.min(self.duration);
         self.position.state = if frame >= self.duration {
             State::Completed
@@ -186,7 +204,7 @@ impl AudioTransport {
 
 impl Drop for AudioTransport {
     fn drop(&mut self) {
-        if self.position.state == State::Playing {
+        if self.position.state == State::Playing || self.pause_pending {
             self.active().halt();
         }
     }

@@ -133,15 +133,25 @@ impl Output for Player {
         }
     }
 
-    fn halt(&mut self) -> Clock {
-        let session = self.active.take().expect("playing session");
+    fn try_pause(&mut self) -> Option<Clock> {
+        let session = self.active.as_ref().expect("playing session");
         let was_playing = session.is_playing();
         if was_playing {
             let _: () = unsafe { msg_send![&session.player, pause] };
         }
-        match session.terminal() {
+        let clock = match session.terminal() {
             Clock::Waiting if was_playing => session.time(),
+            // isPlaying can turn false before the delegate reports why.
+            Clock::Waiting => return None,
             terminal => terminal,
-        }
+        };
+        self.active = None;
+        Some(clock)
+    }
+
+    fn halt(&mut self) -> Clock {
+        let clock = self.try_pause().unwrap_or_default();
+        self.active = None;
+        clock
     }
 }
