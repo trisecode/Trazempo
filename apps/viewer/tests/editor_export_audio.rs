@@ -12,8 +12,9 @@ use std::{
 };
 use trazempo_pose::{
     audio_mix::{Frame, SAMPLE_RATE},
-    audio_project::{AudioEdit, ClipStart, PlacementId},
+    audio_project::{AudioEdit, ClipStart, PlacementId, load_audio_document},
 };
+use trazempo_viewer::audio_transport::{AudioError, AudioTransport, Clock, Output as AudioOutput};
 use workspace::{Workspace, export::ExportJob, project::OpenedProject};
 
 const FRAMES: usize = 206;
@@ -205,6 +206,92 @@ fn export_decodes_aac_at_both_endpoints_and_wav_matches_committed_mix() {
     assert_eq!(fs::read(&scratch.wav).unwrap(), source_wav);
     assert_eq!(fs::read(scratch.source.join("audio.json")).unwrap(), scratch.manifest.as_bytes());
     assert_eq!(entries(&scratch.root), ["take %:雪", "take %:雪-export"]);
+}
+
+struct InactiveOutput;
+
+impl AudioOutput for InactiveOutput {
+    fn start(&mut self, _: u64) -> Result<(), AudioError> {
+        panic!("export must not start preview playback")
+    }
+    fn clock(&self) -> Clock {
+        Clock::Waiting
+    }
+    fn halt(&mut self) -> Clock {
+        Clock::Waiting
+    }
+}
+
+fn move_middle_to_103() -> AudioEdit<'static> {
+    AudioEdit::Move {
+        target: PlacementId::Clip("middle"),
+        start: ClipStart::Frame { frame: 103, fps: 24 },
+    }
+}
+
+#[test]
+fn audio_export_uses_the_initialized_baseline_and_committed_mix() {
+    for repair_wav in [false, true] {
+        let scratch = Scratch::new();
+        let sidecar = scratch.source.join("audio.json");
+        let wav = fs::read(&scratch.wav).unwrap();
+        if repair_wav {
+            fs::remove_file(&scratch.wav).unwrap();
+        }
+        let opened = scratch.open();
+        let replacement = if repair_wav {
+            fs::write(&scratch.wav, &wav).unwrap();
+            scratch.manifest.clone()
+        } else {
+            let replacement = scratch.manifest.replace("\"gain\":0.8", "\"gain\":0.4");
+            fs::write(&sidecar, &replacement).unwrap();
+            replacement
+        };
+        let mut ws = opened
+            .workspace_with_audio(|mixer, length| {
+                AudioTransport::with_output(mixer, length, |_| Ok(Box::new(InactiveOutput)))
+            })
+            .unwrap();
+        assert!(ws.edit_audio(move_middle_to_103()).unwrap());
+        let out = finish(opened.start_export(&ws).unwrap()).unwrap();
+        assert_eq!(entries(&out), ["frames", "graph.mp4", "mix.wav"]);
+        let expected = load_audio_document(&scratch.source)
+            .unwrap()
+            .unwrap()
+            .edited(move_middle_to_103())
+            .unwrap();
+        let mut pcm = vec![[0; 2]; SAMPLES];
+        expected.mixer().render_block(0, &mut pcm).unwrap();
+        assert_eq!(decode(&out, "mix.wav"), pcm);
+        assert_eq!(
+            probe(&out, "a:0", "stream=codec_name,sample_rate,channels"),
+            b"aac,48000,2\n"
+        );
+        assert_eq!(fs::read(&sidecar).unwrap(), replacement.as_bytes());
+        assert_eq!(fs::read(&scratch.wav).unwrap(), wav);
+        assert_eq!(
+            fs::read(scratch.source.join("graph.json")).unwrap(),
+            SCENE.as_bytes()
+        );
+
+        if !repair_wav {
+            fs::write(&sidecar, &scratch.manifest).unwrap();
+            assert_eq!(
+                finish(opened.start_export(&ws).unwrap()).unwrap_err(),
+                format!(
+                    "cannot export audio for {}: audio.json changed since open; reopen the project",
+                    scratch.source.display()
+                )
+            );
+            assert_eq!(entries(&scratch.root), ["take %:雪", "take %:雪-export"]);
+            assert_eq!(
+                ws.audio_document().unwrap().manifest_bytes(),
+                expected.manifest_bytes()
+            );
+            assert_eq!(fs::read(&sidecar).unwrap(), scratch.manifest.as_bytes());
+            assert_eq!(fs::read(&scratch.wav).unwrap(), wav);
+        }
+    }
 }
 
 #[test]

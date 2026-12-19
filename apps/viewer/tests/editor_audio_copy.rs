@@ -14,8 +14,8 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use trazempo_pose::audio_project::load_mixer;
-use trazempo_viewer::audio_transport::AudioError;
+use trazempo_pose::audio_project::{AudioEdit, ClipStart, PlacementId, load_mixer};
+use trazempo_viewer::audio_transport::{AudioError, AudioTransport};
 use workspace::{project::OpenedProject, properties::Property};
 
 const SCENE: &str = r#"{"version":3,"canvas":{"width":4,"height":4},"duration":1,"fps":24,
@@ -242,9 +242,9 @@ fn losing_a_healthy_sidecar_after_open_does_not_switch_to_graph_only() {
     let ws = opened.workspace().unwrap();
     let sidecar = f.source.join("audio.json");
     fs::remove_file(&sidecar).unwrap();
-    let rejected = || {
+    let rejected = |workspace| {
         let error = opened
-            .save_copy(&ws)
+            .save_copy(workspace)
             .expect_err("changed sidecar must not publish")
             .to_string();
         assert_eq!(
@@ -256,10 +256,19 @@ fn losing_a_healthy_sidecar_after_open_does_not_switch_to_graph_only() {
         );
         assert_eq!(names(&f.root), ["scene"]);
     };
-    rejected();
+    rejected(&ws);
+    let (without_output, _) =
+        desktop::open_workspace(&opened, |_, _| panic!("missing audio must not open output"))
+            .unwrap();
+    assert_eq!(
+        without_output.audio_document().unwrap().manifest_bytes(),
+        manifest().as_bytes()
+    );
+    rejected(&without_output);
     assert!(!sidecar.exists());
     fs::write(&sidecar, b"{}").unwrap();
-    rejected();
+    rejected(&ws);
+    rejected(&without_output);
     assert_eq!(fs::read(&sidecar).unwrap(), b"{}");
 }
 
@@ -302,6 +311,84 @@ fn repaired_wav_is_loaded_on_the_same_handle() {
             .unwrap()
             .is_some()
     );
+}
+
+#[test]
+fn validated_replacement_before_initialization_is_used_for_preview_and_default_copy() {
+    let f = Fixture::new(true);
+    let project = OpenedProject::open(&f.source).unwrap();
+    let sidecar = f.source.join("audio.json");
+    let original = manifest();
+    let replacement = original.replace("\"start\":1,", "\"start\":7,");
+    fs::write(&sidecar, &replacement).unwrap();
+    let (mut ws, warning) = desktop::open_workspace(&project, |mixer, length| {
+        assert_eq!(length, 48_000);
+        AudioTransport::with_output(mixer, length, |wav| {
+            assert_eq!(&wav[44 + 4..44 + 8], &[0; 4]);
+            assert_eq!(&wav[44 + 7 * 4..44 + 8 * 4], &[16, 0, 240, 255]);
+            Err(AudioError::Initialize)
+        })
+    })
+    .unwrap();
+    assert_eq!(
+        warning,
+        Some(format!(
+            "cannot prepare audio for {}: cannot initialize the macOS audio player",
+            f.source.display()
+        ))
+    );
+    assert_eq!(ws.preview.sample_audio_position(), None);
+    let document = ws.audio_document().unwrap();
+    assert_eq!(
+        document.placements().next().unwrap().start,
+        7,
+        "session must start with the placement used for preview"
+    );
+    assert_eq!(document.manifest_bytes(), replacement.as_bytes());
+    ws.select_row(0);
+    assert!(ws.edit_value(Property::X, "2").unwrap());
+    assert!(
+        ws.edit_audio(AudioEdit::Move {
+            target: PlacementId::Clip("step"),
+            start: ClipStart::Sample(9),
+        })
+        .unwrap()
+    );
+    assert!(ws.undo_audio());
+    assert_eq!(
+        ws.audio_document().unwrap().manifest_bytes(),
+        replacement.as_bytes()
+    );
+    assert!(ws.redo_audio());
+    let committed = ws.audio_document().unwrap().manifest_bytes();
+    let copy = project.save_copy(&ws).unwrap();
+    assert_eq!(copy, f.root.join("scene-edited"));
+    assert_eq!(fs::read(copy.join("audio.json")).unwrap(), committed);
+    let reopened = OpenedProject::open(&copy).unwrap();
+    let mut saved = reopened.workspace().unwrap();
+    let document = saved.audio_document().unwrap();
+    assert_eq!(document.placements().next().unwrap().start, 9);
+    saved.select_row(0);
+    assert_eq!(saved.local_values().unwrap()[0], 2.);
+    assert_eq!(fs::read(&sidecar).unwrap(), replacement.as_bytes());
+
+    // The opened manifest A is no longer the conflict baseline after initialization.
+    fs::write(&sidecar, &original).unwrap();
+    assert_eq!(
+        project.save_copy(&ws).unwrap_err().to_string(),
+        format!(
+            "cannot save audio for {}: audio.json changed since open; reopen the project",
+            f.source.display()
+        )
+    );
+    assert_eq!(names(&f.root), ["scene", "scene-edited"]);
+    assert_eq!(ws.audio_document().unwrap().manifest_bytes(), committed);
+    assert_eq!(fs::read(&sidecar).unwrap(), original.as_bytes());
+    assert_eq!(
+        fs::read(f.source.join("graph.json")).unwrap(),
+        SCENE.as_bytes()
+    );
+    assert_eq!(fs::read(f.asset(STEP)).unwrap(), wav([16, -16, 32, -32]));
 }
 
 #[test]

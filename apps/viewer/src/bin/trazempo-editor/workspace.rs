@@ -169,7 +169,8 @@ pub struct Workspace<'a> {
     graph: &'a Graph,
     edits: editing::Edits,
     audio: Option<audio::History>,
-    pub(crate) refreshed_audio: Option<trazempo_pose::audio_project::AudioDocument>,
+    // The validated disk baseline may differ from the project's initial open.
+    initialized_audio: Option<project::AudioSnapshot>,
     original: Option<Graph>,
     scratch: Vec<u8>,
     layers: Vec<Layer<'a>>,
@@ -196,7 +197,7 @@ impl<'a> Workspace<'a> {
             graph,
             edits: editing::Edits::default(),
             audio: None,
-            refreshed_audio: None,
+            initialized_audio: None,
             original: None,
             scratch: Vec::new(),
             layers,

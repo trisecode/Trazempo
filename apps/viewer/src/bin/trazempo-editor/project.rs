@@ -25,12 +25,18 @@ use trazempo_viewer::{
 const SCENE: &str = "graph.json";
 const EDITS: &str = "graph-edits.json";
 
+pub(super) enum AudioSnapshot {
+    Absent,
+    Broken(String),
+    Healthy(AudioDocument),
+}
+
 pub struct OpenedProject {
     source: PathBuf,
     scene: Arc<[u8]>,
     graph: Graph,
     history: Option<Vec<u8>>,
-    audio: audio_copy::Snapshot,
+    audio: AudioSnapshot,
 }
 
 impl OpenedProject {
@@ -57,7 +63,7 @@ impl OpenedProject {
             Err(error) => return Err(GraphError::EditsRead(error)),
         }
         let history = history::read(&source.join(history::FILE));
-        let audio = audio_copy::Snapshot::open(&source);
+        let audio = AudioSnapshot::open(&source);
         Ok(Self {
             source,
             scene: scene.into(),
@@ -97,6 +103,7 @@ impl OpenedProject {
         Ok(workspace)
     }
 
+    /// Adopt validated disk audio when constructing a fresh workspace, before any edits.
     pub(crate) fn prepare_audio(
         &self,
         workspace: &mut Workspace<'_>,
@@ -108,29 +115,29 @@ impl OpenedProject {
                 self.source.display()
             )
         };
-        let fresh = audio_copy::Snapshot::open(&self.source);
-        let current = fresh.document().map_err(audio_error)?;
-        if self.audio.document().ok().flatten().is_none() {
-            workspace.refreshed_audio = current.cloned();
-            workspace.audio = current.cloned().map(audio::History::new);
-        }
-        if let Some(document) = current {
+        let fresh = AudioSnapshot::open(&self.source);
+        // Missing or broken audio must not erase an already healthy session baseline.
+        if let Some(document) = fresh.document().map_err(audio_error)? {
+            let mixer = document.mixer();
+            workspace.audio = Some(audio::History::new(document.clone()));
+            workspace.initialized_audio = Some(fresh);
+            // Keep the same baseline even if the output device cannot initialize.
             workspace
                 .preview
-                .enable_audio(&document.mixer(), create)
+                .enable_audio(&mixer, create)
                 .map_err(|e| audio_error(&e.to_string()))?;
         }
         Ok(())
     }
 
+    fn audio_baseline<'a>(&'a self, workspace: &'a Workspace<'_>) -> &'a AudioSnapshot {
+        workspace.initialized_audio.as_ref().unwrap_or(&self.audio)
+    }
+
     pub fn save_copy(&self, workspace: &Workspace<'_>) -> RenderResult<PathBuf> {
-        let refreshed = workspace
-            .refreshed_audio
-            .clone()
-            .map(audio_copy::Snapshot::Healthy);
         self.save_snapshot(
             workspace,
-            refreshed.as_ref().unwrap_or(&self.audio),
+            self.audio_baseline(workspace),
             workspace
                 .audio_document()
                 .map(|audio| audio.manifest_bytes()),
@@ -142,7 +149,7 @@ impl OpenedProject {
         &self,
         workspace: &Workspace<'_>,
     ) -> RenderResult<PathBuf> {
-        let fresh = audio_copy::Snapshot::open(&self.source);
+        let fresh = AudioSnapshot::open(&self.source);
         fresh.document()?.ok_or("No relinked audio to save.")?;
         self.save_snapshot(workspace, &fresh, None)
     }
@@ -150,7 +157,7 @@ impl OpenedProject {
     fn save_snapshot(
         &self,
         workspace: &Workspace<'_>,
-        snapshot: &audio_copy::Snapshot,
+        snapshot: &AudioSnapshot,
         manifest: Option<&[u8]>,
     ) -> RenderResult<PathBuf> {
         if !std::ptr::eq(workspace.graph, &self.graph) {
@@ -199,13 +206,13 @@ impl OpenedProject {
             return Err("Cannot export a workspace from another project.".into());
         }
         let snapshots = include_audio.then(|| {
-            let original = self
-                .audio
+            let baseline = self
+                .audio_baseline(workspace)
                 .document()
                 .map(|doc| doc.cloned())
                 .map_err(str::to_owned);
             let committed = workspace.audio_document().map(AudioDocument::mixer);
-            (original, committed)
+            (baseline, committed)
         });
         ExportJob::start(
             self.source.clone(),
@@ -217,7 +224,7 @@ impl OpenedProject {
             workspace.preview.frame_count(),
             encoders,
             move |source| match snapshots {
-                Some((original, committed)) => validate_export_audio(source, original, committed)
+                Some((baseline, committed)) => validate_export_audio(source, baseline, committed)
                     .map_err(|error| {
                         format!("cannot export audio for {}: {error}", source.display()).into()
                     }),
@@ -239,7 +246,7 @@ impl OpenedProject {
         &self,
         edits: Option<&[u8]>,
         history: Option<&[u8]>,
-        snapshot: &audio_copy::Snapshot,
+        snapshot: &AudioSnapshot,
         committed_audio: Option<&[u8]>,
     ) -> RenderResult<PathBuf> {
         let stage = Stage::new(&self.source, "save")?;
@@ -263,18 +270,18 @@ impl OpenedProject {
 
 fn validate_export_audio(
     source: &Path,
-    opened: Result<Option<AudioDocument>, String>,
+    baseline: Result<Option<AudioDocument>, String>,
     committed: Option<Arc<Mixer>>,
 ) -> RenderResult<Option<Arc<Mixer>>> {
-    let opened = opened?;
-    let current = audio_copy::Snapshot::open(source);
+    let baseline = baseline?;
+    let current = AudioSnapshot::open(source);
     let current = current.document()?;
     // Exact manifest bytes include the digests of all prepared WAVs; the
     // shared loader just verified their current contents. Disk only guards
     // the source, never supplies the mix in place of the user's session edits.
-    if opened.as_ref().map(AudioDocument::manifest_bytes)
+    if baseline.as_ref().map(AudioDocument::manifest_bytes)
         != current.map(AudioDocument::manifest_bytes)
-        || opened.is_some() != committed.is_some()
+        || baseline.is_some() != committed.is_some()
     {
         return Err("audio.json changed since open; reopen the project".into());
     }

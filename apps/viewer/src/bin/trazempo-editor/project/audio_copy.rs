@@ -1,4 +1,5 @@
 //! Keep Save Copy independent of audio output, but never publish an unverified bundle.
+use super::AudioSnapshot;
 use objc2::{
     class, msg_send,
     rc::{Retained, autoreleasepool},
@@ -21,13 +22,7 @@ const MANIFEST_LIMIT: u64 = 1024 * 1024;
 const MEDIA_LIMIT: u64 = 128 * 1024 * 1024;
 const WAV_LIMIT: usize = 128;
 
-pub(super) enum Snapshot {
-    Absent,
-    Broken(String),
-    Healthy(AudioDocument),
-}
-
-impl Snapshot {
+impl AudioSnapshot {
     pub(super) fn open(source: &Path) -> Self {
         let load = || -> RenderResult<Self> {
             let before = read_manifest(source);
@@ -72,7 +67,7 @@ impl Snapshot {
         if read_manifest(source)?.as_deref() != Some(manifest) {
             return Err("audio.json changed since open; reopen the project".into());
         }
-        // The opened bytes guard the source; the committed bytes belong in the copy.
+        // The session's baseline guards the source; committed bytes belong in the copy.
         let bytes = committed_manifest.unwrap_or(manifest);
         let digests = asset_digests(bytes)?;
         if !digests.is_empty() {
