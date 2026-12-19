@@ -14,7 +14,9 @@ from tempfile import TemporaryDirectory
 from . import _Path, _encode_json, _publish_project, _write_project
 from .audio_assets import (_FRAME_BYTES, _MAX_FRAMES, _MEDIA, _RATE, _inspect_wav,
                            _local_path, _regular_file, _validate_id)
+from .audio_events import MotionAudioEvent, motion_audio_events
 from .graph import _EDITS
+from .motions import Motion
 
 __all__ = ["AudioTimeline", "PreparedAudio", "write_audio_project"]
 
@@ -43,14 +45,26 @@ class PreparedAudio:
         return f"{_MEDIA}/{self.prepared_sha256}.wav"
 
 
-def _insert(records, identifier, value):
+def _check_id(identifier, subject="audio ID"):
     try:
         _validate_id(identifier)
     except ValueError as error:
-        raise ValueError("invalid audio ID; expected [A-Za-z0-9_-]{1,64}") from error
+        raise ValueError(f"invalid {subject}; expected [A-Za-z0-9_-]{{1,64}}") from error
+
+
+def _insert(records, identifier, value):
+    _check_id(identifier)
     if identifier in records:
         raise ValueError(f"duplicate audio ID {identifier!r}")
     records[identifier] = value
+
+
+def _seconds_to_samples(seconds):
+    if type(seconds) not in (int, float) or not seconds >= 0:
+        raise ValueError("audio placement seconds must be nonnegative")
+    if seconds == float("inf"):
+        raise ValueError("audio placement seconds must be finite")
+    return round(Fraction(str(seconds)) * _RATE)
 
 
 def _fields(record, fields):
@@ -67,12 +81,13 @@ def _json_object(pairs):
 
 
 class AudioTimeline:
-    """Author independent clips without opening media or mutating a graph."""
+    """Author independent clips and motion bindings without changing media or graphs."""
 
     def __init__(self):
         self._tracks = {}
         self._assets = {}
         self._clips = {}
+        self._bindings = {}
 
     def add_asset(self, asset: PreparedAudio) -> None:
         if type(asset) is not PreparedAudio:
@@ -90,21 +105,45 @@ class AudioTimeline:
         if seconds is None and type(frame) is int and frame >= 0 and type(fps) is int and fps > 0:
             start = round(Fraction(frame * _RATE, fps))
         elif frame is None and fps is None and type(seconds) in (int, float) and seconds >= 0:
-            if seconds == float("inf"):
-                raise ValueError("audio placement seconds must be finite")
-            start = round(Fraction(str(seconds)) * _RATE)
+            start = _seconds_to_samples(seconds)
         else:
             raise ValueError("pass nonnegative seconds or a nonnegative frame with positive integer fps")
-        if source_end is None:
-            source_end = self._asset(asset_id).sample_frames
-        self._add_clip(id, track_id, asset_id, start, source_start, source_end)
+        self._add_clip(id, track_id, asset_id, start, source_start, self._source_end(asset_id, source_end))
+
+    def add_binding(self, id: str, track_id: str, asset_id: str, *, motion_id: str,
+                    event: MotionAudioEvent, source_start=0, source_end=None) -> None:
+        """Place an asset range at an event and retain its selector for future retimes."""
+        if type(event) is not MotionAudioEvent:
+            raise ValueError("expected a MotionAudioEvent")
+        self._add_binding(id, track_id, asset_id, _seconds_to_samples(event.seconds), source_start,
+                          self._source_end(asset_id, source_end), motion_id, event.id)
+
+    def resolve_motion(self, motion_id: str, motion: Motion) -> None:
+        """Refresh all positions for one motion ID, or leave the timeline unchanged on error."""
+        _check_id(motion_id, "audio motion ID")
+        events = {event.id: event.seconds for event in motion_audio_events(motion)}
+        updates = {}
+        for id, row in self._bindings.items():
+            if row["motion_id"] != motion_id:
+                continue
+            event_id = row["event_id"]
+            if event_id not in events:
+                raise ValueError(f"audio motion {motion_id!r} has no event {event_id!r}")
+            start = _seconds_to_samples(events[event_id])
+            self._validate_placement(row["track_id"], row["asset_id"], start,
+                                     row["source_start"], row["source_end"])
+            updates[id] = dict(row, start=start)
+        self._bindings.update(updates)
+
+    def _source_end(self, asset_id, source_end):
+        return self._asset(asset_id).sample_frames if source_end is None else source_end
 
     def _asset(self, id):
         if not isinstance(id, str) or id not in self._assets:
             raise ValueError(f"unknown audio asset {id!r}")
         return self._assets[id]
 
-    def _add_clip(self, id, track_id, asset_id, start, source_start, source_end):
+    def _validate_placement(self, track_id, asset_id, start, source_start, source_end):
         if not isinstance(track_id, str) or track_id not in self._tracks:
             raise ValueError(f"unknown audio track {track_id!r}")
         limit = self._asset(asset_id).sample_frames
@@ -113,15 +152,29 @@ class AudioTimeline:
             raise ValueError("audio clip source range must be nonempty and within the asset")
         if type(start) is not int or not 0 <= start <= _MAX_OFFSET - (source_end - source_start):
             raise ValueError("audio clip position is out of range")
+
+    def _add_clip(self, id, track_id, asset_id, start, source_start, source_end):
+        self._validate_placement(track_id, asset_id, start, source_start, source_end)
         _insert(self._clips, id, dict(id=id, track_id=track_id, asset_id=asset_id,
                                       start=start, source_start=source_start, source_end=source_end))
 
+    def _add_binding(self, id, track_id, asset_id, start, source_start, source_end, motion_id, event_id):
+        _check_id(motion_id, "audio motion ID")
+        _check_id(event_id, "audio event ID")
+        self._validate_placement(track_id, asset_id, start, source_start, source_end)
+        _insert(self._bindings, id, dict(id=id, track_id=track_id, asset_id=asset_id, start=start,
+                                         source_start=source_start, source_end=source_end,
+                                         motion_id=motion_id, event_id=event_id))
+
     def snapshot(self) -> dict:
         """Return a detached v1 document with integer stereo sample-frame offsets."""
-        return {"version": 1, "sample_rate": _RATE,
-                "assets": [asdict(self._assets[id]) for id in sorted(self._assets)],
-                "tracks": [self._tracks[id].copy() for id in sorted(self._tracks)],
-                "clips": [self._clips[id].copy() for id in sorted(self._clips)]}
+        document = {"version": 1, "sample_rate": _RATE,
+                    "assets": [asdict(self._assets[id]) for id in sorted(self._assets)],
+                    "tracks": [self._tracks[id].copy() for id in sorted(self._tracks)],
+                    "clips": [self._clips[id].copy() for id in sorted(self._clips)]}
+        if self._bindings:
+            document["bindings"] = [self._bindings[id].copy() for id in sorted(self._bindings)]
+        return document
 
     @classmethod
     def load(cls, project: _Path):
@@ -132,12 +185,13 @@ class AudioTimeline:
                 document = json.load(stream, object_pairs_hook=_json_object)
         except FileNotFoundError:
             return None
-        _fields(document, "version sample_rate assets tracks clips")
+        optional = " bindings" if type(document) is dict and "bindings" in document else ""
+        _fields(document, "version sample_rate assets tracks clips" + optional)
         if (type(document["version"]) is not int or document["version"] != 1
                 or type(document["sample_rate"]) is not int or document["sample_rate"] != _RATE):
             raise ValueError("unsupported audio manifest version or sample rate")
-        for key in ("assets", "tracks", "clips"):
-            if type(document[key]) is not list:
+        for key in ("assets", "tracks", "clips", "bindings"):
+            if type(document.get(key, [])) is not list:
                 raise ValueError(f"audio manifest {key} must be an array")
         audio = cls()
         for asset in document["assets"]:
@@ -146,6 +200,8 @@ class AudioTimeline:
             audio.add_track(**_fields(track, "id kind"))
         for clip in document["clips"]:
             audio._add_clip(**_fields(clip, "id track_id asset_id start source_start source_end"))
+        for binding in document.get("bindings", []):
+            audio._add_binding(**_fields(binding, "id track_id asset_id start source_start source_end motion_id event_id"))
         return audio
 
 
