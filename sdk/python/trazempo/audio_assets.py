@@ -138,17 +138,26 @@ def _mp3_frame_length(header):
     return 72000 * kbps // (rates[rate] // (2 if version == 2 else 4)) + ((header[2] >> 1) & 1)
 
 
-def _check_mp3_length(stream, size):
+def _check_mp3_length(stream, size) -> int:
+    """Validate the first frame and return any prefix FFmpeg must skip."""
     offset = 0
-    header = stream.read(10)
-    while len(header) == 10 and header[:3] == b"ID3" and max(header[6:]) < 128:
-        offset += 10 + sum(byte << shift for byte, shift in zip(header[6:], (21, 14, 7, 0)))
-        if header[3] == 4 and header[5] & 16:  # Optional ID3v2.4 footer.
-            offset += 10
+    tagged = padded = False
+    while True:
         stream.seek(offset)
         header = stream.read(10)
+        if header.startswith(b"\0"):
+            padded = True
+            block = header + stream.read(4096 - len(header))
+            offset += len(block) - len(block.lstrip(b"\0"))
+        elif len(header) == 10 and header[:3] == b"ID3" and max(header[6:]) < 128:
+            tagged = True
+            offset += 10 + sum(byte << shift for byte, shift in zip(header[6:], (21, 14, 7, 0)))
+            if header[3] == 4 and header[5] & 16:  # Optional ID3v2.4 footer.
+                offset += 10
+        else:
+            break
     first_length = _mp3_frame_length(header)
-    if not first_length:
+    if not first_length or (padded and not tagged):
         # Do not let the demuxer resynchronize past an unverified prefix and
         # silently bypass a later Xing/Info length declaration.
         raise AudioAssetError("FFmpeg could not decode MP3: invalid or ambiguous first frame")
@@ -161,8 +170,11 @@ def _check_mp3_length(stream, size):
         tag_offset += 2
         stream.seek(tag_offset)
         tag = stream.read(16)
+    # Hand FFmpeg the checked first MPEG frame, including any gapless metadata,
+    # rather than asking its MP3 demuxer to resynchronize beyond the padding.
+    skip = offset if padded else 0
     if tag[:4] not in (b"Xing", b"Info"):
-        return
+        return skip
     flags = int.from_bytes(tag[4:8], "big")
     fields = 8 + 4 * ((flags & 1) + bool(flags & 2))
     if len(tag) < fields or tag_offset + fields > offset + first_length:
@@ -178,6 +190,7 @@ def _check_mp3_length(stream, size):
         position += length
         if not length or position > size:
             raise AudioAssetError("truncated MP3: Xing/Info frame count exceeds input")
+    return skip
 
 
 def _inspect_wav(path: Path) -> tuple[int, str]:
@@ -273,15 +286,22 @@ def _prepare(source: Path, destination: _Path, asset_id: str, expected_source: O
             if expected_source is not None and source_digest != expected_source:
                 raise AudioAssetError("original audio has changed; pass an explicit replacement")
             original.seek(0)
-            check_length = _check_wav_length if demuxer == "wav" else _check_mp3_length
-            check_length(original, os.fstat(original.fileno()).st_size)
+            size = os.fstat(original.fileno()).st_size
+            input_options = []
+            if demuxer == "wav":
+                _check_wav_length(original, size)
+            else:
+                skip = _check_mp3_length(original, size)
+                if skip:
+                    input_options = ["-skip_initial_bytes", str(skip)]
             original.seek(0)
             decoder_input = '/dev/fd/0' if os.path.exists('/dev/fd') else str(source)
             if not os.path.samestat(os.fstat(original.fileno()), source.lstat()):
                 raise AudioAssetError("original audio changed during preparation")
             result = subprocess.run([
                 "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-n",
-                "-protocol_whitelist", "file", "-f", demuxer, "-err_detect", "explode", "-i", decoder_input,
+                "-protocol_whitelist", "file", "-f", demuxer, "-err_detect", "explode",
+                *input_options, "-i", decoder_input,
                 "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1",
                 "-c:a", "pcm_s16le", "-ar", str(_RATE), "-ac", "2", "-fflags", "+bitexact", "-f", "wav", prepared,
             ], stdin=original, capture_output=True)

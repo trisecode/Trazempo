@@ -154,7 +154,7 @@ class AudioAssetTests(unittest.TestCase):
         for length in (4, 28):
             self.assert_damaged(f"outside-{length}.wav", raw[:4] + struct.pack("<I", length) + raw[8:])
 
-    def assert_damaged(self, name, data):
+    def assert_damaged(self, name, data, message=None):
         path = self.root / name
         path.write_bytes(data)
         prior = prepare_audio_asset(self.original, self.root / (name + '-prior'), asset_id='step')
@@ -162,25 +162,74 @@ class AudioAssetTests(unittest.TestCase):
             with self.subTest(name=name, relink=relink):
                 target = self.root / f'{name}-{relink}'
                 before = {p: p.read_bytes() if p.is_file() else None for p in self.root.rglob('*')}
-                with self.assertRaises(AudioAssetError):
+                with self.assertRaises(AudioAssetError) as error:
                     if relink:
                         relink_audio_asset(prior, target, source=path)
                     else:
                         prepare_audio_asset(path, target, asset_id='step')
+                if message is not None:
+                    self.assertEqual(str(error.exception), message)
                 self.assertFalse(target.exists())
                 self.assertEqual(before, {p: p.read_bytes() if p.is_file() else None for p in self.root.rglob('*')})
 
-    def test_padded_mp3_cannot_hide_a_missing_final_packet(self):
+    def test_id3_padding_preserves_gapless_pcm_and_cannot_hide_a_missing_final_packet(self):
         for tag, args in ((b'Info', ['-b:a', '64k']), (b'Xing', ['-q:a', '4'])):
-            mp3 = self.root / (tag.decode() + '.mp3')
-            subprocess.run(['ffmpeg', '-v', 'error', '-i', self.original, *args, mp3], check=True)
+            name = tag.decode()
+            mp3 = self.root / f'{name}.mp3'
+            result = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-protocol_whitelist', 'file',
+                                     '-i', self.original, *args, '-metadata', 'title=fixture', mp3],
+                                    capture_output=True)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b'', b''))
             raw = mp3.read_bytes()
+            self.assertEqual(raw[:3], b'ID3')
             first = raw.index(tag) - 13  # MPEG-2 mono: header + 9 bytes of side info.
             self.assertEqual(raw[first], 255)
-            packets = subprocess.check_output(['ffprobe', '-v', 'error', '-show_packets', '-of', 'json', mp3])
-            end = int(json.loads(packets)['packets'][-1]['pos'])
-            for pad in (1, 16):
-                self.assert_damaged(f'{tag.decode()}-{pad}.mp3', raw[:first] + bytes(pad) + raw[first:end])
+            packets = subprocess.check_output(['ffprobe', '-v', 'error', '-protocol_whitelist', 'file',
+                                               '-show_packets', '-of', 'json', mp3])
+            last_packet = int(json.loads(packets)['packets'][-1]['pos'])
+            flags_at = first + 13 + len(tag)
+            flags, = struct.unpack_from('>I', raw, flags_at)
+            self.assertEqual(flags & 3, 3)
+            reference = self.root / f'{name}-reference'
+            original = prepare_audio_asset(mp3, reference, asset_id='step')
+            pcm = (reference / original.prepared_path).read_bytes()
+            self.assertEqual(original.sample_frames, 24000)
+            if tag == b'Info':
+                message = 'FFmpeg could not decode MP3: invalid or ambiguous first frame'
+                self.assert_damaged('untagged-padding.mp3', b'\0' + raw[first:], message)
+                self.assert_damaged('prefix-junk.mp3', b'\0\x01' + raw, message)
+                self.assert_damaged('interstitial-junk.mp3', raw[:first] + b'\0\x01' + raw[first:], message)
+
+            for before, after in ((1, 0), (16, 0), (0, 1), (0, 16), (1, 16), (16, 1)):
+                label = f'{name}-{before}-{after}'
+                prefix = bytes(before) + raw[:first] + bytes(after)
+                intact = prefix + raw[first:]
+                padded = self.root / f'{label}.mp3'
+                padded.write_bytes(intact)
+                for relink in (False, True):
+                    with self.subTest(marker=name, before=before, after=after, relink=relink):
+                        target = self.root / f'{label}-{relink}'
+                        asset = (relink_audio_asset(original, target, source=padded) if relink else
+                                 prepare_audio_asset(padded, target, asset_id=original.id))
+                        self.assertEqual(asset, replace(original, source_path=str(padded),
+                                                        source_sha256=hashlib.sha256(intact).hexdigest()))
+                        prepared = target / asset.prepared_path
+                        self.assertEqual(prepared.read_bytes(), pcm)
+                        self.assertEqual([p for p in target.rglob('*') if p.is_file()], [prepared])
+                        self.assertEqual(check_audio_assets(target, [asset], check_sources=True),
+                                         {asset.id: AudioAssetStatus('ready', 'ready')})
+                        self.assertEqual(padded.read_bytes(), intact)
+                        self.assertEqual(mp3.read_bytes(), raw)
+                        self.assertEqual((reference / original.prepared_path).read_bytes(), pcm)
+
+                cut = raw[first:last_packet]
+                self.assert_damaged(f'{label}-short-bytes.mp3', prefix + cut,
+                                    'truncated MP3: Xing/Info byte count exceeds input')
+                relative_flags = flags_at - first
+                frame_count_only = (cut[:relative_flags] + struct.pack('>I', flags & ~2)
+                                    + cut[relative_flags + 4:])
+                self.assert_damaged(f'{label}-short-frames.mp3', prefix + frame_count_only,
+                                    'truncated MP3: Xing/Info frame count exceeds input')
 
     def test_seekable_import_and_relink_without_ffmpeg_fd_protocol(self):
         mp3 = self.root / 'legacy.mp3'
