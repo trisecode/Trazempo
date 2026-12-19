@@ -124,5 +124,10 @@ def apply_hand_pose(scene, actor, side: str, pose: str, t: float) -> None:
     if side not in ('near', 'far'):
         raise ValueError(f'unknown hand side: {side}')
     preset = HAND_POSES[pose]
-    scene.set_keyframes(actor.node_id(f'arm.{side}.hand'), 'rotation',
-                        [(t, preset['wrist_pitch'], 'hold')])
+    node_id = actor.node_id(f'arm.{side}.hand')
+    node = next(n for n in scene.snapshot()['nodes'] if n['id'] == node_id)
+    keys = [(k[0] * scene.duration, k[1], k[2])
+            for k in node.get('motion', {}).get('rotation', []) if k[0] * scene.duration != t]
+    keys.append((t, preset['wrist_pitch'], 'hold'))
+    keys.sort(key=lambda k: k[0])
+    scene.set_keyframes(node_id, 'rotation', keys)

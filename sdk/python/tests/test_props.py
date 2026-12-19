@@ -64,6 +64,19 @@ class Props(unittest.TestCase):
                 self.assertTrue(0 <= x <= 1920 and 0 <= y <= 1080)
             apply_hand_pose(scene, actor, 'near', 'grip', 0.25)
 
+    def test_sequential_poses_accumulate_on_one_track(self):
+        scene = SceneGraph(1920, 1080, duration=2, fps=24)
+        actor = _Actor('pip')
+        scene.group(actor.node_id('arm.near.hand'))
+        for t, pose in ((0.0, 'open'), (0.5, 'grip'), (1.5, 'release')):
+            apply_hand_pose(scene, actor, 'near', pose, t)
+        node = next(n for n in scene.snapshot()['nodes'] if n['id'] == actor.node_id('arm.near.hand'))
+        self.assertEqual(node['motion']['rotation'],
+                         [[0.0, 0.0, 'hold'], [0.25, -18.0, 'hold'], [0.75, 8.0, 'hold']])
+        apply_hand_pose(scene, actor, 'near', 'grip', 0.5)
+        node = next(n for n in scene.snapshot()['nodes'] if n['id'] == actor.node_id('arm.near.hand'))
+        self.assertEqual(len(node['motion']['rotation']), 3)
+
     def test_hand_poses_key_only_the_hand(self):
         scene = SceneGraph(1920, 1080, duration=1, fps=24)
         actor = _Actor('pip')
