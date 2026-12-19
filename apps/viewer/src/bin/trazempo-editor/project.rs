@@ -30,6 +30,8 @@ use trazempo_viewer::{
 
 const SCENE: &str = "graph.json";
 const EDITS: &str = "graph-edits.json";
+const OPAQUE_DIALOGUE_WARNING: &str =
+    "Unrecognized dialogue.json. Lip sync is inactive; Save Copy preserves the file unchanged.";
 
 pub(super) enum AudioSnapshot {
     Absent,
@@ -43,7 +45,7 @@ pub struct OpenedProject {
     graph: Graph,
     history: Option<Vec<u8>>,
     audio: AudioSnapshot,
-    dialogue: Option<Vec<u8>>,
+    dialogue: dialogue_file::Companion,
 }
 
 impl OpenedProject {
@@ -71,7 +73,7 @@ impl OpenedProject {
         }
         let history = history::read(&source.join(history::FILE));
         let audio = AudioSnapshot::open(&source);
-        let dialogue = dialogue_file::read(&source)?;
+        let dialogue = dialogue_file::Companion::open(&source)?;
         Ok(Self {
             source,
             scene: scene.into(),
@@ -84,6 +86,10 @@ impl OpenedProject {
 
     pub fn graph(&self) -> &Graph {
         &self.graph
+    }
+
+    pub fn opaque_dialogue_warning(&self) -> Option<&'static str> {
+        self.dialogue.is_opaque().then_some(OPAQUE_DIALOGUE_WARNING)
     }
 
     pub fn workspace(&self) -> RenderResult<Workspace<'_>> {
@@ -107,7 +113,7 @@ impl OpenedProject {
         workspace: &mut Workspace<'_>,
         audio: Option<&AudioDocument>,
     ) -> RenderResult<()> {
-        if let Some(bytes) = &self.dialogue {
+        if let Some(bytes) = self.dialogue.score() {
             let document = audio.ok_or("dialogue.json requires validated audio.json")?;
             let score = dialogue_file::decode(bytes, document)?;
             workspace.initialize_dialogue(score, document)?;
@@ -211,9 +217,7 @@ impl OpenedProject {
             return Err("Cannot save a workspace from another project.".into());
         }
         self.require_dialogue_workspace(workspace)?;
-        if dialogue_file::read(&self.source)? != self.dialogue {
-            return Err("dialogue.json changed since open; reopen the project".into());
-        }
+        self.dialogue.require_unchanged(&self.source)?;
         let score = workspace.dialogue().map(|score| score.to_json());
         // Relinked audio is not the document the session score was validated
         // against. Check the exact pair that would reopen before publishing it.
@@ -238,7 +242,7 @@ impl OpenedProject {
     }
 
     fn require_dialogue_workspace(&self, workspace: &Workspace<'_>) -> RenderResult<()> {
-        if self.dialogue.is_some() != workspace.dialogue().is_some() {
+        if self.dialogue.score().is_some() != workspace.dialogue().is_some() {
             return Err("Open the project's dialogue workspace before saving or exporting.".into());
         }
         Ok(())
@@ -253,6 +257,21 @@ impl OpenedProject {
             workspace,
             [Command::new("ffmpeg"), Command::new("ffmpeg")],
             false,
+            false,
+        )
+    }
+
+    /// Use only after explicitly acknowledging that the opaque companion will not drive lip sync.
+    pub(crate) fn start_export_omitting_opaque_dialogue(
+        &self,
+        workspace: &Workspace<'_>,
+        include_audio: bool,
+    ) -> RenderResult<ExportJob> {
+        self.start_export_mode(
+            workspace,
+            [Command::new("ffmpeg"), Command::new("ffmpeg")],
+            include_audio,
+            true,
         )
     }
 
@@ -261,7 +280,7 @@ impl OpenedProject {
         workspace: &Workspace<'_>,
         encoders: [Command; 2],
     ) -> RenderResult<ExportJob> {
-        self.start_export_mode(workspace, encoders, true)
+        self.start_export_mode(workspace, encoders, true, false)
     }
 
     fn start_export_mode(
@@ -269,11 +288,16 @@ impl OpenedProject {
         workspace: &Workspace<'_>,
         encoders: [Command; 2],
         include_audio: bool,
+        omit_opaque_dialogue: bool,
     ) -> RenderResult<ExportJob> {
         if !std::ptr::eq(workspace.graph, &self.graph) {
             return Err("Cannot export a workspace from another project.".into());
         }
         self.require_dialogue_workspace(workspace)?;
+        self.dialogue.require_unchanged(&self.source)?;
+        if let Some(warning) = self.opaque_dialogue_warning().filter(|_| !omit_opaque_dialogue) {
+            return Err(format!("{warning} Export requires explicit confirmation to omit lip sync.").into());
+        }
         let current = workspace.committed_graph();
         let graph = if workspace.dialogue().is_some() {
             ExportGraph::Committed(current.with_adjustments(current.adjustment_bytes())?)
@@ -340,7 +364,10 @@ impl OpenedProject {
             .map_err(|error| format!("cannot save audio for {}: {error}", self.source.display()))?;
         if let Some(dialogue) = dialogue {
             fs::write(staged.join(dialogue_file::FILE), dialogue)?;
+        } else {
+            self.dialogue.stage_opaque(&self.source, &staged)?;
         }
+        self.dialogue.require_unchanged(&self.source)?;
 
         publish_sibling(&staged, &self.source, "-edited")
     }

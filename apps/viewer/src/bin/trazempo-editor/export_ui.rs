@@ -1,4 +1,4 @@
-//! AppKit export feedback stays separate from editing and never opens a modal.
+//! AppKit export confirmation and progress feedback.
 use super::*;
 use crate::workspace::export::ExportJob;
 
@@ -80,7 +80,13 @@ impl ExportUi {
     pub fn update(&self, job: &mut Option<ExportJob>, project: &OpenedProject, ws: &Workspace) {
         if self.requested.replace(false) && job.is_none() {
             let state: isize = unsafe { msg_send![&self.audio, state] };
-            let start = if state == 1 {
+            let start = if let Some(warning) = project.opaque_dialogue_warning() {
+                if !confirm_opaque_export(warning) {
+                    self.feedback("Export canceled. No files were written.", false);
+                    return;
+                }
+                project.start_export_omitting_opaque_dialogue(ws, state == 1)
+            } else if state == 1 {
                 project.start_export(ws)
             } else {
                 project.start_silent_export(ws)
@@ -136,5 +142,23 @@ impl ExportUi {
         self.status.setToolTip(Some(&text));
         self.status
             .setTextColor(Some(&color(if error { 0xffcc84 } else { MINT })));
+    }
+}
+
+fn confirm_opaque_export(warning: &str) -> bool {
+    // Keep Cancel as the default; each new export needs explicit confirmation.
+    let detail = NSString::from_str(&format!(
+        "{warning} Export will not animate lips from this file. The Include Audio setting still applies."
+    ));
+    unsafe {
+        let alert: Retained<AnyObject> = msg_send![class!(NSAlert), new];
+        let _: () = msg_send![&alert, setMessageText: ns_string!("Export without lip sync?")];
+        let _: () = msg_send![&alert, setInformativeText: &*detail];
+        let cancel: Retained<AnyObject> = msg_send![&alert, addButtonWithTitle: ns_string!("Cancel")];
+        let _: () = msg_send![&cancel, setKeyEquivalent: ns_string!("\u{1b}")];
+        let _: Retained<AnyObject> =
+            msg_send![&alert, addButtonWithTitle: ns_string!("Export Without Lip Sync")];
+        let response: isize = msg_send![&alert, runModal];
+        response == 1001 // NSAlertSecondButtonReturn.
     }
 }

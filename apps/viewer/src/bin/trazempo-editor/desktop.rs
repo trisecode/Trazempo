@@ -560,6 +560,9 @@ pub(crate) fn run_loop<P: Probe>(
         } else {
             window.makeKeyAndOrderFront(None);
             app.activate();
+            if let Some(warning) = project.opaque_dialogue_warning() {
+                alert("Dialogue companion not recognized", warning);
+            }
             if let Some(warning) = &audio_warning {
                 alert("Audio unavailable — preview is silent", warning);
             }

@@ -368,30 +368,168 @@ fn initialized_audio_supplies_the_dialogue_placement() {
     assert_eq!(opacity(reopened.workspace().unwrap().committed_graph(), "pip_viseme--A", 12000), 1.);
 }
 
+const OPAQUE: &str = "Unrecognized dialogue.json. Lip sync is inactive; Save Copy preserves the file unchanged.";
+const CHANGED: &str = "dialogue.json changed since open; reopen the project";
+const UNSAFE: &str = "expected regular dialogue.json";
+
 #[test]
-fn absence_is_legacy_but_invalid_dialogue_cannot_be_dropped() {
+fn absence_is_legacy_and_a_new_companion_blocks_save() {
     let fixture = Fixture::new(None);
     let opened = OpenedProject::open(&fixture.source).unwrap();
+    assert_eq!(opened.opaque_dialogue_warning(), None);
     let ws = opened.workspace().unwrap();
     assert!(ws.dialogue().is_none());
     assert_eq!(opacity(ws.committed_graph(), "pip_viseme--F", 6000), 0.25);
     let copy = opened.save_copy(&ws).unwrap();
     assert!(!copy.join("dialogue.json").exists());
     let path = fixture.source.join("dialogue.json");
+    fs::write(&path, SCORE).unwrap();
+    assert_eq!(opened.save_copy(&ws).unwrap_err().to_string(), CHANGED);
+    assert_eq!(fs::read(&path).unwrap(), SCORE.as_bytes());
+    assert_eq!(fs::read_dir(&fixture.root).unwrap().count(), 2);
+}
+
+#[test]
+fn recognizable_invalid_scores_still_fail_strictly() {
+    let fixture = Fixture::new(None);
+    let path = fixture.source.join("dialogue.json");
+    let oversized = format!("{}{SCORE}", " ".repeat(2 * 1024 * 1024 + 1));
     for (contents, error) in [
-        ("invalid".to_owned(), "invalid dialogue JSON"),
-        (" ".repeat(2 * 1024 * 1024 + 1), "dialogue.json exceeds 2 MiB"),
-        (SCORE.replace("\"clip_id\":\"line\"", "\"clip_id\":\"ambience\""), "dialogue binding requires an independent voice clip"),
+        (SCORE.replace("\"clip_id\":\"line\"", "\"clip_id\":\"ambience\""), "invalid dialogue.json: dialogue binding requires an independent voice clip"),
+        (SCORE.replace("\"sample_rate\":48000", "\"sample_rate\":44100"), "invalid dialogue.json: unsupported dialogue version or sample rate"),
+        (SCORE.replace("\"version\":1,", ""), "invalid dialogue.json: invalid dialogue JSON"),
+        (format!("{},}}", &SCORE[..SCORE.len()-1]), "invalid dialogue.json: invalid dialogue JSON"),
+        (r#"{"b\u0069ndings":[],}"#.to_owned(), "invalid dialogue.json: invalid dialogue JSON"),
+        (oversized, "dialogue.json exceeds 2 MiB"),
     ] {
         fs::write(&path, &contents).unwrap();
         let rejected = OpenedProject::open(&fixture.source).and_then(|project| project.workspace().map(|_| ()));
-        assert!(rejected.unwrap_err().to_string().ends_with(error));
-        assert_eq!(opened.save_copy(&ws).unwrap_err().to_string(), if contents.len() > 2 * 1024 * 1024 {
-            "dialogue.json exceeds 2 MiB"
-        } else {
-            "dialogue.json changed since open; reopen the project"
-        });
+        let message = rejected.unwrap_err().to_string();
+        assert!(message == error || message == format!("cannot load {}: {error}", fixture.source.display()), "{message}");
         assert_eq!(fs::read(&path).unwrap(), contents.as_bytes());
-        assert_eq!(fs::read_dir(&fixture.root).unwrap().count(), 2);
+        assert_eq!(fs::read_dir(&fixture.root).unwrap().count(), 1);
+    }
+}
+
+#[test]
+fn opaque_companions_keep_graph_and_audio_editable_and_copy_exact_bytes() {
+    let large = vec![b' '; 2 * 1024 * 1024 + 1];
+    for original in [
+        &br#"{"notes":"rough","nested":{"bindings":[]}}"#[..],
+        br#"{"version":1,"sample_rate":48000,"notes":"rough"}"#,
+        br#"{"notes":"rough",}"#,
+        b"[1,]",
+        b"\xff\0binary\r\n",
+        &large,
+    ] {
+        let fixture = Fixture::new(None);
+        let sidecar = fixture.source.join("dialogue.json");
+        fs::write(&sidecar, original).unwrap();
+        let opened = OpenedProject::open(&fixture.source).unwrap();
+        assert_eq!(opened.opaque_dialogue_warning(), Some(OPAQUE));
+        let mut ws = opened.workspace_with_audio(|mixer, frames| {
+            AudioTransport::with_output(mixer, frames, |_| Ok(Box::new(Inactive)))
+        }).unwrap();
+        assert!(ws.preview.sample_audio_position().is_some());
+        assert!(ws.dialogue().is_none());
+        assert_eq!(opacity(ws.committed_graph(), "pip_viseme--F", 6000), 0.25);
+        ws.select_row(ws.layers().iter().position(|&(id, _)| id == "flash").unwrap());
+        assert!(ws.edit_value(Property::X, "1").unwrap());
+        assert!(ws.edit_audio(move_audio(8000)).unwrap());
+        let copy = opened.save_copy(&ws).unwrap();
+        let relinked = opened.save_copy_with_relinked_audio(&ws).unwrap();
+        for (destination, audio) in [
+            (&copy, ws.audio_document().unwrap().manifest_bytes()),
+            (&relinked, fixture.audio.as_bytes()),
+        ] {
+            assert_eq!(fs::read(destination.join("dialogue.json")).unwrap(), original);
+            assert_eq!(fs::read(destination.join("graph.json")).unwrap(), fixture.scene.as_bytes());
+            assert_eq!(fs::read(destination.join("audio.json")).unwrap(), audio);
+            let reopened = OpenedProject::open(destination).unwrap();
+            assert_eq!(reopened.opaque_dialogue_warning(), Some(OPAQUE));
+            let mut saved = reopened.workspace().unwrap();
+            assert!(saved.dialogue().is_none());
+            saved.select_row(saved.layers().iter().position(|&(id, _)| id == "flash").unwrap());
+            assert_eq!(saved.local_values().unwrap()[0], 1.);
+        }
+        assert_eq!(fs::read(&sidecar).unwrap(), original);
+        assert_eq!(fs::read(fixture.source.join("graph.json")).unwrap(), fixture.scene.as_bytes());
+        assert_eq!(fs::read(fixture.source.join("audio.json")).unwrap(), fixture.audio.as_bytes());
+        assert!(!fixture.source.join("graph-edits.json").exists());
+        assert_eq!(fs::read_dir(&fixture.root).unwrap().count(), 3);
+    }
+}
+
+#[test]
+fn opaque_export_requires_explicit_omission_in_both_audio_modes() {
+    let fixture = Fixture::new(Some("[1,]"));
+    let opened = OpenedProject::open(&fixture.source).unwrap();
+    let ws = opened.workspace().unwrap();
+    for start in [opened.start_export(&ws), opened.start_silent_export(&ws),
+        opened.start_export_with(&ws, [Command::new("not-an-encoder"), Command::new("not-an-encoder")])] {
+        assert_eq!(start.err().expect("export must be blocked").to_string(),
+            format!("{OPAQUE} Export requires explicit confirmation to omit lip sync."));
+    }
+    assert_eq!(fs::read_dir(&fixture.root).unwrap().count(), 1);
+    for audio in [true, false] {
+        let mut job = opened.start_export_omitting_opaque_dialogue(&ws, audio).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let exported = loop {
+            if let Some(result) = job.poll() { break result.unwrap(); }
+            assert!(Instant::now() < deadline, "opaque export timed out");
+            thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(fs::read_dir(exported.join("frames")).unwrap().count(), 24);
+        assert!(exported.join("graph.mp4").is_file());
+        assert_eq!(exported.join("mix.wav").is_file(), audio);
+        assert!(!exported.join("dialogue.json").exists());
+    }
+    assert_eq!(fs::read(fixture.source.join("dialogue.json")).unwrap(), b"[1,]");
+    assert_eq!(fs::read_dir(&fixture.root).unwrap().count(), 3);
+}
+
+#[test]
+fn opaque_copy_rejects_changes_and_unsafe_paths_without_publishing() {
+    use std::os::unix::fs::symlink;
+    for change in ["overwrite", "replace", "remove", "symlink", "directory", "fifo"] {
+        let fixture = Fixture::new(Some("draft"));
+        let sidecar = fixture.source.join("dialogue.json");
+        let opened = OpenedProject::open(&fixture.source).unwrap();
+        let ws = opened.workspace().unwrap();
+        let replacement = fixture.source.join("replacement");
+        match change {
+            "overwrite" => fs::write(&sidecar, "DRAFT").unwrap(),
+            "replace" => {
+                fs::write(&replacement, "draft").unwrap();
+                fs::rename(&replacement, &sidecar).unwrap();
+            }
+            _ => {
+                fs::rename(&sidecar, &replacement).unwrap();
+                match change {
+                    "remove" => (),
+                    "symlink" => symlink(&replacement, &sidecar).unwrap(),
+                    "directory" => fs::create_dir(&sidecar).unwrap(),
+                    "fifo" => { run(Command::new("/usr/bin/mkfifo").arg(&sidecar)); }
+                    _ => unreachable!(),
+                }
+            }
+        }
+        let error = if matches!(change, "symlink" | "directory" | "fifo") { UNSAFE } else { CHANGED };
+        assert_eq!(opened.save_copy(&ws).unwrap_err().to_string(), error, "{change}");
+        assert_eq!(opened.save_copy_with_relinked_audio(&ws).unwrap_err().to_string(), error, "{change}");
+        assert_eq!(opened.start_export_omitting_opaque_dialogue(&ws, false).err().unwrap().to_string(), error, "{change}");
+        assert_eq!(fs::read_dir(&fixture.root).unwrap().count(), 1, "{change}");
+        assert_eq!(fs::read(fixture.source.join("graph.json")).unwrap(), fixture.scene.as_bytes());
+        assert_eq!(fs::read(fixture.source.join("audio.json")).unwrap(), fixture.audio.as_bytes());
+        match change {
+            "overwrite" => assert_eq!(fs::read(&sidecar).unwrap(), b"DRAFT"),
+            "replace" => assert_eq!(fs::read(&sidecar).unwrap(), b"draft"),
+            "remove" => assert!(!sidecar.exists()),
+            _ => {
+                assert_eq!(fs::read(&replacement).unwrap(), b"draft");
+                let message = OpenedProject::open(&fixture.source).err().unwrap().to_string();
+                assert_eq!(message, format!("cannot load {}: {UNSAFE}", fixture.source.display()));
+            }
+        }
     }
 }

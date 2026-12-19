@@ -4,8 +4,12 @@ A project can pair `dialogue.json` with `audio.json`. The native workspace
 reads the [bounded v1 or v2 companion](dialogue-editor.md) and resolves each
 binding against an independent voice clip in the validated audio document.
 The character ID names the graph root that owns the viseme artwork. Missing
-`dialogue.json` leaves legacy projects unchanged; a present but unreadable,
-invalid, or unbakeable companion fails to load rather than opening without it.
+`dialogue.json` leaves legacy projects unchanged. A regular file without the
+reserved top-level `bindings` member opens with a warning and does not activate
+lip sync. This includes unrelated JSON, malformed drafts, binary files, and
+files larger than 2 MiB. Files declaring `bindings` still require strict score
+validation, including the 2 MiB limit, valid audio, and a successful graph
+rebake. Unreadable or non-regular companions (including symlinks) fail to open.
 
 ## Edit and compare
 
@@ -28,7 +32,12 @@ invalid, or unbakeable companion fails to load rather than opening without it.
 - Original view shows the authored graph without session adjustments or
   dialogue rebakes. Export always takes the committed edited graph and mix
   at the time the job starts, even if Original view is selected or edits
-  continue while the job is running.
+  continue while the job is running. With an unrecognized companion, the
+  editor asks before each export, including video-only export. Cancel starts
+  no job; **Export Without Lip Sync** uses the committed scene without
+  animating lips from that file and respects **Include Audio in Export**.
+  The ordinary programmatic export entry points refuse until the caller uses
+  the explicitly named omission path.
 
 ## Save Copy and reopen
 
@@ -36,9 +45,12 @@ Save Copy preserves the exact authored `graph.json`, writes manual adjustments
 separately, and writes the current dialogue proposal and overrides as v2
 `dialogue.json` beside the committed audio. Reopening rebakes the copy and
 retains the Original comparison. Dialogue undo/redo starts fresh after reopen.
-If the source companion changed since open, reopen before saving a copy.
-An explicit Save Copy with relinked audio validates the score against the
-relinked document before publishing it.
+Save Copy streams an unrecognized companion to the copy byte for byte,
+including when you choose relinked audio. A changed, replaced, or removed
+companion stops the save without publishing a partial copy; reopen before
+saving or exporting if the companion changed since open. With a recognized
+score, Save Copy with relinked audio validates it against the relinked document
+before publishing.
 
 Dialogue audio edits and history steps pause and refresh playback at the same
 sample. If output preparation fails, the edit is kept and playback is silent
