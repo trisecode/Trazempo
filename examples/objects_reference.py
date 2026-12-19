@@ -43,7 +43,7 @@ KEY_MOMENTS = (
 )
 
 
-def _props(scene):
+def _props(scene, include_box=True):
     """Add the four props and return their world-space contact landmarks."""
     scene.shape('floor', rect((0, FLOOR), (WIDTH, HEIGHT - FLOOR), fill=rgba('8a949c')), order=-2)
     scene.group('table')
@@ -52,13 +52,14 @@ def _props(scene):
     scene.shape('table-top', rect((-180, -380), (360, 20), fill=rgba('6d5844')), parent='table')
     for i, x in enumerate((-160, 140)):
         scene.shape(f'table-leg-{i}', rect((x, -360), (20, 360), fill=rgba('57452f')), parent='table')
-    scene.group('box', parent='table')
-    for channel, value in (('x', 0), ('y', -380)):
-        scene.set_keyframes('box', channel, [(0, value, 'hold')])
-    scene.shape('box-body', rect((-80, -140), (160, 140), fill=rgba('b08954')), parent='box')
-    scene.shape('box-lid', rect((-84, -150), (168, 10), fill=rgba('8f6c3f')), parent='box')
-    for side, x in (('left', -80), ('right', 80)):
-        scene.shape(f'box-handle-{side}', rect((x - 9, -78), (18, 16), fill=rgba('4c3a26')), parent='box')
+    if include_box:
+        scene.group('box', parent='table')
+        for channel, value in (('x', 0), ('y', -380)):
+            scene.set_keyframes('box', channel, [(0, value, 'hold')])
+        scene.shape('box-body', rect((-80, -140), (160, 140), fill=rgba('b08954')), parent='box')
+        scene.shape('box-lid', rect((-84, -150), (168, 10), fill=rgba('8f6c3f')), parent='box')
+        for side, x in (('left', -80), ('right', 80)):
+            scene.shape(f'box-handle-{side}', rect((x - 9, -78), (18, 16), fill=rgba('4c3a26')), parent='box')
     scene.group('door')
     for channel, value in (('x', 300), ('y', FLOOR)):
         scene.set_keyframes('door', channel, [(0, value, 'hold')])
