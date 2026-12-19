@@ -1,4 +1,10 @@
-//! Read-only bridge from the Python SDK's v1 audio sidecar to the shared mixer.
+//! Bridge from the Python SDK's v1 audio sidecar to the shared mixer.
+
+mod edit;
+pub use edit::{
+    AudioDocument, AudioEdit, ClipStart, EventMarker, PlacementId, PlacementView, WaveformPeak,
+    load_audio_document,
+};
 
 use crate::audio_mix::{Clip, Frame, Mixer, SAMPLE_RATE, Track};
 use serde::{
@@ -164,6 +170,33 @@ fn present_string<'de, D: Deserializer<'de>>(
 /// tree; the caller is responsible for its location and any concurrent edits.
 /// Bound placements use the saved `start`, without reopening graph or originals.
 pub fn load_mixer(project_dir: &Path) -> Result<Option<Mixer>> {
+    Ok(load_project(project_dir)?.map(|project| project.mixer))
+}
+
+struct LoadedProject {
+    bytes: Vec<u8>,
+    manifest: Manifest,
+    samples: Samples,
+    mixer: Mixer,
+}
+
+fn load_project(project_dir: &Path) -> Result<Option<LoadedProject>> {
+    let Some((dir, bytes)) = read_manifest(project_dir)? else {
+        return Ok(None);
+    };
+    let manifest = parse_manifest(&bytes)?;
+    let plan = validate_manifest(&manifest)?;
+    let samples = load_samples(&dir, &plan.distinct)?;
+    let mixer = plan.build_mixer(&samples)?;
+    Ok(Some(LoadedProject {
+        bytes,
+        manifest,
+        samples,
+        mixer,
+    }))
+}
+
+fn read_manifest(project_dir: &Path) -> Result<Option<(PathBuf, Vec<u8>)>> {
     // Strip trailing separators and `/.` so lstat checks the project entry
     // itself, not the directory a final symlink happens to point into.
     if project_dir
@@ -202,12 +235,24 @@ pub fn load_mixer(project_dir: &Path) -> Result<Option<Mixer>> {
     if bytes.len() > MANIFEST_BYTES {
         return Err(oversized());
     }
-    let Object(manifest) = serde_json::from_slice(&bytes)
-        .map_err(|error| AudioProjectError::caused_by("invalid JSON in audio.json", error))?;
-    build_mixer(manifest, &dir).map(Some)
+    Ok(Some((dir, bytes)))
 }
 
-fn build_mixer(manifest: Manifest, dir: &Path) -> Result<Mixer> {
+fn parse_manifest(bytes: &[u8]) -> Result<Manifest> {
+    let Object(manifest) = serde_json::from_slice(bytes)
+        .map_err(|error| AudioProjectError::caused_by("invalid JSON in audio.json", error))?;
+    Ok(manifest)
+}
+
+type Samples = BTreeMap<String, Arc<[Frame]>>;
+
+struct MixPlan<'a> {
+    distinct: BTreeMap<&'a str, &'a Asset>,
+    tracks: Vec<Track>,
+    placements: Vec<(&'a Placement, usize, &'a str)>,
+}
+
+fn validate_manifest(manifest: &Manifest) -> Result<MixPlan<'_>> {
     if manifest.version != 1 || manifest.sample_rate != SAMPLE_RATE {
         return Err(AudioProjectError::invalid(
             "unsupported audio manifest version or sample rate",
@@ -360,26 +405,40 @@ fn build_mixer(manifest: Manifest, dir: &Path) -> Result<Mixer> {
         }
     }
     check_block_visits(&mut intervals)?;
+    Ok(MixPlan {
+        distinct,
+        tracks,
+        placements,
+    })
+}
 
+fn load_samples(dir: &Path, distinct: &BTreeMap<&str, &Asset>) -> Result<Samples> {
     let media = dir.join("audio-assets");
     if !distinct.is_empty() {
         require_dir(&media, "audio-assets directory")?;
     }
     let mut samples = BTreeMap::new();
-    for (digest, asset) in distinct {
-        samples.insert(digest, load_wav(&media, asset)?);
+    for (&digest, asset) in distinct {
+        samples.insert(digest.to_owned(), load_wav(&media, asset)?);
     }
-    for (row, index, digest) in placements {
-        // Validated against the bounded decoded asset length above.
-        tracks[index].clips.push(Clip {
-            samples: Arc::clone(&samples[digest]),
-            source: row.source_start as usize..row.source_end as usize,
-            start: row.start,
-            fade_in: row.fade_in as usize,
-            fade_out: row.fade_out as usize,
-        });
+    Ok(samples)
+}
+
+impl MixPlan<'_> {
+    fn build_mixer(mut self, samples: &Samples) -> Result<Mixer> {
+        for (row, index, digest) in self.placements {
+            // Validated against the bounded decoded asset length above.
+            self.tracks[index].clips.push(Clip {
+                samples: Arc::clone(&samples[digest]),
+                source: row.source_start as usize..row.source_end as usize,
+                start: row.start,
+                fade_in: row.fade_in as usize,
+                fade_out: row.fade_out as usize,
+            });
+        }
+        Mixer::new(self.tracks)
+            .map_err(|error| AudioProjectError::caused_by("invalid project mix", error))
     }
-    Mixer::new(tracks).map_err(|error| AudioProjectError::caused_by("invalid project mix", error))
 }
 
 fn check_id(kind: &str, id: &str) -> Result<()> {
