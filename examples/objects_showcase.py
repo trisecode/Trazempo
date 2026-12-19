@@ -58,11 +58,13 @@ if __package__:
     from .cast_v07 import CAST, FPS, HEIGHT, T6_PROFILES, WIDTH
     from .cast_v07_art import paint
     from .dialogue_voices import VOICE_FIXTURES
+    from .objects_feet import fit_feet
 else:
     from cartoon import rgba
     from cast_v07 import CAST, FPS, HEIGHT, T6_PROFILES, WIDTH
     from cast_v07_art import paint
     from dialogue_voices import VOICE_FIXTURES
+    from objects_feet import fit_feet
 
 RATE = 48_000
 STEP = 2_000                       # audio samples per 24 fps frame
@@ -376,6 +378,7 @@ def build_weight_scene(weight):
     box = _box_prop(scene)
     apply_two_hand_carry(scene, pip, box, _PROFILES['short'], times=WEIGHT_PHASES,
                          rest=BOX_REST, place=BOX_REST, lift=LIFT, weight=weight)
+    fit_feet(scene, {'pip': pip})
     return scene
 
 
@@ -446,6 +449,7 @@ def build_showcase(score, timeline, control=False):
     report['sit'] = {key: (list(value) if isinstance(value, tuple) else value)
                      for key, value in sit_plan.items()
                      if key in ('seat', 'floor', 'standing_root', 'seated_root')}
+    fit_feet(scene, actors)
     return scene, edits, report, actors
 
 
