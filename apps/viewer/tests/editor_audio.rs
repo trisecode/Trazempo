@@ -298,8 +298,20 @@ fn assert_desktop_audio_fallback(audio: &str, create_output: bool, cause: &str) 
     assert_eq!(copy.0.parent(), path.parent());
     assert_ne!(copy.0, path);
     let reopened = copy.open();
-    let (mut saved, warning) = desktop::open_workspace(&reopened, |_, _| panic!("graph-only copy")).unwrap();
+    let device = Rc::new(RefCell::new(Device::default()));
+    let (mut saved, warning) = desktop::open_workspace(&reopened, |mixer, length| {
+        assert!(create_output, "broken sidecar must reopen as a graph-only copy");
+        assert_eq!(length, 48_000);
+        AudioTransport::with_output(mixer, length, |_| Ok(Box::new(Fake(Rc::clone(&device)))))
+    }).unwrap();
     assert_eq!(warning, None);
+    if create_output {
+        assert_eq!(fs::read(copy.0.join("audio.json")).unwrap(), audio.as_bytes());
+        assert_eq!(saved.preview.sample_audio_position(), Some(Position { state: State::Paused, frame: 0 }));
+    } else {
+        assert!(!copy.0.join("audio.json").exists());
+        assert_eq!(saved.preview.sample_audio_position(), None);
+    }
     saved.seek_frame(1);
     let mut pixels = [0; 64];
     saved.copy_frame(&mut pixels).unwrap();

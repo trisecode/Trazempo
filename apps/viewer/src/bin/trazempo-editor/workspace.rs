@@ -7,6 +7,8 @@ use trazempo_viewer::{
     RenderResult,
 };
 
+#[path = "workspace/audio.rs"]
+mod audio;
 #[path = "workspace/characters.rs"]
 pub mod characters;
 #[path = "editing.rs"]
@@ -166,6 +168,7 @@ pub struct Workspace<'a> {
     pub preview: GraphPreview<'a>,
     graph: &'a Graph,
     edits: editing::Edits,
+    audio: Option<audio::History>,
     original: Option<Graph>,
     scratch: Vec<u8>,
     layers: Vec<Layer<'a>>,
@@ -191,6 +194,7 @@ impl<'a> Workspace<'a> {
             preview: GraphPreview::new(graph)?,
             graph,
             edits: editing::Edits::default(),
+            audio: None,
             original: None,
             scratch: Vec::new(),
             layers,

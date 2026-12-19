@@ -1,5 +1,8 @@
-//! Snapshot the opened graph and publish validated copies without replacing a directory.
-use super::{Workspace, export::ExportJob, history};
+//! Snapshot the opened project and publish validated copies without replacing a directory.
+#[path = "project/audio_copy.rs"]
+mod audio_copy;
+
+use super::{Workspace, audio, export::ExportJob, history};
 use std::{
     ffi::{CString, OsStr, c_char, c_uint},
     fs::{self, File},
@@ -11,7 +14,6 @@ use std::{
 };
 use trazempo_pose::{
     audio_mix::Mixer,
-    audio_project,
     graph::{Graph, GraphError},
 };
 use trazempo_viewer::{
@@ -27,6 +29,7 @@ pub struct OpenedProject {
     scene: Arc<[u8]>,
     graph: Graph,
     history: Option<Vec<u8>>,
+    audio: audio_copy::Snapshot,
 }
 
 impl OpenedProject {
@@ -53,11 +56,13 @@ impl OpenedProject {
             Err(error) => return Err(GraphError::EditsRead(error)),
         }
         let history = history::read(&source.join(history::FILE));
+        let audio = audio_copy::Snapshot::open(&source);
         Ok(Self {
             source,
             scene: scene.into(),
             graph,
             history,
+            audio,
         })
     }
 
@@ -72,6 +77,13 @@ impl OpenedProject {
             .as_deref()
             .and_then(|bytes| history::Stacks::decode(bytes, &self.scene, &self.graph))
             .unwrap_or_default();
+        workspace.audio = self
+            .audio
+            .document()
+            .ok()
+            .flatten()
+            .cloned()
+            .map(audio::History::new);
         Ok(workspace)
     }
 
@@ -89,14 +101,14 @@ impl OpenedProject {
         workspace: &mut Workspace<'_>,
         create: impl FnOnce(&Mixer, u64) -> Result<AudioTransport, AudioError>,
     ) -> Result<(), String> {
-        let audio_error = |error: &dyn std::error::Error| {
+        let audio_error = |error: &str| {
             format!("cannot prepare audio for {}: {error}", self.source.display())
         };
-        if let Some(mixer) = audio_project::load_mixer(&self.source).map_err(|e| audio_error(&e))? {
+        if let Some(document) = self.audio.document().map_err(audio_error)? {
             workspace
                 .preview
-                .enable_audio(&mixer, create)
-                .map_err(|e| audio_error(&e))?;
+                .enable_audio(&document.mixer(), create)
+                .map_err(|e| audio_error(&e.to_string()))?;
         }
         Ok(())
     }
@@ -110,7 +122,11 @@ impl OpenedProject {
             .edits
             .history
             .encode(&self.scene, &self.graph, current);
-        self.publish_copy(current.adjustment_bytes(), history.as_deref())
+        self.publish_copy_with_audio(
+            current.adjustment_bytes(),
+            history.as_deref(),
+            workspace.audio_document().map(|audio| audio.manifest_bytes()),
+        )
     }
 
     pub fn start_export(&self, workspace: &Workspace<'_>) -> RenderResult<ExportJob> {
@@ -137,10 +153,20 @@ impl OpenedProject {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn publish_copy(
         &self,
         edits: Option<&[u8]>,
         history: Option<&[u8]>,
+    ) -> RenderResult<PathBuf> {
+        self.publish_copy_with_audio(edits, history, None)
+    }
+
+    fn publish_copy_with_audio(
+        &self,
+        edits: Option<&[u8]>,
+        history: Option<&[u8]>,
+        committed_audio: Option<&[u8]>,
     ) -> RenderResult<PathBuf> {
         let stage = Stage::new(&self.source, "save")?;
         let staged = stage.0.join("project");
@@ -153,6 +179,9 @@ impl OpenedProject {
         if let Some(bytes) = history {
             fs::write(staged.join(history::FILE), bytes)?;
         }
+        self.audio
+            .stage_into(&self.source, &staged, committed_audio)
+            .map_err(|error| format!("cannot save audio for {}: {error}", self.source.display()))?;
 
         publish_sibling(&staged, &self.source, "-edited")
     }
