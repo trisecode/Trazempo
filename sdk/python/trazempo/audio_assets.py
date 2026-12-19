@@ -112,7 +112,9 @@ def _check_wav_length(stream, size):
         return
     order = "little" if header[:4] == b"RIFF" else "big"
     end = 8 + int.from_bytes(header[4:8], order)
-    if not 12 <= end <= size:
+    # FFmpeg may read beyond a short RIFF boundary. Do not let the decoder
+    # consume bytes outside the container that was checked here.
+    if end < 12 or end != size:
         raise AudioAssetError("truncated WAV: invalid RIFF length")
     while stream.tell() < end:
         chunk = stream.read(8)
@@ -147,7 +149,9 @@ def _check_mp3_length(stream, size):
         header = stream.read(10)
     first_length = _mp3_frame_length(header)
     if not first_length:
-        return
+        # Do not let the demuxer resynchronize past an unverified prefix and
+        # silently bypass a later Xing/Info length declaration.
+        raise AudioAssetError("FFmpeg could not decode MP3: invalid or ambiguous first frame")
     mono = header[3] >> 6 == 3
     side_info = (17 if mono else 32) if header[1] & 0x18 == 0x18 else (9 if mono else 17)
     tag_offset = offset + 4 + side_info
@@ -262,8 +266,8 @@ def _prepare(source: Path, destination: _Path, asset_id: str, expected_source: O
         media = staged / _MEDIA
         media.mkdir(parents=True, mode=0o700)
         prepared = work / "prepared.wav"
-        # Pass the open original, not its pathname or a scratch copy. Unlike
-        # pipe:, fd: preserves seeking on a regular file for gapless MP3.
+        # The file protocol predates FFmpeg's fd protocol. On macOS /dev/fd/0
+        # duplicates the validated, seekable input without copying the original.
         with _regular_file(source, buffering=0) as original:
             source_digest = _digest(original)
             if expected_source is not None and source_digest != expected_source:
@@ -272,14 +276,18 @@ def _prepare(source: Path, destination: _Path, asset_id: str, expected_source: O
             check_length = _check_wav_length if demuxer == "wav" else _check_mp3_length
             check_length(original, os.fstat(original.fileno()).st_size)
             original.seek(0)
+            decoder_input = '/dev/fd/0' if os.path.exists('/dev/fd') else str(source)
+            if not os.path.samestat(os.fstat(original.fileno()), source.lstat()):
+                raise AudioAssetError("original audio changed during preparation")
             result = subprocess.run([
                 "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-n",
-                "-protocol_whitelist", "fd", "-f", demuxer, "-err_detect", "explode", "-i", "fd:",
+                "-protocol_whitelist", "file", "-f", demuxer, "-err_detect", "explode", "-i", decoder_input,
                 "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1",
                 "-c:a", "pcm_s16le", "-ar", str(_RATE), "-ac", "2", "-fflags", "+bitexact", "-f", "wav", prepared,
             ], stdin=original, capture_output=True)
             original.seek(0)
-            if result.returncode == 0 and _digest(original) != source_digest:
+            if result.returncode == 0 and (not os.path.samestat(os.fstat(original.fileno()), source.lstat())
+                                           or _digest(original) != source_digest):
                 raise AudioAssetError("original audio changed during preparation")
         if result.returncode:
             detail = result.stderr.decode("utf-8", errors="replace").strip()

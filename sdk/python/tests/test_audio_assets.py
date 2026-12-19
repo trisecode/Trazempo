@@ -149,6 +149,59 @@ class AudioAssetTests(unittest.TestCase):
                         self.assertEqual(prior.read_bytes(), before)
                         self.assertEqual(mp3.read_bytes(), cut)
 
+    def test_data_outside_riff_never_reaches_a_project(self):
+        raw = self.original.read_bytes()
+        for length in (4, 28):
+            self.assert_damaged(f"outside-{length}.wav", raw[:4] + struct.pack("<I", length) + raw[8:])
+
+    def assert_damaged(self, name, data):
+        path = self.root / name
+        path.write_bytes(data)
+        prior = prepare_audio_asset(self.original, self.root / (name + '-prior'), asset_id='step')
+        for relink in (False, True):
+            with self.subTest(name=name, relink=relink):
+                target = self.root / f'{name}-{relink}'
+                before = {p: p.read_bytes() if p.is_file() else None for p in self.root.rglob('*')}
+                with self.assertRaises(AudioAssetError):
+                    if relink:
+                        relink_audio_asset(prior, target, source=path)
+                    else:
+                        prepare_audio_asset(path, target, asset_id='step')
+                self.assertFalse(target.exists())
+                self.assertEqual(before, {p: p.read_bytes() if p.is_file() else None for p in self.root.rglob('*')})
+
+    def test_padded_mp3_cannot_hide_a_missing_final_packet(self):
+        for tag, args in ((b'Info', ['-b:a', '64k']), (b'Xing', ['-q:a', '4'])):
+            mp3 = self.root / (tag.decode() + '.mp3')
+            subprocess.run(['ffmpeg', '-v', 'error', '-i', self.original, *args, mp3], check=True)
+            raw = mp3.read_bytes()
+            first = raw.index(tag) - 13  # MPEG-2 mono: header + 9 bytes of side info.
+            self.assertEqual(raw[first], 255)
+            packets = subprocess.check_output(['ffprobe', '-v', 'error', '-show_packets', '-of', 'json', mp3])
+            end = int(json.loads(packets)['packets'][-1]['pos'])
+            for pad in (1, 16):
+                self.assert_damaged(f'{tag.decode()}-{pad}.mp3', raw[:first] + bytes(pad) + raw[first:end])
+
+    def test_seekable_import_and_relink_without_ffmpeg_fd_protocol(self):
+        mp3 = self.root / 'legacy.mp3'
+        subprocess.run(['ffmpeg', '-v', 'error', '-i', self.original, mp3], check=True)
+        run = subprocess.run
+
+        def file_only(command, **kwargs):
+            if 'fd:' in command:
+                return subprocess.CompletedProcess(command, 1, b'', b'Protocol not found')
+            return run(command, **kwargs)
+
+        with patch('trazempo.audio_assets.subprocess.run', side_effect=file_only):
+            for source in (self.original, mp3):
+                with self.subTest(source=source.name):
+                    data = source.read_bytes()
+                    asset = prepare_audio_asset(source, self.root / source.stem, asset_id='step')
+                    linked = relink_audio_asset(asset, self.root / (source.stem + '-linked'))
+                    self.assertEqual(linked, asset)
+                    self.assertEqual(linked.sample_frames, 24000)
+                    self.assertEqual(source.read_bytes(), data)
+
     def test_missing_corrupt_and_relinked_media_leave_previous_bundles_alone(self):
         asset = self.prepare()
         prepared = self.bundle / asset.prepared_path
