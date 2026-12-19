@@ -8,6 +8,25 @@ from footwear_v081 import build
 
 
 class FootwearPilotTests(unittest.TestCase):
+    def test_fold_opt_in_retains_t3_lower_art_and_rig(self):
+        s3, s4 = build(flex=True), build(folds=True)
+        old, new = ({n['id']: n for n in s.snapshot()['nodes']} for s in (s3, s4))
+        edited = set()
+        for side in ('near', 'far'):
+            stem = f'vela--{side}_boot'
+            for part in ('shaft', 'shaft-outline', 'shaft-cuff', 'shaft-inlay'):
+                art = f'{stem}-{part}'
+                edited.add(art)
+                self.assertEqual(old[art]['shape'], new[art]['shape'])
+                self.assertIn('deform', new[art])
+            self.assertIn(f'{stem}-gusset', new)
+            self.assertIn(f'{stem}-gusset-crease', new)
+            self.assertNotIn(f'{stem}-gusset', old)
+        self.assertEqual({k: v for k, v in old.items() if k not in edited},
+                         {k: new[k] for k in old if k not in edited})
+        with TemporaryDirectory() as root:
+            s4.save(Path(root) / 'folded', validator=os.environ['TRAZEMPO_GRAPH'])
+
     def test_sole_opt_in_changes_only_boot_art_on_both_feet(self):
         s2, s3 = build(), build(flex=True)
         old, new = ({n['id']: n for n in scene.snapshot()['nodes']} for scene in (s2, s3))
