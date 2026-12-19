@@ -313,9 +313,9 @@ impl EditorView {
             ui.timeline.end_key_fields(window);
         }
         if matches!(ui.transport.get(), Some(Transport::Toggle))
-            && ui.audio_retry.should_retry_play(ws)
+            && ws.dialogue_retry().unwrap_or(&ui.audio_retry).should_retry_play(ws)
         {
-            match ws.refresh_audio(&ui.audio_retry, AudioTransport::new)? {
+            match ws.desktop_audio(&ui.audio_retry, false)? {
                 Some(error) => ui.timeline.audio_feedback(&format!("Playback is silent: {error}. Play retries.")),
                 None => ui.timeline.audio_feedback("Audio playback restored."),
             }
@@ -344,7 +344,7 @@ impl EditorView {
         let timeline = &ui.timeline;
         match timeline.audio_action(action, ws) {
             Ok(true) => {
-                if let Some(error) = ws.refresh_audio(&ui.audio_retry, AudioTransport::new)? {
+                if let Some(error) = ws.desktop_audio(&ui.audio_retry, true)? {
                     timeline.audio_feedback(&format!("Audio edit kept; playback is silent: {error}. Play retries."));
                 }
                 timeline.sync_audio_lanes(ws);

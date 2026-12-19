@@ -171,6 +171,7 @@ pub struct Workspace<'a> {
     graph: &'a Graph,
     edits: editing::Edits,
     audio: Option<audio::History>,
+    playback: Option<audio::Playback<'a>>,
     // The validated disk baseline may differ from the project's initial open.
     initialized_audio: Option<project::AudioSnapshot>,
     dialogue: Option<dialogue::Score>,
@@ -200,6 +201,7 @@ impl<'a> Workspace<'a> {
             graph,
             edits: editing::Edits::default(),
             audio: None,
+            playback: None,
             initialized_audio: None,
             dialogue: None,
             original: None,

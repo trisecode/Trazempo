@@ -40,6 +40,7 @@ If the source companion changed since open, reopen before saving a copy.
 An explicit Save Copy with relinked audio validates the score against the
 relinked document before publishing it.
 
-These are workspace operations, not new graphical controls. Audio edits
-update the displayed mouth timing and the export mix; they do not replace
-an already initialized playback device's mix in this slice.
+Dialogue audio edits and history steps pause and refresh playback at the same
+sample. If output preparation fails, the edit is kept and playback is silent
+until Play retries. Preparing replacement audio preserves dialogue corrections
+and history, and rejects incompatible voice source bounds.

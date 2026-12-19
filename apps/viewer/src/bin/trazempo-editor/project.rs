@@ -116,16 +116,17 @@ impl OpenedProject {
         Ok(())
     }
 
-    pub fn workspace_with_audio(
-        &self,
-        create: impl FnOnce(&Mixer, u64) -> Result<AudioTransport, AudioError>,
-    ) -> RenderResult<Workspace<'_>> {
+    pub fn workspace_with_audio<'a>(
+        &'a self,
+        create: impl Fn(&Mixer, u64) -> Result<AudioTransport, AudioError> + 'a,
+    ) -> RenderResult<Workspace<'a>> {
         let mut workspace = self.base_workspace()?;
-        self.prepare_audio(&mut workspace, create)?;
+        self.prepare_audio(&mut workspace, &create)?;
+        workspace.set_dialogue_factory(create);
         Ok(workspace)
     }
 
-    /// Adopt validated disk audio when constructing a fresh workspace, before any edits.
+    /// Adopt validated disk audio without replacing a live dialogue score.
     pub(crate) fn prepare_audio(
         &self,
         workspace: &mut Workspace<'_>,
@@ -140,15 +141,35 @@ impl OpenedProject {
         let fresh = AudioSnapshot::open(&self.source);
         // Missing or broken audio must not erase an already healthy session baseline.
         if let Some(document) = fresh.document().map_err(audio_error)? {
-            let mixer = document.mixer();
-            self.install_audio(workspace, Some(document))
-                .map_err(|e| audio_error(&e.to_string()))?;
+            let prepare = || -> RenderResult<Option<AudioError>> {
+                let rebake = if let Some(score) = workspace.dialogue() {
+                    let prior = workspace.audio_document().unwrap();
+                    // The score and its history were validated against these source bounds.
+                    for binding in score.bindings() {
+                        let frames = |audio: &AudioDocument| audio.voice_clip(&binding.clip_id).map(|clip| clip.asset_frames);
+                        if frames(prior) != frames(document) {
+                            return Err("refreshed audio is incompatible with dialogue source bounds".into());
+                        }
+                    }
+                    workspace.stage_audio_rebake(document)?
+                } else {
+                    self.install_audio(workspace, Some(document))?;
+                    None
+                };
+                let warning = if workspace.dialogue().is_some() {
+                    workspace.prepare_dialogue_output(document, create)?
+                } else {
+                    workspace.preview.enable_audio(&document.mixer(), create).err()
+                };
+                if let Some(rebake) = rebake {
+                    workspace.audio = Some(audio::History::new(document.clone()));
+                    workspace.install_rebake(rebake);
+                }
+                Ok(warning)
+            };
+            let warning = prepare().map_err(|e| audio_error(&e.to_string()))?;
             workspace.initialized_audio = Some(fresh);
-            // Keep the same baseline even if the output device cannot initialize.
-            workspace
-                .preview
-                .enable_audio(&mixer, create)
-                .map_err(|e| audio_error(&e.to_string()))?;
+            if let Some(error) = warning { return Err(audio_error(&error.to_string())); }
         } else if workspace.audio.is_none() {
             self.install_audio(workspace, self.audio.document().ok().flatten())
                 .map_err(|e| audio_error(&e.to_string()))?;

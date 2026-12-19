@@ -281,6 +281,77 @@ impl Output for Inactive {
     fn halt(&mut self) -> Clock { Clock::Waiting }
 }
 
+struct FixedCursor;
+impl Output for FixedCursor {
+    fn start(&mut self, _: u64) -> Result<(), AudioError> { Ok(()) }
+    fn clock(&self) -> Clock { Clock::Time(4001. / 48000.) }
+    fn halt(&mut self) -> Clock { self.clock() }
+}
+
+#[test]
+fn dialogue_audio_history_replaces_active_output_at_exact_cursor() {
+    use std::cell::Cell;
+    let fixture = Fixture::new(Some(SCORE));
+    let opened = OpenedProject::open(&fixture.source).unwrap();
+    let (heard, fail) = (Cell::new([0; 3]), Cell::new(false));
+    let mut ws = opened.workspace_with_audio(|mix, frames| {
+        AudioTransport::with_output(mix, frames, |wav| {
+            if fail.get() { return Err(AudioError::Initialize); }
+            heard.set([0, 8000, 11999].map(|n| i16::from_le_bytes([wav[44 + n * 4], wav[45 + n * 4]])));
+            Ok(Box::new(FixedCursor))
+        })
+    }).unwrap();
+    ws.preview.toggle(Duration::ZERO);
+    assert_eq!(heard.get(), [16, 16, 0]);
+    assert!(ws.edit_audio(move_audio(8000)).unwrap());
+    assert_eq!(heard.get(), [0, 16, 16]);
+    assert!(!ws.preview.playing());
+    assert_eq!(ws.preview.sample_audio_position().unwrap().frame, 4001);
+    assert!(ws.edit_audio(AudioEdit::Trim { target: CLIP, source: 6500..10000 }).unwrap());
+    assert_eq!(heard.get(), [0, 16, 0]);
+    assert!(ws.undo_audio());
+    assert_eq!(heard.get(), [0, 16, 16]);
+    ws.preview.toggle(Duration::ZERO);
+    fail.set(true);
+    assert!(ws.redo_audio());
+    assert!(ws.preview.sample_audio_position().is_none());
+    assert_eq!(ws.preview.frame(), 2);
+    assert!(ws.dialogue_retry().unwrap().should_retry_play(&ws));
+    fail.set(false);
+    assert!(ws.desktop_audio(&Default::default(), false).unwrap().is_none());
+    assert_eq!(heard.get(), [0, 16, 0]);
+    assert_eq!(ws.preview.sample_audio_position().unwrap().frame, 4001);
+    assert!(!ws.dialogue_retry().unwrap().should_retry_play(&ws));
+}
+
+#[test]
+fn preparing_audio_keeps_live_corrections_even_on_device_failure() {
+    let fixture = Fixture::new(Some(SCORE));
+    let opened = OpenedProject::open(&fixture.source).unwrap();
+    let mut ws = opened.workspace_with_audio(|mix, n| AudioTransport::with_output(mix, n, |_| Ok(Box::new(FixedCursor)))).unwrap();
+    assert!(ws.edit_dialogue("line", Edit::Lock { id: "f", locked: true }).unwrap());
+    assert!(ws.edit_dialogue("line", Edit::Change { id: "intro", viseme: Viseme::U }).unwrap());
+    assert!(ws.undo_dialogue().unwrap());
+    let corrected = ws.dialogue().unwrap().to_json();
+    let newer = fixture.audio.replacen("\"start\":0", "\"start\":8000", 1);
+    fs::write(fixture.source.join("audio.json"), &newer).unwrap();
+    ws.preview.toggle(Duration::ZERO);
+    assert!(opened.prepare_audio(&mut ws, |_, _| Err(AudioError::Initialize)).unwrap_err().ends_with("cannot initialize the macOS audio player"));
+    assert_eq!(ws.dialogue().unwrap().to_json(), corrected);
+    assert!(ws.preview.sample_audio_position().is_none());
+    assert_eq!(ws.preview.frame(), 2);
+    assert_eq!(opacity(ws.committed_graph(), "pip_viseme--F", 14000), 1.);
+    fs::write(fixture.source.join("audio.json"), newer.replace("\"kind\":\"voice\"", "\"kind\":\"effects\"")).unwrap();
+    assert!(opened.prepare_audio(&mut ws, |_, _| panic!("incompatible audio must not initialize the device")).is_err());
+    assert_eq!(ws.audio_document().unwrap().manifest_bytes(), newer.as_bytes());
+    assert_eq!(ws.dialogue().unwrap().to_json(), corrected);
+    assert_eq!(opacity(ws.committed_graph(), "pip_viseme--F", 14000), 1.);
+    assert!(ws.redo_dialogue().unwrap());
+    assert!(ws.undo_dialogue().unwrap());
+    assert!(ws.undo_dialogue().unwrap());
+    assert_eq!(opacity(ws.committed_graph(), "pip_viseme--F", 14000), 0.);
+}
+
 #[test]
 fn initialized_audio_supplies_the_dialogue_placement() {
     let fixture = Fixture::new(Some(SCORE));
