@@ -381,7 +381,14 @@ impl EditorView {
     fn apply_contacts_action(&self, command: ContactsCommand, ws: &mut Workspace) -> RenderResult<()> {
         let ui = self.ivars().get().unwrap();
         match ui.timeline.contacts_action(command, ws) {
-            Ok(_) => ui.timeline.sync_lanes(ws),
+            Ok(changed) => {
+                // A paused offset, undo or regeneration can change the bitmap
+                // without moving the playhead. The transport won't redraw it.
+                if changed {
+                    input::refresh_edit(self, ws)?;
+                }
+                ui.timeline.sync_lanes(ws);
+            },
             Err(error) => ui.timeline.contacts_feedback(&error.to_string()),
         }
         Ok(())

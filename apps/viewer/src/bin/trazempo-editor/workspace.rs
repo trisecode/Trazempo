@@ -1,5 +1,5 @@
 //! AppKit-independent project state and top-down, logical-point geometry.
-use std::collections::HashMap;
+use std::{borrow::Cow, collections::HashMap};
 use trazempo_pose::graph::{Canvas, Graph};
 use trazempo_viewer::{
     RenderResult,
@@ -226,6 +226,15 @@ impl<'a> Workspace<'a> {
         self.edits.committed().unwrap_or_else(|| self.edited_base())
     }
 
+    fn display_graph(&self) -> Cow<'_, Graph> {
+        let graph = self.current_graph();
+        if self.is_original() {
+            Cow::Borrowed(graph)
+        } else {
+            self.with_contact_graph(graph)
+        }
+    }
+
     fn edited_base(&self) -> &Graph {
         self.dialogue.as_ref().map_or(self.graph, |score| &score.base)
     }
@@ -238,11 +247,16 @@ impl<'a> Workspace<'a> {
         let original = (!self.is_original())
             .then(|| self.graph.with_adjustments(None))
             .transpose()?;
-        let next = original
-            .as_ref()
-            .or_else(|| self.edits.committed())
-            .unwrap_or_else(|| self.dialogue.as_ref().map_or(self.graph, |score| &score.base));
-        validate_raster(next, &self.layers, self.preview.frame(), &mut self.scratch)?;
+        let next = match original.as_ref() {
+            Some(graph) => Cow::Borrowed(graph),
+            None => self.with_contact_graph(
+                self.edits.committed().unwrap_or_else(|| {
+                    self.dialogue.as_ref().map_or(self.graph, |score| &score.base)
+                }),
+            ),
+        };
+        validate_raster(&next, &self.layers, self.preview.frame(), &mut self.scratch)?;
+        drop(next);
         self.cancel_drag();
         self.original = original;
         Ok(())
@@ -347,10 +361,10 @@ impl<'a> Workspace<'a> {
         self.cancel_drag();
         self.selected = match view.canvas_point(point) {
             Some(point) => {
-                let graph = self.current_graph();
+                let graph = self.display_graph();
                 let seconds = self.seconds();
                 raster::pick_at(
-                    graph,
+                    &graph,
                     seconds,
                     &graph.sample(seconds)?,
                     point,
@@ -379,7 +393,7 @@ impl<'a> Workspace<'a> {
 
     pub fn render_layers(&self, pixels: &mut [u8]) -> RenderResult<()> {
         render(
-            self.current_graph(),
+            &self.display_graph(),
             &self.layers,
             self.preview.frame(),
             pixels,
@@ -402,7 +416,7 @@ impl<'a> Workspace<'a> {
         let Some(row) = self.selected else {
             return Ok(None);
         };
-        let graph = self.current_graph();
+        let graph = self.display_graph();
         let seconds = self.seconds();
         let entries = graph.sample(seconds)?;
         let ancestors: Vec<_> =
@@ -416,7 +430,7 @@ impl<'a> Workspace<'a> {
             .filter(|(i, _)| !self.layers[row + i].effective.hidden)
             .map(|(_, &entry)| (entry, true));
         raster::bounds_at(
-            graph,
+            &graph,
             seconds,
             ancestors
                 .into_iter()

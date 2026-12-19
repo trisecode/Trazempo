@@ -90,7 +90,7 @@ impl Workspace<'_> {
         let Some(id) = self.selected_id() else {
             return Ok(None);
         };
-        let graph = self.current_graph();
+        let graph = self.display_graph();
         let Some(sample) = graph.sample_arm(id, self.seconds())? else {
             return Ok(None);
         };
@@ -305,7 +305,8 @@ impl Workspace<'_> {
     }
 
     pub(super) fn validate_edit(&mut self, graph: &Graph) -> RenderResult<()> {
-        super::validate_raster(graph, &self.layers, self.preview.frame(), &mut self.scratch)
+        let graph = self.with_contact_graph(graph);
+        super::validate_raster(&graph, &self.layers, self.preview.frame(), &mut self.scratch)
     }
 
     pub fn handle_pivot(&self) -> RenderResult<Option<Point>> {
@@ -319,7 +320,8 @@ impl Workspace<'_> {
         let Some(row) = self.selected_row() else {
             return Ok(None);
         };
-        let entries = self.current_graph().sample(self.seconds())?;
+        let graph = self.display_graph();
+        let entries = graph.sample(self.seconds())?;
         let entry = entries[row];
         let parent = if entry.node.parent_space_target() {
             // X/Y are absolute in the hip parent's frame, not hip-local.

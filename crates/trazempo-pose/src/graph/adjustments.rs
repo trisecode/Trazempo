@@ -35,13 +35,9 @@ impl Graph {
             }
         }
         Ok(Self {
-            canvas: self.canvas,
-            duration: self.duration,
-            fps: self.fps,
-            nodes: Arc::clone(&self.nodes),
-            draw_order: self.draw_order.clone(),
-            edits,
-            adjustment_bytes: bytes.map(<[u8]>::to_vec),
+            edits: Arc::new(edits),
+            adjustment_bytes: bytes.map(Arc::from),
+            ..self.clone()
         })
     }
 

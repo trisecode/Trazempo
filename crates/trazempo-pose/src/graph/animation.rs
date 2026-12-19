@@ -126,7 +126,7 @@ impl Transform {
     }
 
     /// Apply the child matrix first, then the parent (`self`).
-    fn compose(self, child: Self) -> Self {
+    pub(super) fn compose(self, child: Self) -> Self {
         let Point(tx, ty) = self.map_point(Point(child.tx, child.ty));
         Self {
             xx: self.xx * child.xx + self.xy * child.yx,
@@ -139,7 +139,7 @@ impl Transform {
     }
 
     // Express a translation in the frame of this uniform scale and rotation.
-    fn relative_translation(self, target: Self) -> Option<Self> {
+    pub(super) fn relative_translation(self, target: Self) -> Option<Self> {
         let scale = self.xx.hypot(self.yx);
         let (cos, sin) = (self.xx / scale, self.yx / scale);
         let (dx, dy) = (target.tx - self.tx, target.ty - self.ty);
@@ -157,7 +157,7 @@ impl Transform {
             .then_some(local)
     }
 
-    fn fits_f32(self) -> bool {
+    pub(super) fn fits_f32(self) -> bool {
         [self.xx, self.xy, self.tx, self.yx, self.yy, self.ty]
             .into_iter()
             .all(|v| v.abs() <= f64::from(f32::MAX))
@@ -235,7 +235,7 @@ impl Graph {
                 let source = visual_link::source(parent, &self.nodes);
                 let target = self.sample_local_motion(source, progress).0;
                 let arm = self
-                    .sample_arm_node(source, progress, target)?
+                    .sample_arm_node(source, seconds, progress, target)?
                     .expect("deform requires an arm parent");
                 let shape = node.shape().expect("deform requires a path shape");
                 return Ok(Some(Cow::Owned(deform.sample(
@@ -257,16 +257,17 @@ impl Graph {
             return Ok(None);
         };
         let target = self.sample_local_motion(node, progress).0;
-        Ok(self.sample_arm_node(node, progress, target)?.map(|arm| arm.sample))
+        Ok(self.sample_arm_node(node, seconds, progress, target)?.map(|arm| arm.sample))
     }
 
     fn sample_arm_node(
         &self,
         node: &Node,
+        seconds: f64,
         progress: f64,
         target: Transform,
     ) -> Result<Option<SolvedArm>, GraphError> {
-        let (local_transform, hip) = if node.parent_space_target() {
+        let (local_transform, hip, target) = if node.parent_space_target() {
             let hip = self.node(node.parent().unwrap()).expect("validated hip");
             let hip = self.sample_local_motion(visual_link::source(hip, &self.nodes), progress).0;
             let local = hip.relative_translation(target).ok_or_else(|| {
@@ -275,9 +276,10 @@ impl Graph {
                     node.id()
                 ))
             })?;
-            (local, Some(hip))
+            (local, Some(hip), target)
         } else {
-            (target, None)
+            let target = self.contact_target(node, seconds, progress, target);
+            (target, None, target)
         };
         Ok(node
             .sample_arm(target, hip)?
@@ -295,7 +297,7 @@ impl Graph {
         let progress = self.sample_progress(seconds)?;
         let mut sampled: Vec<SampledNode<'_>> = Vec::with_capacity(self.draw_order.len());
         let mut arms = BTreeMap::new();
-        for entry in &self.draw_order {
+        for entry in self.draw_order.iter() {
             let node = &self.nodes[entry.index];
             let source = visual_link::source(node, &self.nodes);
             let (target, local_opacity) = self.sample_local_motion(source, progress);
@@ -306,7 +308,7 @@ impl Graph {
                 let arm = match arms.entry(source.id()) {
                     Entry::Occupied(entry) => entry.into_mut(),
                     Entry::Vacant(entry) => entry.insert(
-                        self.sample_arm_node(source, progress, target)?.expect("checked arm"),
+                        self.sample_arm_node(source, seconds, progress, target)?.expect("checked arm"),
                     ),
                 };
                 local_transform = arm.local_transform;
@@ -348,14 +350,14 @@ impl Graph {
         Ok(sampled)
     }
 
-    fn sample_progress(&self, seconds: f64) -> Result<f64, GraphError> {
+    pub(super) fn sample_progress(&self, seconds: f64) -> Result<f64, GraphError> {
         if !seconds.is_finite() {
             return Err(GraphError::Invalid("sample time must be finite".into()));
         }
         Ok(seconds.clamp(0., self.duration) / self.duration)
     }
 
-    fn sample_local_motion(&self, node: &Node, progress: f64) -> (Transform, f64) {
+    pub(super) fn sample_local_motion(&self, node: &Node, progress: f64) -> (Transform, f64) {
         NodeMotion::sample(
             node.motion(),
             self.edit_motion(node.id()),

@@ -1,6 +1,7 @@
-//! Contacts lane state and AppKit-free interval geometry. Edits stay in a
-//! session-only model stack and never touch the graph or the audio mix.
+//! Contacts lane state, runtime wrist bindings, and AppKit-free interval geometry.
 use super::{Workspace, timeline::Ruler};
+use std::{borrow::Cow, sync::Arc};
+use trazempo_pose::graph::{Graph, WristContact};
 use trazempo_viewer::{
     RenderResult,
     contacts::{Contact, ContactState, Contacts, Edit},
@@ -8,6 +9,35 @@ use trazempo_viewer::{
 
 pub(super) struct Lane {
     model: Contacts,
+    wrist_contacts: Arc<[WristContact]>,
+}
+
+fn bind(graph: &Graph, contact: &Contact) -> Option<WristContact> {
+    let arm = format!("{}--{}_arm", contact.actor_id, contact.hand.key());
+    let prop = &contact.prop_id;
+    let grip = match contact.grip.as_str() {
+        "handle" => format!("{prop}-handle"),
+        side @ ("left" | "right") => format!("{prop}-handle-{side}"),
+        _ => return None,
+    };
+    graph.bind_wrist_contact(&arm, prop, &grip, contact.t0..contact.t1, contact.offset)
+}
+
+impl Lane {
+    fn refresh(&mut self, graph: &Graph) {
+        let mut corrected: Vec<_> = self
+            .model
+            .effective()
+            .iter()
+            .filter(|row| row.manual || row.contact.offset != [0., 0.])
+            .collect();
+        // Preserve time/ID order within each provenance; manual has priority.
+        corrected.sort_by_key(|row| row.manual);
+        self.wrist_contacts = corrected
+            .into_iter()
+            .filter_map(|row| bind(graph, &row.contact))
+            .collect();
+    }
 }
 
 /// One interval maps to a whole bar; drags snap to whole frames.
@@ -106,7 +136,29 @@ impl Workspace<'_> {
     }
 
     pub(super) fn initialize_contacts(&mut self, model: Contacts) {
-        self.contacts = Some(Lane { model });
+        let mut lane = Lane {
+            model,
+            wrist_contacts: Arc::default(),
+        };
+        lane.refresh(self.graph);
+        self.contacts = Some(lane);
+    }
+
+    pub(super) fn with_contact_graph<'g>(&self, graph: &'g Graph) -> Cow<'g, Graph> {
+        match &self.contacts {
+            Some(lane) if !lane.wrist_contacts.is_empty() => {
+                Cow::Owned(graph.with_wrist_contacts(Arc::clone(&lane.wrist_contacts)))
+            }
+            _ => Cow::Borrowed(graph),
+        }
+    }
+
+    /// Full-grip IK reach at the playhead, clamped to this contact's interval.
+    /// Missing or unsupported bindings return None for the legacy budget warning.
+    pub fn contact_unreachable(&self, id: &str) -> Option<bool> {
+        let row = self.contacts()?.select(id)?;
+        let graph = self.current_graph();
+        graph.wrist_contact_unreachable(&bind(graph, &row.contact)?, self.seconds())
     }
 
     /// Returns false for an unchanged edit. Errors and no-ops leave history intact.
@@ -119,14 +171,29 @@ impl Workspace<'_> {
             return Err("Finish or cancel the drag before editing contacts.".into());
         }
         let lane = self.contacts.as_mut().unwrap();
-        Ok(lane.model.apply(edit)?)
+        let changed = lane.model.apply(edit)?;
+        if changed {
+            lane.refresh(self.graph);
+        }
+        Ok(changed)
     }
 
     pub fn undo_contacts(&mut self) -> bool {
-        self.contacts.as_mut().is_some_and(|lane| lane.model.undo())
+        self.restore_contacts(Contacts::undo)
     }
 
     pub fn redo_contacts(&mut self) -> bool {
-        self.contacts.as_mut().is_some_and(|lane| lane.model.redo())
+        self.restore_contacts(Contacts::redo)
+    }
+
+    fn restore_contacts(&mut self, restore: fn(&mut Contacts) -> bool) -> bool {
+        let Some(lane) = &mut self.contacts else {
+            return false;
+        };
+        if !restore(&mut lane.model) {
+            return false;
+        }
+        lane.refresh(self.graph);
+        true
     }
 }

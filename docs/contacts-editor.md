@@ -42,6 +42,25 @@ Records edited in the editor are **manual overrides** and persist with a
 `"manual":true` flag; untouched records are generated. Both survive Save
 Copy and reopen.
 
+## Wrist bindings
+
+For a positional correction, use the actor namespace (`vela` binds `near`
+and `far` to `vela--near_arm` and `vela--far_arm`) and the prop root node ID
+(such as `front-door-door` or `parcel-box`). `handle`, `left`, and `right`
+use the centers of the prop's `-handle`, `-handle-left`, and `-handle-right`
+rectangular child markers, respectively. The wrist target follows the
+moving grip; dx/dy rotate and scale with the prop. This supports ordinary
+transforms, including the camera, above the prop and the arm. Unsupported
+bindings remain editable metadata and do not move the rig.
+
+Manual rows and generated nonzero offsets drive the wrist IK. A generated
+zero-offset row leaves the authored wrist motion unchanged. A time-only
+manual edit still moves the contact to the new interval. Every frame in `[t0, t1)` receives the full correction, including when a
+boundary falls between frames. The approach and release blends use only
+the gap from the preceding exposure to each exact boundary. If corrections overlap on one wrist, manual
+rows take priority, then the later start (then the lexically larger ID on
+an exact tie). Contact edits do not move the prop or rewrite animation keys.
+
 ## Lane
 
 The contacts lane mounts only when the opened project carries the sidecar
@@ -56,7 +75,8 @@ During the Original comparison the lane hides and ignores the pointer.
 ## Editing
 
 - **Click** a bar to select the contact and seek the playhead into its
-  interval. Overlapping intervals resolve to the narrowest bar.
+  interval. Overlapping intervals resolve to the narrowest bar. Click again to cycle
+  coincident grips; dragging keeps the selected grip.
 - **Drag the bar body** to move `t0` and `t1` together; both ends snap to
   whole frames and the frame span is preserved, clamped to the scene.
 - **Drag an edge** to trim that end to the frame under the pointer; the
@@ -66,11 +86,13 @@ During the Original comparison the lane hides and ignores the pointer.
 
 ## Warnings
 
-An offset whose magnitude `√(dx² + dy²)` exceeds `reach_margin` marks the
-contact as **unreachable**: the bar tints salmon and the banner reads
-`… · unreachable: exceeds reach margin N`. The edit is still accepted —
-the warning is non-blocking, because an unreachable hold may be the best
-available correction.
+For a bound grip, the editor can check whether the arm can reach its full
+requested target at the playhead time (clamped to the interval). The solver
+respects the authored arm lengths, stretch, and joint limits. For an
+unsupported legacy row, the warning uses `√(dx² + dy²) > reach_margin`.
+Warnings are non-blocking. The solver clamps a reachable portion of a valid
+request; a singular or unrepresentable target leaves the authored pose in
+place.
 
 ## Regenerate
 
@@ -92,4 +114,7 @@ rejected without touching the document.
   metadata-only touch or an identical replacement keeps pending edits
   savable. Different bytes (or a missing/unsafe file) reject Save Copy with
   `contacts.json changed since open; reopen the project` and publish nothing.
-- Exports do not stage contacts; the sidecar stays a project file.
+- Preview and export solve the same wrist constraints. Original comparison
+  displays the authored take without applying contacts; export always uses
+  the committed Edited state. Exports do not stage `contacts.json`; the
+  sidecar stays a project file.

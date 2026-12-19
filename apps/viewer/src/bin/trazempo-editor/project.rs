@@ -12,6 +12,7 @@ use super::{
     history,
 };
 use std::{
+    borrow::Cow,
     ffi::{CString, OsStr, c_char, c_uint},
     fs::{self, File},
     io::{self, Read},
@@ -314,18 +315,21 @@ impl OpenedProject {
             return Err("Cannot export a workspace from another project.".into());
         }
         self.require_dialogue_workspace(workspace)?;
+        self.require_contacts_workspace(workspace)?;
         self.dialogue.require_unchanged(&self.source)?;
         if let Some(warning) = self.opaque_dialogue_warning().filter(|_| !omit_opaque_dialogue) {
             return Err(format!("{warning} Export requires explicit confirmation to omit lip sync.").into());
         }
         let current = workspace.committed_graph();
-        let graph = if workspace.dialogue().is_some() {
-            ExportGraph::Committed(current.with_adjustments(current.adjustment_bytes())?)
-        } else {
-            ExportGraph::Scene {
+        let graph = match workspace.with_contact_graph(current) {
+            Cow::Owned(corrected) => ExportGraph::Committed(corrected),
+            Cow::Borrowed(_) if workspace.dialogue().is_some() => {
+                ExportGraph::Committed(current.with_adjustments(current.adjustment_bytes())?)
+            }
+            Cow::Borrowed(_) => ExportGraph::Scene {
                 scene: Arc::clone(&self.scene),
                 edits: current.adjustment_bytes().map(<[u8]>::to_vec),
-            }
+            },
         };
         let snapshots = include_audio.then(|| {
             let baseline = self

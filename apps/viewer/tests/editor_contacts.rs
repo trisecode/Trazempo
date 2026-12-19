@@ -60,6 +60,197 @@ fn run(cmd: &mut Command) -> Vec<u8> {
     output.stdout
 }
 
+const RIG_SCENE: &str = r#"{
+    "version":3,"canvas":{"width":128,"height":96},"duration":1,"fps":24,
+    "nodes":[
+        {"id":"camera--focus","parent":null,"order":0},
+        {"id":"vela","parent":"camera--focus","order":0,
+         "motion":{"x":[[0,8,"hold"]],"y":[[0,16,"hold"]],"scale":[[0,2,"hold"]]}},
+        {"id":"vela--near_arm","parent":"vela","order":0,
+         "arm":{"shoulder":[0,0],"lengths":[30,25],"bend":"clockwise"},
+         "motion":{"x":[[0,16,"hold"]],"y":[[0,8,"hold"]]}},
+        {"id":"vela--near_hand","parent":"vela--near_arm","order":0,"socket":"wrist",
+         "shape":{"geometry":{"kind":"rect","origin":[-2,-2],"size":[4,4]},"fill":[0,255,0,255]}},
+        {"id":"vela--near_sleeve","parent":"vela--near_arm","order":1,
+         "shape":{"geometry":{"kind":"path","commands":[
+             {"op":"move_to","to":[0,5]},{"op":"line_to","to":[0,12]}]},
+             "stroke":{"width":2,"color":[255,127,0,255]}},
+         "deform":{"anchors":["wrist","wrist"]}},
+        {"id":"vela--far_arm","parent":"vela","order":1,
+         "arm":{"shoulder":[0,0],"lengths":[30,25],"bend":"clockwise"},
+         "motion":{"x":[[0,14,"hold"]],"y":[[0,5,"hold"]]}},
+        {"id":"front-door-door","parent":"camera--focus","order":-1,
+         "motion":{"x":[[0,68,"hold"]],"y":[[0,56,"hold"],[0.625,60,"hold"]],
+                    "rotation":[[0,0,"hold"],[0.5,90,"hold"]]}},
+        {"id":"front-door-door-handle","parent":"front-door-door","order":0,
+         "shape":{"geometry":{"kind":"rect","origin":[6,-6],"size":[4,4]},"fill":[0,0,255,255]}},
+        {"id":"parcel-box","parent":"camera--focus","order":-2,
+         "motion":{"x":[[0,80,"hold"]],"y":[[0,28,"hold"]]}},
+        {"id":"parcel-box-handle-left","parent":"parcel-box","order":0,
+         "shape":{"geometry":{"kind":"rect","origin":[-7,-2],"size":[4,4]},"fill":[255,0,0,255]}}
+    ]}"#;
+
+const RIG_CONTACTS: &str = r#"{"version":1,"contacts":[
+    {"id":"door","prop_id":"front-door-door","grip":"handle","actor_id":"vela","hand":"near","t0":0.25,"t1":0.5,"offset":[0,0],"reach_margin":200},
+    {"id":"box","prop_id":"parcel-box","grip":"left","actor_id":"vela","hand":"far","t0":0.5,"t1":0.75,"offset":[0,0],"reach_margin":200}]}"#;
+
+fn rig_fixture() -> Fixture {
+    let fixture = Fixture::new(Some(RIG_CONTACTS));
+    fs::write(fixture.source.join("graph.json"), RIG_SCENE).unwrap();
+    fixture
+}
+
+fn wrist(ws: &mut Workspace<'_>, frame: u32, hand: &str) -> [f64; 2] {
+    let id = format!("vela--{hand}_arm");
+    let row = ws.layers().iter().position(|&(layer, _)| layer == id).unwrap();
+    ws.select_row(row);
+    ws.seek_frame(frame);
+    ws.selected_target_pose().unwrap().unwrap().solved
+}
+
+fn assert_wrist(ws: &mut Workspace<'_>, frame: u32, hand: &str, expected: [f64; 2]) {
+    let actual = wrist(ws, frame, hand);
+    let residual = (actual[0] - expected[0]).hypot(actual[1] - expected[1]);
+    assert!(residual < 1e-8, "{hand} frame {frame}: expected {expected:?}, got {actual:?}");
+}
+
+fn preview(ws: &mut Workspace<'_>, frame: u32) -> Vec<u8> {
+    ws.seek_frame(frame);
+    let mut rgba = vec![0; 128 * 96 * 4];
+    ws.copy_frame(&mut rgba).unwrap();
+    rgba
+}
+
+#[test]
+fn off_grid_grip_keeps_full_offset_on_every_included_exposure() {
+    let fixture = rig_fixture();
+    let opened = OpenedProject::open(&fixture.source).unwrap();
+    let mut ws = opened.workspace().unwrap();
+    ws.edit_contacts(Edit::Time { id: "door", t0: 11.8 / 24., t1: 15.2 / 24. }).unwrap();
+    ws.edit_contacts(Edit::Offset { id: "door", offset: [4., 2.] }).unwrap();
+    assert_wrist(&mut ws, 11, "near", [16., 8.]);
+    assert_wrist(&mut ws, 12, "near", [31., 26.]);
+    assert_wrist(&mut ws, 15, "near", [31., 28.]);
+    assert_wrist(&mut ws, 16, "near", [16., 8.]);
+}
+
+#[test]
+fn bound_contact_time_offset_and_history_change_the_solved_wrist_without_baking() {
+    let fixture = rig_fixture();
+    let opened = OpenedProject::open(&fixture.source).unwrap();
+    let mut ws = opened.workspace().unwrap();
+    let original = preview(&mut ws, 12);
+    assert_wrist(&mut ws, 9, "near", [16., 8.]);
+    assert_wrist(&mut ws, 15, "far", [14., 5.]);
+
+    assert!(ws.edit_contacts(Edit::Time { id: "door", t0: 0.5, t1: 0.75 }).unwrap());
+    assert_wrist(&mut ws, 9, "near", [16., 8.]);
+    assert_wrist(&mut ws, 12, "near", [32., 24.]);
+    assert_wrist(&mut ws, 15, "near", [32., 26.]);
+    assert_wrist(&mut ws, 18, "near", [16., 8.]);
+    assert_ne!(preview(&mut ws, 12), original);
+
+    assert!(ws.edit_contacts(Edit::Offset { id: "door", offset: [4., 2.] }).unwrap());
+    assert_wrist(&mut ws, 12, "near", [31., 26.]);
+    assert_wrist(&mut ws, 15, "near", [31., 28.]);
+    assert_eq!(ws.contact_unreachable("door"), Some(false));
+    assert!(ws.undo_contacts());
+    assert_wrist(&mut ws, 12, "near", [32., 24.]);
+    assert!(ws.undo_contacts());
+    assert_eq!(preview(&mut ws, 12), original);
+    assert!(ws.redo_contacts() && ws.redo_contacts());
+    assert_wrist(&mut ws, 12, "near", [31., 26.]);
+
+    let snapshot = ws.contacts().unwrap().to_json();
+    let corrected = preview(&mut ws, 12);
+    assert_eq!(ws.edit_contacts(Edit::Time { id: "door", t0: 0.75, t1: 0.5 })
+        .unwrap_err().to_string(), "contact interval must be nonempty");
+    assert_eq!(ws.contacts().unwrap().to_json(), snapshot);
+    assert_eq!(preview(&mut ws, 12), corrected);
+    assert!(!ws.redo_contacts());
+
+    // The proposal may replace generated rows, but cannot erase a manual correction.
+    let mut box_grip = ws.contacts().unwrap().select("box").unwrap().contact.clone();
+    box_grip.offset = [2., 0.];
+    assert!(ws.edit_contacts(Edit::Regenerate(vec![box_grip])).unwrap());
+    assert_wrist(&mut ws, 15, "far", [34.5, 6.]);
+    assert_wrist(&mut ws, 12, "near", [31., 26.]);
+    let corrected = preview(&mut ws, 12);
+    ws.toggle_comparison().unwrap();
+    assert_eq!(preview(&mut ws, 12), original);
+    ws.toggle_comparison().unwrap();
+    assert_eq!(preview(&mut ws, 12), corrected);
+
+    let copy = opened.save_copy(&ws).unwrap();
+    assert_eq!(fs::read(copy.join("graph.json")).unwrap(), RIG_SCENE.as_bytes());
+    assert!(!copy.join("graph-edits.json").exists());
+    assert_eq!(fs::read(fixture.source.join("contacts.json")).unwrap(), RIG_CONTACTS.as_bytes());
+    let reopened = OpenedProject::open(&copy).unwrap();
+    let mut ws = reopened.workspace().unwrap();
+    assert_eq!(preview(&mut ws, 12), corrected);
+    assert_wrist(&mut ws, 15, "near", [31., 28.]);
+    assert_wrist(&mut ws, 15, "far", [34.5, 6.]);
+    assert!(!ws.undo_contacts() && !ws.redo_contacts());
+
+    // Reach is limited by the arm, even though the sidecar's budget is generous.
+    assert!(ws.edit_contacts(Edit::Offset { id: "door", offset: [0., -65.] }).unwrap());
+    wrist(&mut ws, 12, "near");
+    let pose = ws.selected_target_pose().unwrap().unwrap();
+    assert!(!pose.reachable);
+    assert!((pose.requested[0] - 64.5).abs() < 1e-8);
+    assert!((pose.requested[1] - 24.).abs() < 1e-8);
+    assert_eq!(ws.contact_unreachable("door"), Some(true));
+    assert_eq!(ws.contact_unreachable("missing"), None);
+
+    // A deformed path follows the clamped wrist, not the off-arm requested point.
+    let [x, y] = pose.solved;
+    let pixel = ((16. + 2. * (y + 8.)) as usize * 128 + (8. + 2. * x) as usize) * 4;
+    assert_eq!(&preview(&mut ws, 12)[pixel..pixel + 4], &[255, 127, 0, 255]);
+}
+
+#[test]
+fn committed_export_uses_corrected_preview_even_in_original_comparison() {
+    let fixture = rig_fixture();
+    fs::write(fixture.source.join("graph-edits.json"), r#"{"version":3,"nodes":[
+        {"id":"camera--focus","deltas":{"x":[[0,3,"hold"]],"y":[[0,2,"hold"]]}}
+    ]}"#).unwrap();
+    let opened = OpenedProject::open(&fixture.source).unwrap();
+    let mut ws = opened.workspace().unwrap();
+    ws.toggle_comparison().unwrap();
+    let original = preview(&mut ws, 12);
+    ws.toggle_comparison().unwrap();
+    assert!(ws.edit_contacts(Edit::Time { id: "door", t0: 0.5, t1: 0.75 }).unwrap());
+    assert!(ws.edit_contacts(Edit::Offset { id: "door", offset: [4., 2.] }).unwrap());
+    let corrected = preview(&mut ws, 12);
+    let pixel = (70 * 128 + 73) * 4;
+    assert_eq!(&corrected[pixel..pixel + 4], &[0, 255, 0, 255]);
+    assert_ne!(corrected, original);
+    ws.toggle_comparison().unwrap();
+    assert_eq!(preview(&mut ws, 12), original);
+
+    // Capture the real export worker's raw frame stream without depending on a codec.
+    let mut png = Command::new("/bin/sh");
+    png.args(["-c", concat!(
+        "set -e; /bin/cat >/dev/null; i=0; ",
+        "while [ \"$i\" -lt 24 ]; do : > \"frames/$i.png\"; i=$((i+1)); done",
+    )]);
+    let mut movie = Command::new("/bin/sh");
+    movie.args(["-c", "exec /bin/cat > graph.mp4"]);
+    let mut job = opened.start_export_with(&ws, [png, movie]).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let path = loop {
+        if let Some(result) = job.poll() {
+            break result.unwrap();
+        }
+        assert!(std::time::Instant::now() < deadline, "export did not finish");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    let bytes = fs::read(path.join("graph.mp4")).unwrap();
+    assert_eq!(bytes.len(), 24 * corrected.len());
+    assert_eq!(&bytes[12 * corrected.len()..13 * corrected.len()], corrected);
+    assert!(!path.join("contacts.json").exists());
+}
+
 fn contact(id: &str, t0: f64, t1: f64) -> Contact {
     Contact {
         id: id.into(),
@@ -224,8 +415,12 @@ fn contact_edits_undo_and_redo_in_a_session_scoped_stack() {
     let mut ws = opened.workspace().unwrap();
     let original = ws.contacts().unwrap().to_json();
     assert!(ws.duration() == 1.);
+    assert_eq!(ws.contact_unreachable("close"), None);
 
     assert!(ws.edit_contacts(Edit::Offset { id: "close", offset: [1., 2.] }).unwrap());
+    let mut rgba = [0xff; 4 * 4 * 4];
+    ws.copy_frame(&mut rgba).unwrap();
+    assert_eq!(rgba, [0; 4 * 4 * 4]);
     let shifted = ws.contacts().unwrap().to_json();
     assert!(ws.edit_contacts(Edit::Time { id: "far", t0: 0.5, t1: 0.625 }).unwrap());
     let trimmed = ws.contacts().unwrap().to_json();

@@ -3,6 +3,7 @@
 mod adjustments;
 mod animation;
 mod arm;
+mod contacts;
 mod deform;
 mod dialogue;
 mod edits;
@@ -14,6 +15,7 @@ mod visual_link;
 pub use adjustments::AdjustmentProperty;
 pub use animation::{NodeMotion, SampledNode, Transform};
 pub use arm::{Arm, ArmSample, Socket};
+pub use contacts::WristContact;
 pub use dialogue::DialogueClip;
 pub use shapes::{Geometry, PathCommand, Shape, Stroke, TextAlign};
 
@@ -177,15 +179,16 @@ struct GraphFile {
 }
 
 /// A validated, owned scene forest with ID lookup and precomputed draw order.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Graph {
     canvas: Canvas,
     duration: f64,
     fps: u32,
     nodes: Arc<[Node]>, // Sorted by stable ID, independently of drawing order.
-    draw_order: Vec<DrawEntry>,
-    edits: BTreeMap<String, NodeMotion>,
-    adjustment_bytes: Option<Vec<u8>>,
+    draw_order: Arc<[DrawEntry]>,
+    edits: Arc<BTreeMap<String, NodeMotion>>,
+    adjustment_bytes: Option<Arc<[u8]>>,
+    wrist_contacts: Arc<[WristContact]>,
 }
 
 #[derive(Clone, Debug)]
@@ -277,9 +280,10 @@ impl Graph {
             duration,
             fps,
             nodes: nodes.into(),
-            draw_order,
-            edits: BTreeMap::new(),
+            draw_order: draw_order.into(),
+            edits: Arc::default(),
             adjustment_bytes: None,
+            wrist_contacts: Arc::default(),
         })
     }
 

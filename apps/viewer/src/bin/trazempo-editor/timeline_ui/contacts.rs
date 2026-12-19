@@ -50,6 +50,7 @@ struct Drag {
 
 pub(super) struct ContactsUi {
     rows: RefCell<Vec<ContactState>>,
+    unreachable: RefCell<std::collections::HashSet<String>>,
     selected: RefCell<Option<String>>,
     drag: RefCell<Option<Drag>>,
     mode: Cell<Option<&'static str>>,
@@ -109,6 +110,7 @@ impl ContactsUi {
         let dy = offset_field(root, view, "Contact offset Y in pixels", "dy", [410., top + 4., 44., 21.]);
         let ui = Self {
             rows: RefCell::new(Vec::new()),
+            unreachable: RefCell::default(),
             selected: RefCell::new(None),
             drag: RefCell::new(None),
             mode: Cell::new(None),
@@ -147,8 +149,20 @@ impl ContactsUi {
     pub fn sync(&self, ws: &Workspace, ruler: Ruler) {
         if let Some(contacts) = ws.contacts() {
             self.rows.replace(contacts.effective().to_vec());
+            self.refresh_reach(ws);
         }
         self.details(ruler);
+    }
+
+    fn refresh_reach(&self, ws: &Workspace) {
+        let mut warnings = self.unreachable.borrow_mut();
+        warnings.clear();
+        for row in self.rows.borrow().iter() {
+            let contact = &row.contact;
+            if ws.contact_unreachable(&contact.id).unwrap_or_else(|| contact.exceeds_reach()) {
+                warnings.insert(contact.id.clone());
+            }
+        }
     }
 
     pub fn update_mode(&self, ws: &Workspace, ruler: Ruler) -> bool {
@@ -163,6 +177,7 @@ impl ContactsUi {
             return false;
         }
         self.drag.borrow_mut().take();
+        if mode.is_none() { self.refresh_reach(ws); }
         self.details(ruler);
         true
     }
@@ -196,8 +211,8 @@ impl ContactsUi {
                 frame_at(ruler, contact.t0), frame_at(ruler, contact.t1),
                 contact.offset[0], contact.offset[1],
             );
-            if contact.exceeds_reach() {
-                status = format!("Unreachable · margin {} · {status}", contact.reach_margin);
+            if self.unreachable.borrow().contains(&contact.id) {
+                status = format!("Unreachable · {status}");
             }
             self.feedback(&status);
         } else {
@@ -393,12 +408,12 @@ impl ContactsUi {
                 continue;
             }
             let active = selected.as_deref() == Some(row.contact.id.as_str());
-            let ink = if active {
+            let ink = if self.unreachable.borrow().contains(&row.contact.id) {
+                UNREACHED
+            } else if active {
                 TEXT
             } else if row.manual {
                 GOLD
-            } else if row.contact.exceeds_reach() {
-                UNREACHED
             } else {
                 MINT
             };
