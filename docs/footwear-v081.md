@@ -41,3 +41,25 @@ The run checked **618/618** native RGBA hashes against `target/v08/frames.tsv`, 
 | [`closeups.json`](../target/v081/base/closeups.json) / [`closeups/`](../target/v081/base/closeups/) | File index, originating frames, exact crop boxes and marker positions, clean/marked PNGs |
 
 Next (S2): carry Vela's opening with the shin while leaving the sole and contact landmarks unchanged; compare the same frames without effects.
+
+## Flexible fit and compatibility
+
+The cuff rides the solved shin. The lower follows the independently pitched foot. At toe-off the sole bends near the ball, leaving the contact endpoints in place. The metal plate and glint on Oro move together. At full support all 8,790 sampled flat poses were unbent.
+
+| Shoe | Cuff height | Sampled run toe-off | Deep squat compression |
+| --- | ---: | ---: | ---: |
+| Pip | 18 px | 20.9° | 4.38 px |
+| Vela | 42 px | 19.2° | 5.97 px |
+| Oro | 28 px | 10.6° | 2.79 px |
+
+The shaft follows native edits. Folds are authored pressure curves, not a simulation. Refit the sole and pressure tracks when changing proportions, pitch or contact timing. The opt-in example is `examples/footwear_cast_v081.py`.
+
+All nine original v0.8 project hashes and their full native RGBA streams (1,854 frames) matched the pre-change reference in `target/v08/playprobe/parity.tsv`.
+
+Across 216 support intervals the six new projects passed 223,140 painted heel/toe checks, including interval endpoints. The worst floor-normal error was 0.105 px; the largest displacement from the intended projected anchor was 0.178 px. This is sampled evidence (spacing ≤0.651 ms), not a continuous bound. See `target/v081/contacts/audit.md`.
+
+## Editing a fitted shoe
+
+Select the leg’s Foot Target in the inspector and adjust the ankle while paused. Use Save Copy to keep corrections separate from the generated project. The mounted AppKit check uses frame 150 in each fixed and effects take. It compares isolated shoe pixels, the opposite leg, history after reopening and the exported frame. This checks inspector actions rather than physical mouse dragging. Reproduce locally with `source target/v08/env.sh` then `python3 -B target/v081/editor/prove.py`.
+
+All 12 Foot Target edits moved the rendered sole and cuff. The opposite foot stayed unchanged. All six copies reopened with 48 exact history transitions. The exported edited frame matched the reopened bitmap in each project.
