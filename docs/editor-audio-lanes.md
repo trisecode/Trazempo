@@ -15,11 +15,13 @@ timeline. If the sound device is unavailable, you can still edit loaded audio.
 - Drag either edge inward to trim the source range non-destructively. A left
   trim changes the source in-point without moving the timeline start. Only
   placements starting inside the picture range have an on-screen waveform.
-  Press Escape before release to cancel a drag.
+  For short clips drawn wider than their time span, trim distance follows the
+  visible waveform width for finer control. Press Escape to cancel a drag.
 - **Undo Audio** and **Redo Audio** affect only audio edits. An edit or history
   change pauses active preview audio at its current sample and replaces the mix
-  before the next Play. If the replacement fails, the editor retains the edit
-  and continues in silent graph preview rather than playing the old mix.
+  before the next Play. If replacement fails, the editor keeps the edit and
+  cursor and stays silent. Play or the next edit, undo, or redo retries the
+  current mix at the cursor; it never reuses the old mix.
 
 **Save Copy** normally saves the current session audio to a new sibling project;
 reopening the copy restores the placements and trims, not the session's undo

@@ -30,7 +30,7 @@ pub(crate) mod selection_probe;
 mod selection_ui;
 #[path = "timeline_ui.rs"]
 mod timeline_ui;
-use super::workspace::timeline::Transport;
+use super::workspace::timeline::{AudioRetry, Transport};
 use editing_ui::{property_for_sender, EditAction, EditingUi};
 use export_ui::ExportUi;
 use objc2::{
@@ -90,6 +90,7 @@ struct Controls {
     character_action: Cell<Option<character_ui::Action>>,
     key_action: Cell<Option<key_panel::Command>>,
     audio_action: Cell<Option<AudioAction>>,
+    audio_retry: AudioRetry,
     compare: Retained<NSControl>,
     warning: Option<Retained<NSControl>>,
     export: ExportUi,
@@ -311,6 +312,14 @@ impl EditorView {
             ui.editing.end_field_edit(window);
             ui.timeline.end_key_fields(window);
         }
+        if matches!(ui.transport.get(), Some(Transport::Toggle))
+            && ui.audio_retry.should_retry_play(ws)
+        {
+            match ws.refresh_audio(&ui.audio_retry, AudioTransport::new)? {
+                Some(error) => ui.timeline.audio_feedback(&format!("Playback is silent: {error}. Play retries.")),
+                None => ui.timeline.audio_feedback("Audio playback restored."),
+            }
+        }
         input.actions(self, window, ws, project, now);
         if save {
             match save_native_copy(project, ws, confirm_disk_audio) {
@@ -331,11 +340,12 @@ impl EditorView {
     }
 
     fn apply_audio_action(&self, action: AudioAction, ws: &mut Workspace) -> RenderResult<()> {
-        let timeline = &self.ivars().get().unwrap().timeline;
+        let ui = self.ivars().get().unwrap();
+        let timeline = &ui.timeline;
         match timeline.audio_action(action, ws) {
             Ok(true) => {
-                if let Some(error) = ws.refresh_audio(AudioTransport::new)? {
-                    timeline.audio_feedback(&format!("Audio edit kept; playback is silent: {error}"));
+                if let Some(error) = ws.refresh_audio(&ui.audio_retry, AudioTransport::new)? {
+                    timeline.audio_feedback(&format!("Audio edit kept; playback is silent: {error}. Play retries."));
                 }
                 timeline.sync_audio_lanes(ws);
             }
@@ -843,6 +853,7 @@ fn mount_workspace<P: Probe>(
         character_action: Cell::new(None),
         key_action: Cell::new(None),
         audio_action: Cell::new(None),
+        audio_retry: AudioRetry::default(),
         compare,
         warning,
         export: ExportUi::new(&root),

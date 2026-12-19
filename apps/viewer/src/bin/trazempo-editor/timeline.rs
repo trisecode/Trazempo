@@ -3,7 +3,7 @@ use super::{
     Layout, Workspace,
     properties::{PROPERTIES, track},
 };
-use std::time::Duration;
+use std::{cell::Cell, time::Duration};
 use trazempo_pose::{
     audio_mix::{Mixer, SAMPLE_RATE},
     audio_project::{
@@ -23,6 +23,7 @@ pub struct Lane<'a> {
     pub adjusted: &'a [Key<f64>],
 }
 
+#[derive(Clone, Copy)]
 pub enum Transport {
     Back,
     Toggle,
@@ -58,8 +59,9 @@ impl Ruler {
         self.samples * f64::from(SAMPLE_RATE) / f64::from(self.fps)
     }
 
-    fn sample_delta(&self, points: f64) -> i64 {
-        (points * self.audio_samples() / (self.x(1.) - self.x(0.))).round() as i64
+    fn sample_delta(&self, points: f64, max_samples_per_point: f64) -> i64 {
+        let ruler_scale = self.audio_samples() / (self.x(1.) - self.x(0.));
+        (points * ruler_scale.min(max_samples_per_point)).round() as i64
     }
 
     fn frame_at(&self, x: f64) -> u32 {
@@ -118,7 +120,9 @@ impl<'a> AudioLanes<'a> {
         }
         let p = self.placements().nth(index)?;
         let mut source = p.source.clone();
-        let samples = ruler.sample_delta(delta);
+        // A minimum-width waveform is stretched for interaction; use its visible
+        // span when that gives finer trim control than the ruler's time scale.
+        let samples = ruler.sample_delta(delta, (source.end - source.start) as f64 / (right - left));
         if from < left + AUDIO_HANDLE_WIDTH {
             source.start = source.start.saturating_add_signed(samples.max(0)).min(source.end - 1);
         } else if from > right - AUDIO_HANDLE_WIDTH {
@@ -163,33 +167,60 @@ impl Layout {
     }
 }
 
+#[derive(Clone, Copy)]
+struct RetryCursor {
+    sample: u64,
+    frame: u32,
+}
+
+#[derive(Default)]
+pub struct AudioRetry(Cell<Option<RetryCursor>>);
+
+impl AudioRetry {
+    pub fn should_retry_play(&self, ws: &Workspace) -> bool {
+        self.0.get().is_some() && !ws.preview.playing()
+    }
+}
+
 impl<'a> Workspace<'a> {
     /// A successful timeline operation pauses at the exact sample cursor. A
     /// preparation failure detaches the old mix instead of letting Play reuse it.
     pub fn refresh_audio(
         &mut self,
+        retry: &AudioRetry,
         create: impl FnOnce(&Mixer, u64) -> Result<AudioTransport, AudioError>,
     ) -> RenderResult<Option<AudioError>> {
-        let Some(position) = self.preview.sample_audio_position() else {
-            return Ok(None);
+        let position = self.preview.sample_audio_position();
+        let sample = match (position, retry.0.get()) {
+            (Some(position), _) => position.frame,
+            (None, Some(cursor)) if self.preview.frame() == cursor.frame => cursor.sample,
+            // A scrub or silent playback can move the picture while audio is detached.
+            (None, Some(_)) => (u64::from(self.preview.frame()) * u64::from(SAMPLE_RATE))
+                .div_ceil(u64::from(self.graph.fps())),
+            (None, None) => return Ok(None),
         };
         let Some(mixer) = self.audio_document().map(AudioDocument::mixer) else {
             return Ok(None);
         };
-        let frame = (u128::from(position.frame) * u128::from(self.graph.fps())
-            / u128::from(SAMPLE_RATE))
-        .min(u128::from(self.preview.frame_count() - 1)) as u32;
+        let frame = (u128::from(sample) * u128::from(self.graph.fps()) / u128::from(SAMPLE_RATE))
+            .min(u128::from(self.preview.frame_count() - 1)) as u32;
         // A seek stops even a deferred terminal session before rendering WAV.
-        self.preview.seek_audio_frame(frame);
+        if position.is_some() {
+            self.preview.seek_audio_frame(frame);
+        }
         if let Err(error) = self.preview.enable_audio(&mixer, |mix, duration| {
             let mut transport = create(mix, duration)?;
-            transport.seek(position.frame)?;
+            transport.seek(sample)?;
             Ok(transport)
         }) {
-            self.preview = GraphPreview::new(self.graph)?;
+            if position.is_some() {
+                self.preview = GraphPreview::new(self.graph)?;
+            }
             self.seek_frame(frame);
+            retry.0.set(Some(RetryCursor { sample, frame }));
             return Ok(Some(error));
         }
+        retry.0.set(None);
         Ok(None)
     }
 

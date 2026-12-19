@@ -10,7 +10,10 @@ mod workspace;
 use std::{cell::RefCell, fs, path::PathBuf, process::Command, rc::Rc, time::Duration};
 use trazempo_pose::audio_project::{PlacementId, WaveformPeak};
 use trazempo_viewer::audio_transport::{AudioError, AudioTransport, Clock, Output, Position, State};
-use workspace::{Layout, Workspace, project::OpenedProject, timeline::AudioLanes};
+use workspace::{
+    Layout, Workspace, project::OpenedProject,
+    timeline::{AudioLanes, AudioRetry, Transport},
+};
 
 const SCENE: &str = r#"{"version":3,"canvas":{"width":4,"height":4},"duration":1,"fps":24,
     "nodes":[{"id":"flash","parent":null,"order":0,
@@ -125,6 +128,39 @@ fn select_waveforms_move_snap_trim_undo_redo_and_reopen_copy() {
     assert_eq!(fs::read(file.0.join("original.wav")).unwrap(), WAV);
 }
 
+#[test]
+fn short_clip_trims_using_visible_handles_on_a_three_minute_ruler() {
+    let file = Fixture::new(None);
+    let scene = file.0.join("scene");
+    fs::write(scene.join("graph.json"), SCENE.replace("\"duration\":1", "\"duration\":180")).unwrap();
+    let mut wave = WAV[..44].to_vec();
+    wave[4..8].copy_from_slice(&(36u32 + 19_200).to_le_bytes());
+    wave[40..44].copy_from_slice(&19_200u32.to_le_bytes());
+    wave.resize(44 + 19_200, 0);
+    let pcm = file.0.join("footstep.wav");
+    fs::write(&pcm, &wave).unwrap();
+    let hash = Command::new("/usr/bin/shasum").args(["-a", "256"]).arg(&pcm).output().unwrap();
+    assert!(hash.status.success());
+    let digest = std::str::from_utf8(&hash.stdout).unwrap().split_whitespace().next().unwrap();
+    fs::create_dir(scene.join("audio-assets")).unwrap();
+    fs::rename(pcm, scene.join(format!("audio-assets/{digest}.wav"))).unwrap();
+    let sidecar = manifest().replace(DIGEST, digest).replace("\"sample_frames\":2", "\"sample_frames\":4800")
+        .replace("\"source_end\":2", "\"source_end\":4800");
+    fs::write(scene.join("audio.json"), &sidecar).unwrap();
+    let project = file.project();
+    let mut ws = project.workspace().unwrap();
+    let document = ws.audio_document().unwrap().clone();
+    let lanes = AudioLanes::new(Some(&document)).unwrap();
+    let ruler = ws.ruler(1000.);
+    let (left, right) = lanes.clip_bounds(ruler, 0).unwrap();
+    for (from, to, expected) in [(left + 1., left + 5., 1200..4800), (right - 1., right - 5., 0..3600)] {
+        assert!(ws.edit_audio(lanes.drag(ruler, 0, from, to).unwrap()).unwrap());
+        assert_eq!(placement(&ws, 0), (2000, expected));
+        assert!(ws.undo_audio());
+    }
+    assert_eq!(fs::read(scene.join("audio.json")).unwrap(), sidecar.as_bytes());
+}
+
 #[derive(Debug, PartialEq)]
 enum Call {
     Created(i16), Start(u64), Halt,
@@ -155,27 +191,45 @@ fn refresh_uses_current_mix_and_stops_old_output_at_the_cursor() {
         Ok(Box::new(Fake(calls.clone())))
     });
     let mut ws = project.workspace_with_audio(factory).unwrap();
+    let retry = AudioRetry::default();
     ws.preview.toggle(Duration::ZERO);
     assert_eq!(ws.preview.sample_audio_position().unwrap().frame, 4001);
     snap(&mut ws);
-    assert!(ws.refresh_audio(factory).unwrap().is_none());
+    assert!(ws.refresh_audio(&retry, factory).unwrap().is_none());
     assert_eq!(&*calls.borrow(), &[Call::Created(16), Call::Start(0), Call::Halt, Call::Created(32)]);
     assert_eq!(ws.preview.sample_audio_position(), Some(Position { state: State::Paused, frame: 4001 }));
     ws.preview.toggle(Duration::ZERO);
     assert!(ws.undo_audio());
-    assert!(ws.refresh_audio(factory).unwrap().is_none());
+    assert!(ws.refresh_audio(&retry, factory).unwrap().is_none());
     assert_eq!(&calls.borrow()[4..], &[Call::Start(4001), Call::Halt, Call::Created(16)]);
     assert!(ws.redo_audio());
-    assert!(ws.refresh_audio(factory).unwrap().is_none());
+    assert!(ws.refresh_audio(&retry, factory).unwrap().is_none());
     assert_eq!(calls.borrow().last(), Some(&Call::Created(32)));
     ws.preview.toggle(Duration::ZERO);
     assert!(ws.undo_audio());
-    assert!(matches!(ws.refresh_audio(|_, _| Err(AudioError::Initialize)).unwrap(), Some(AudioError::Initialize)));
+    let fail = |_: &_, _| Err(AudioError::Initialize);
+    assert!(matches!(ws.refresh_audio(&retry, fail).unwrap(), Some(AudioError::Initialize)));
     assert_eq!(calls.borrow().last(), Some(&Call::Halt));
     assert_eq!(ws.preview.frame(), 2);
     assert_eq!(ws.preview.sample_audio_position(), None);
-    ws.preview.toggle(Duration::ZERO);
+
+    assert!(ws.redo_audio());
+    ws.refresh_audio(&retry, factory).unwrap();
+    assert_eq!(calls.borrow().last(), Some(&Call::Created(32)));
+    assert_eq!(ws.preview.sample_audio_position(), Some(Position { state: State::Paused, frame: 4001 }));
+    assert!(!retry.should_retry_play(&ws));
+
+    ws.transport(Transport::Toggle, Duration::ZERO);
+    assert!(ws.undo_audio());
+    assert!(matches!(ws.refresh_audio(&retry, fail).unwrap(), Some(AudioError::Initialize)));
+    assert!(retry.should_retry_play(&ws));
+    assert!(matches!(ws.refresh_audio(&retry, fail).unwrap(), Some(AudioError::Initialize)));
     assert_eq!(calls.borrow().last(), Some(&Call::Halt));
+    assert!(retry.should_retry_play(&ws));
+    ws.refresh_audio(&retry, factory).unwrap();
+    ws.transport(Transport::Toggle, Duration::ZERO);
+    let calls = calls.borrow();
+    assert_eq!(&calls[calls.len() - 3..], &[Call::Halt, Call::Created(16), Call::Start(4001)]);
 }
 
 #[test]
@@ -224,7 +278,7 @@ fn silent_graph_keeps_its_existing_frame_scrub() {
         let project = fixture.project();
         let mut ws = project.workspace().unwrap();
         assert!(AudioLanes::new(ws.audio_document()).is_none());
-        assert!(ws.refresh_audio(|_, _| panic!("no device needed")).unwrap().is_none());
+        assert!(ws.refresh_audio(&AudioRetry::default(), |_, _| panic!("no device needed")).unwrap().is_none());
         assert!(!ws.undo_audio());
         assert!(!ws.redo_audio());
         let (width, height) = Layout::MIN_SIZE;
