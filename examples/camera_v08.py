@@ -15,11 +15,16 @@ from trazempo.camera_layers import ParallaxLayer, apply_parallax
 from trazempo.graph import GraphError
 
 if __package__:
-    from .cast_v07 import build
+    from .cast_v07 import CAST, build
+    from .character_rigs import CAST as PROFILES
 else:
-    from cast_v07 import build
+    from cast_v07 import CAST, build
+    from character_rigs import CAST as PROFILES
 
 ROOT = Path(__file__).resolve().parents[1]
+TAKES = ('fixed', 'directed', 'effects')
+_PIP = next(profile for body, _, profile in PROFILES if body == 'short')
+_PUNCH_SCALE = 1.83
 
 
 @dataclass(frozen=True)
@@ -58,6 +63,17 @@ def _positions(motion, count, fps):
     return tuple(tuple(samples(tracks[axis])) for axis in 'xy')
 
 
+def _extra_room(proportions, width, height):
+    """Measure growth from the approved Pip frame, in world pixels."""
+    vertical = proportions.torso_length + sum(proportions.leg_lengths) - _PIP.torso_length - sum(_PIP.leg_lengths)
+    horizontal = sum(proportions.arm_lengths) - sum(_PIP.arm_lengths) + 2 * (proportions.torso_width - _PIP.torso_width)
+    # Compare the extra vertical span to the equivalent room for a wide
+    # shoulder-and-arm silhouette at the viewport's fixed aspect ratio.
+    room = max(0, .82 * vertical, horizontal * height / width)
+    punch_crop = height * (1 - 1 / _PUNCH_SCALE)
+    return max(0, vertical), room / punch_crop
+
+
 def choreograph(motion, *, fps, viewport):
     """Turn the shared cast score and world landmarks into sampled shot tracks."""
     width, height = viewport
@@ -71,16 +87,28 @@ def choreograph(motion, *, fps, viewport):
     hit = next(c for c in motion.contacts if (c.action, c.role) == ('punch', 'arm.near.hand'))
     impact = ceil(round(hit.start * fps, 9))  # first exposure at or after contact
     torso = motion.proportions.torso_length
+    extra_height, lens_room = _extra_room(motion.proportions, width, height)
+
+    def fit_scale(scale):
+        # Give back part of the crop, not part of the beat. Neutral and Pip
+        # retain their exact scale.
+        return scale / (1 + (scale - 1) * lens_room)
+
     hip_x, hip_y = _positions(motion, count, fps)
 
     lead = .092 * width
-    lane_y = cy + .02 * height
+    lane_y = cy + .02 * height - .25 * extra_height
     stopped_x = hip_x[squat] + .052 * width
-    stopped_y = hip_y[squat] - .42 * torso
-    depth_y = hip_y[rise] - .42 * torso
-    risen_y = hip_y[punch] - .52 * torso
+    stopped_y = hip_y[squat] - .42 * torso + .12 * extra_height
+    depth_y = hip_y[rise] - .42 * torso + .12 * extra_height
+    # Keep the planted soles in frame as taller heads rise and arms extend.
+    risen_y = hip_y[punch] - .52 * torso + .18 * extra_height
     hit_x, hit_y = hit.point
-    attack = (hit_x - .01 * width, hit_y + .42 * torso)
+    # Reserve 12 screen pixels of opaque court around the held attack shot:
+    # enough for the lens translation (up to 10 px) and edge antialiasing.
+    half_w, half_h = ((center + 12) / fit_scale(_PUNCH_SCALE) for center in (cx, cy))
+    attack = (min(width - half_w, max(half_w, hit_x - .01 * width)),
+              min(height - half_h, max(half_h, hit_y + .42 * torso + .21 * extra_height)))
     release = recover + round(.1 * fps)
     settled = count - 1 - round(.125 * fps)
     targets, scales = [], []
@@ -101,12 +129,14 @@ def choreograph(motion, *, fps, viewport):
             x, y, scale = stopped_x, _mix(stopped_y, depth_y, u), _mix(1.25, 1.6, u)
         elif frame < cut:
             u = _ease(frame, rise, punch)
-            x, y, scale = stopped_x, _mix(depth_y, risen_y, u), _mix(1.6, 1.52, u)
+            # A little more release before the cut protects a taller standing
+            # silhouette and keeps the cut distinct with the adapted lens.
+            x, y, scale = stopped_x, _mix(depth_y, risen_y, u), _mix(1.6, 1.52 - .23 * lens_room, u)
         else:
             u = _ease(frame, release, settled)
-            x, y, scale = _mix(attack[0], cx, u), _mix(attack[1], cy, u), _mix(1.83, 1, u)
+            x, y, scale = _mix(attack[0], cx, u), _mix(attack[1], cy, u), _mix(_PUNCH_SCALE, 1, u)
         targets.append((x, y))
-        scales.append(scale)
+        scales.append(fit_scale(scale))
 
     # Lead is built into the targets so the tiny backward settle never flips it.
     camera = follow_camera(targets, fps=fps, viewport=viewport, bounds=(0, 0, width, height),
@@ -127,14 +157,14 @@ def compose(plate, plan):
     return directed, apply_effects(directed, speed=plan.speed, dust=plan.dust, shake=plan.shake)
 
 
-def write_pilot(output, *, validator):
-    """Generate missing projects; verify but don't overwrite existing ones."""
-    locked = ROOT / 'exports/trazempo-v07-live/short/project'
-    plate, result, _ = build('short')
+def write_take(body, output, *, validator):
+    """Generate one body's missing projects; verify but don't overwrite existing ones."""
+    locked = ROOT / 'exports/trazempo-v07-live' / body / 'project'
+    plate, result, _ = build(body)
     if plate.to_json().encode() != (locked / 'graph.json').read_bytes():
-        raise ValueError('Pip graph differs from the locked v0.7 plate')
+        raise ValueError(f'{CAST[body].name} graph differs from the locked v0.7 plate')
     plan = choreograph(result.motion, fps=plate.fps, viewport=(plate.width, plate.height))
-    for name, scene in zip(('fixed', 'directed', 'effects'), (plate, *compose(plate, plan))):
+    for name, scene in zip(TAKES, (plate, *compose(plate, plan))):
         project = Path(output) / name / 'project'
         if project.exists():
             if (project / 'graph.json').read_bytes() != scene.to_json().encode():
@@ -144,6 +174,11 @@ def write_pilot(output, *, validator):
             project.parent.mkdir(parents=True, exist_ok=True)
             scene.save(project, validator=validator, edits_from=locked)
     return plan
+
+
+def write_pilot(output, *, validator):
+    """Generate missing projects; verify but don't overwrite existing ones."""
+    return write_take('short', output, validator=validator)
 
 
 def main():
