@@ -408,6 +408,18 @@ if __name__ == '__main__':
 
 
 class Coverage(unittest.TestCase):
+    def test_parcel_is_visible_and_bench_does_not_cut_through_legs(self):
+        for scene in (_build()[0], module.build_weight_scene('heavy'), module.build_weight_scene('light')):
+            order = {n['id']: n['order'] for n in scene.snapshot()['nodes']}
+            self.assertLess(order['workbench-bench'], order['pip'])
+            self.assertGreater(order['parcel-box'], order['pip'])
+
+    def test_camera_keeps_crown_and_ground_in_frame(self):
+        for frame in range(module.FRAMES):
+            (_, y), zoom = module._camera_state(frame / FPS)
+            self.assertGreaterEqual(HEIGHT / 2 - y * zoom, 8, frame)
+            self.assertLessEqual(HEIGHT / 2 + (module.FLOOR - y) * zoom, HEIGHT - 24, frame)
+
     def test_backdrop_and_floor_cover_the_camera_bounds(self):
         from objects_showcase import _camera, _stage
         scene = _stage()

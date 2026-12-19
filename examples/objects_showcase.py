@@ -120,12 +120,14 @@ _S_TIMES = _shift(SIT_T0, SIT_PHASES)
 # Camera beats: (second, focus, zoom). Positions are sampled at two keys per
 # second with one-second smoothstep transitions between beats.
 _CAMERA_BEATS = (
-    (0.0, (950.0, 560.0), 1.12),
-    (4.2, (330.0, 540.0), 1.16),
-    (5.2, (1190.0, 540.0), 1.10),
-    (6.3, (1250.0, 530.0), 1.12),
-    (7.3, (920.0, 560.0), 1.12),
-    (DURATION, (920.0, 560.0), 1.12),
+    (0.0, (930.0, 500.0), 1.02),
+    (4.0, (965.0, 500.0), 1.05),
+    (9.0, (740.0, 500.0), 1.03),
+    (11.0, (740.0, 500.0), 1.03),
+    (14.0, (1050.0, 500.0), 1.04),
+    (19.0, (1100.0, 500.0), 1.05),
+    (22.0, (925.0, 500.0), 1.02),
+    (DURATION, (925.0, 500.0), 1.02),
 )
 _CAMERA_BOUNDS = (-1000.0, -300.0, 2900.0, 1400.0)
 _CAMERA_TRANSITION = 1.0
@@ -327,7 +329,7 @@ def _props(scene):
     door = PropDefinition('door', width=150, height=780, handle_radius=130,
                           handle_height=420).instantiate(scene, 'front-door', at=DOOR_AT)
     bench = PropDefinition('bench', width=280, height=260, depth=20).instantiate(
-        scene, 'workbench', at=(900.0, FLOOR))
+        scene, 'workbench', at=(900.0, FLOOR), order=-1)
     return table, door, bench
 
 
@@ -344,7 +346,7 @@ def _actor(scene, body, x, scale):
 
 def _box_prop(scene):
     return PropDefinition('box', width=BOX_WIDTH, height=BOX_HEIGHT).instantiate(
-        scene, 'parcel', at=BOX_REST)
+        scene, 'parcel', at=BOX_REST, order=1)
 
 
 def _box_prop_view(scene):
