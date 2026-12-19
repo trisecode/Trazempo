@@ -172,13 +172,18 @@ def _fold(scene, motion, actor, side):
                     creases={f'{gusset}-crease': folded(crease), f'{gusset}-ridge': folded(ridge)})
 
 
-def build(*, flex=False, folds=False):
-    """Return T2 by default, T3 with ``flex=True``, or T4 with ``folds=True``."""
-    scene, result, actor = build_cast('tall')
+def fit_vela(scene, motion, actor, *, flex=False, folds=False):
+    """Install Vela's existing pilot on a cast scene before camera composition."""
     for side in ('near', 'far'):
         _fit(scene, actor, side)
         if flex or folds:
-            _articulate(scene, result.motion, actor, side)
+            _articulate(scene, motion, actor, side)
         if folds:
-            _fold(scene, result.motion, actor, side)
+            _fold(scene, motion, actor, side)
+
+
+def build(*, flex=False, folds=False):
+    """Return T2 by default, T3 with ``flex=True``, or T4 with ``folds=True``."""
+    scene, result, actor = build_cast('tall')
+    fit_vela(scene, result.motion, actor, flex=flex, folds=folds)
     return scene

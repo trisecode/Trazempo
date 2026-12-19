@@ -19,8 +19,9 @@ def fit_footwear(graph, *, leg, boot, sleeve_id, sleeve, lower_id, lower,
     overlap the lower, but not cover the separate sole or welt.
 
     Trim mappings are ID -> drawable in the corresponding panel's space.
-    A lower or lower trim ID can replace an existing untransformed drawable
-    directly under the boot; its order and ID stay fixed. New lower art is
+    Sleeve trim may move existing untransformed boot art (e.g. wraps or
+    buckles) onto the shaft. A lower or lower trim ID can replace an existing
+    untransformed boot drawable in place; its order and ID stay fixed. New lower art is
     drawn at order 0, lower trim at 2. The caller owns the existing rig,
     sole/contact art, and the fit of the panels over the intended poses.
     """
@@ -44,8 +45,16 @@ def fit_footwear(graph, *, leg, boot, sleeve_id, sleeve, lower_id, lower,
                            parent=leg, order=wrist["order"] + 1)
     for node_id in (border, surface):
         staged.set_socket(node_id, "forearm")
+    moved_trim = Template()
     for node_id, drawable in (sleeve_trim or {}).items():
-        staged.shape(node_id, drawable, parent=surface)
+        original = nodes.get(node_id)
+        if original is None:
+            staged.shape(node_id, drawable, parent=surface)
+        elif (node_id in staged._nodes or original.keys() != {'id', 'parent', 'order', 'shape'}
+              or original['parent'] != boot):
+            raise ValueError(f"duplicate node id {node_id!r}")
+        else:
+            moved_trim.shape(node_id, drawable, parent=surface, order=original['order'])
 
     replacements = {}
     lower_trim = lower_trim or {}
@@ -53,7 +62,7 @@ def fit_footwear(graph, *, leg, boot, sleeve_id, sleeve, lower_id, lower,
         raise ValueError(f"duplicate node id {lower_id!r}")
     for node_id, drawable, order in [(lower_id, lower, 0),
                                      *((k, v, 2) for k, v in lower_trim.items())]:
-        if node_id in staged._nodes:
+        if node_id in staged._nodes or node_id in moved_trim._nodes:
             raise ValueError(f"duplicate node id {node_id!r}")
         original = nodes.get(node_id)
         if original is None:
@@ -64,5 +73,6 @@ def fit_footwear(graph, *, leg, boot, sleeve_id, sleeve, lower_id, lower,
             replacements[node_id] = deepcopy(drawable)
 
     graph._insert(staged._nodes)
+    nodes.update(moved_trim._nodes)
     for node_id, drawable in replacements.items():
         nodes[node_id]["shape"] = drawable
