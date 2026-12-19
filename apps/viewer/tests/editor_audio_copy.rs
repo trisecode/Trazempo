@@ -280,3 +280,51 @@ fn a_project_without_audio_keeps_the_graph_only_copy() {
         SCENE.as_bytes()
     );
 }
+
+#[test]
+fn repaired_wav_is_loaded_on_the_same_handle() {
+    let f = Fixture::new(true);
+    let wav = f.asset(STEP);
+    let bytes = fs::read(&wav).unwrap();
+    fs::remove_file(&wav).unwrap();
+    let project = OpenedProject::open(&f.source).unwrap();
+    fs::write(&wav, bytes).unwrap();
+    let mut called = false;
+    let (ws, _) = desktop::open_workspace(&project, |_, _| {
+        called = true;
+        Err(AudioError::Initialize)
+    })
+    .unwrap();
+    assert!(called);
+    assert!(ws.audio_document().is_some());
+    assert!(
+        load_mixer(&project.save_copy(&ws).unwrap())
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn explicit_relink_preserves_graph_and_history() {
+    let f = Fixture::new(true);
+    let project = OpenedProject::open(&f.source).unwrap();
+    let mut ws = project.workspace().unwrap();
+    ws.select_row(0);
+    assert!(ws.edit_value(Property::X, "7").unwrap());
+    let replacement = format!("{} ", manifest());
+    fs::write(f.source.join("audio.json"), &replacement).unwrap();
+    assert!(project.save_copy(&ws).is_err());
+    let copy = project.save_copy_with_relinked_audio(&ws).unwrap();
+    assert_eq!(
+        fs::read_to_string(copy.join("audio.json")).unwrap(),
+        replacement
+    );
+    let reopened = OpenedProject::open(&copy).unwrap();
+    let mut saved = reopened.workspace().unwrap();
+    saved.select_row(0);
+    assert_eq!(saved.local_values().unwrap()[0], 7.);
+    assert!(saved.undo().unwrap());
+    fs::remove_file(f.asset(STEP)).unwrap();
+    assert!(project.save_copy_with_relinked_audio(&ws).is_err());
+    assert_eq!(names(&f.root), ["scene", "scene-edited"]);
+}

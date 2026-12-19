@@ -26,3 +26,7 @@ opening a visual workspace. Open and save expect a stable local project tree,
 not one being rearranged concurrently. No audio edits or event retiming are
 applied by this slice. The internal staging entry point can accept future
 committed manifest bytes and validate their prepared media before publishing.
+
+### Recovery without reopening
+
+Audio initialization rechecks prepared media, including files restored after open. If the manifest changes during editing, normal Save Copy still refuses the changed source. Explicitly call `save_copy_with_relinked_audio(&workspace)` to retain committed graph edits and graph history with the newly validated disk audio instead of session audio. Missing or invalid replacements fail without publication. The current workspace is not replaced.

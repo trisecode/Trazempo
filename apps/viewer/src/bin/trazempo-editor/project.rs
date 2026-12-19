@@ -102,9 +102,18 @@ impl OpenedProject {
         create: impl FnOnce(&Mixer, u64) -> Result<AudioTransport, AudioError>,
     ) -> Result<(), String> {
         let audio_error = |error: &str| {
-            format!("cannot prepare audio for {}: {error}", self.source.display())
+            format!(
+                "cannot prepare audio for {}: {error}",
+                self.source.display()
+            )
         };
-        if let Some(document) = self.audio.document().map_err(audio_error)? {
+        let fresh = audio_copy::Snapshot::open(&self.source);
+        let current = fresh.document().map_err(audio_error)?;
+        if self.audio.document().ok().flatten().is_none() {
+            workspace.refreshed_audio = current.cloned();
+            workspace.audio = current.cloned().map(audio::History::new);
+        }
+        if let Some(document) = current {
             workspace
                 .preview
                 .enable_audio(&document.mixer(), create)
@@ -114,6 +123,35 @@ impl OpenedProject {
     }
 
     pub fn save_copy(&self, workspace: &Workspace<'_>) -> RenderResult<PathBuf> {
+        let refreshed = workspace
+            .refreshed_audio
+            .clone()
+            .map(audio_copy::Snapshot::Healthy);
+        self.save_snapshot(
+            workspace,
+            refreshed.as_ref().unwrap_or(&self.audio),
+            workspace
+                .audio_document()
+                .map(|audio| audio.manifest_bytes()),
+        )
+    }
+
+    /// Explicitly choose the validated disk audio instead of session audio for this copy only.
+    pub fn save_copy_with_relinked_audio(
+        &self,
+        workspace: &Workspace<'_>,
+    ) -> RenderResult<PathBuf> {
+        let fresh = audio_copy::Snapshot::open(&self.source);
+        fresh.document()?.ok_or("No relinked audio to save.")?;
+        self.save_snapshot(workspace, &fresh, None)
+    }
+
+    fn save_snapshot(
+        &self,
+        workspace: &Workspace<'_>,
+        snapshot: &audio_copy::Snapshot,
+        manifest: Option<&[u8]>,
+    ) -> RenderResult<PathBuf> {
         if !std::ptr::eq(workspace.graph, &self.graph) {
             return Err("Cannot save a workspace from another project.".into());
         }
@@ -125,7 +163,8 @@ impl OpenedProject {
         self.publish_copy_with_audio(
             current.adjustment_bytes(),
             history.as_deref(),
-            workspace.audio_document().map(|audio| audio.manifest_bytes()),
+            snapshot,
+            manifest,
         )
     }
 
@@ -159,13 +198,14 @@ impl OpenedProject {
         edits: Option<&[u8]>,
         history: Option<&[u8]>,
     ) -> RenderResult<PathBuf> {
-        self.publish_copy_with_audio(edits, history, None)
+        self.publish_copy_with_audio(edits, history, &self.audio, None)
     }
 
     fn publish_copy_with_audio(
         &self,
         edits: Option<&[u8]>,
         history: Option<&[u8]>,
+        snapshot: &audio_copy::Snapshot,
         committed_audio: Option<&[u8]>,
     ) -> RenderResult<PathBuf> {
         let stage = Stage::new(&self.source, "save")?;
@@ -179,7 +219,7 @@ impl OpenedProject {
         if let Some(bytes) = history {
             fs::write(staged.join(history::FILE), bytes)?;
         }
-        self.audio
+        snapshot
             .stage_into(&self.source, &staged, committed_audio)
             .map_err(|error| format!("cannot save audio for {}: {error}", self.source.display()))?;
 

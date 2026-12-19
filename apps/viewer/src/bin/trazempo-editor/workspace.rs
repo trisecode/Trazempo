@@ -2,9 +2,9 @@
 use std::collections::HashMap;
 use trazempo_pose::graph::{Canvas, Graph};
 use trazempo_viewer::{
-    graph_playback::{fit_canvas, GraphPreview},
-    graph_stage::editor as raster,
     RenderResult,
+    graph_playback::{GraphPreview, fit_canvas},
+    graph_stage::editor as raster,
 };
 
 #[path = "workspace/audio.rs"]
@@ -169,6 +169,7 @@ pub struct Workspace<'a> {
     graph: &'a Graph,
     edits: editing::Edits,
     audio: Option<audio::History>,
+    pub(crate) refreshed_audio: Option<trazempo_pose::audio_project::AudioDocument>,
     original: Option<Graph>,
     scratch: Vec<u8>,
     layers: Vec<Layer<'a>>,
@@ -195,6 +196,7 @@ impl<'a> Workspace<'a> {
             graph,
             edits: editing::Edits::default(),
             audio: None,
+            refreshed_audio: None,
             original: None,
             scratch: Vec::new(),
             layers,
