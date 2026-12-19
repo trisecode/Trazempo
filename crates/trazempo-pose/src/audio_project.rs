@@ -2,8 +2,8 @@
 
 mod edit;
 pub use edit::{
-    AudioDocument, AudioEdit, ClipStart, EventMarker, PlacementId, PlacementView, WaveformPeak,
-    load_audio_document,
+    AudioDocument, AudioEdit, ClipStart, EventMarker, PlacementId, PlacementView, VoiceClip,
+    WaveformPeak, load_audio_document,
 };
 
 use crate::audio_mix::{Clip, Frame, Mixer, SAMPLE_RATE, Track};

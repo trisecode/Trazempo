@@ -50,6 +50,20 @@ pub struct PlacementView<'a> {
     pub source: Range<u64>,
 }
 
+/// An independent voice placement on the 48 kHz clock.
+#[derive(Debug, Eq, PartialEq)]
+pub struct VoiceClip<'a> {
+    pub id: &'a str,
+    pub track_id: &'a str,
+    pub asset_id: &'a str,
+    /// Full prepared asset length, including frames outside the source trim.
+    pub asset_frames: u64,
+    /// Timeline sample corresponding to `source.start`.
+    pub start: u64,
+    /// Half-open range of frames in the prepared asset.
+    pub source: Range<u64>,
+}
+
 /// One saved motion event position, identified by the binding that supplied it.
 #[derive(Debug, Eq, PartialEq)]
 pub struct EventMarker<'a> {
@@ -129,6 +143,26 @@ impl AudioDocument {
                 start: row.start,
                 source: row.source_start..row.source_end,
             })
+    }
+
+    /// Look up an independent clip on a voice track, regardless of audibility.
+    /// Event bindings and clips on any other track do not resolve.
+    pub fn voice_clip(&self, id: &str) -> Option<VoiceClip<'_>> {
+        let (_, _, row) = self.placement(PlacementId::Clip(id)).ok()?;
+        let manifest = &self.0.manifest;
+        if !manifest.tracks.iter().any(|track| track.0.id == row.track_id && track.0.kind == "voice") {
+            return None;
+        }
+        let asset = manifest.assets.iter().find(|asset| asset.0.id == row.asset_id)
+            .expect("validated asset reference");
+        Some(VoiceClip {
+            id: &row.id,
+            track_id: &row.track_id,
+            asset_id: &row.asset_id,
+            asset_frames: asset.0.sample_frames,
+            start: row.start,
+            source: row.source_start..row.source_end,
+        })
     }
 
     /// Resolved markers in binding order, including coincident markers. The
@@ -257,6 +291,39 @@ impl AudioDocument {
                     || (2 * remainder == denominator && quotient % 2 != 0);
                 u64::try_from(quotient + u128::from(round_up))
                     .map_err(|_| AudioProjectError::invalid("frame position is out of range"))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn voice_metadata_uses_current_placement_and_full_asset_without_media_io() {
+        let digest = "0".repeat(64);
+        let bytes = json!({"version":1,"sample_rate":48000,
+            "assets":[{"id":"take","prepared_sha256":digest,"sample_frames":8}],
+            "tracks":[{"id":"dialogue","kind":"voice","mute":true},{"id":"bed","kind":"music"}],
+            "clips":[{"id":"line","asset_id":"take","track_id":"dialogue","start":50,"source_start":2,"source_end":7},
+                     {"id":"bed","asset_id":"take","track_id":"bed","start":0,"source_start":0,"source_end":8}],
+            "bindings":[{"id":"line","asset_id":"take","track_id":"dialogue","start":1,"source_start":0,"source_end":8,"motion_id":"actor","event_id":"event"},
+                        {"id":"bound","asset_id":"take","track_id":"dialogue","start":2,"source_start":0,"source_end":8,"motion_id":"actor","event_id":"event"}]
+        }).to_string().into_bytes();
+        let manifest = parse_manifest(&bytes).unwrap();
+        let samples = Arc::new(Samples::from([(digest, Arc::from([[0; 2]; 8]))]));
+        let mixer = Arc::new(validate_manifest(&manifest).unwrap().build_mixer(&samples).unwrap());
+        let original = AudioDocument(Arc::new(Snapshot { bytes, manifest, samples, mixer }));
+        let target = PlacementId::Clip("line");
+        let edited = original.edited(AudioEdit::Move { target, start: ClipStart::Sample(90) }).unwrap()
+            .edited(AudioEdit::Trim { target, source: 3..6 }).unwrap();
+        for (document, start, source) in [(&original, 50, 2..7), (&edited, 90, 3..6)] {
+            assert_eq!(document.voice_clip("line"), Some(VoiceClip {
+                id: "line", track_id: "dialogue", asset_id: "take", asset_frames: 8, start, source,
+            }));
+            for id in ["bed", "bound", "missing"] {
+                assert_eq!(document.voice_clip(id), None);
             }
         }
     }

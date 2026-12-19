@@ -4,6 +4,7 @@ mod adjustments;
 mod animation;
 mod arm;
 mod deform;
+mod dialogue;
 mod edits;
 mod font;
 mod keys;
@@ -13,6 +14,7 @@ mod visual_link;
 pub use adjustments::AdjustmentProperty;
 pub use animation::{NodeMotion, SampledNode, Transform};
 pub use arm::{Arm, ArmSample, Socket};
+pub use dialogue::DialogueClip;
 pub use shapes::{Geometry, PathCommand, Shape, Stroke, TextAlign};
 
 use crate::Point;
@@ -76,7 +78,7 @@ pub struct Canvas {
     pub height: u32,
 }
 
-#[derive(Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Node {
     id: String,
@@ -85,20 +87,20 @@ pub struct Node {
     order: i32,
     #[serde(default, deserialize_with = "animation::deserialize_pivot")]
     pivot: Option<Point>,
-    #[serde(default, deserialize_with = "animation::present")]
-    motion: Option<Object<NodeMotion>>,
+    #[serde(default, deserialize_with = "shared_object")]
+    motion: Option<Object<Arc<NodeMotion>>>,
     #[serde(default, deserialize_with = "animation::present")]
     shape: Option<Shape>,
-    #[serde(default, deserialize_with = "animation::present")]
-    arm: Option<Object<arm::ArmRecord>>,
+    #[serde(default, deserialize_with = "shared_object")]
+    arm: Option<Object<Arc<arm::ArmRecord>>>,
     #[serde(default, deserialize_with = "animation::present")]
     max_stretch: Option<f64>,
     #[serde(default, deserialize_with = "animation::present")]
     parent_space_target: Option<bool>,
     #[serde(default, deserialize_with = "animation::present")]
     socket: Option<Socket>,
-    #[serde(default, deserialize_with = "animation::present")]
-    deform: Option<Object<Box<deform::Deform>>>,
+    #[serde(default, deserialize_with = "shared_object")]
+    deform: Option<Object<Arc<deform::Deform>>>,
     #[serde(default, deserialize_with = "animation::present")]
     visual_link: Option<String>,
 }
@@ -126,7 +128,7 @@ impl Node {
         self.pivot.unwrap_or(Point(0., 0.))
     }
     pub fn motion(&self) -> Option<&NodeMotion> {
-        self.motion.as_ref().map(|Object(motion)| motion)
+        self.motion.as_ref().map(|Object(motion)| motion.as_ref())
     }
     /// An optional vector shape drawn before the node's children.
     pub fn shape(&self) -> Option<&Shape> {
@@ -154,6 +156,14 @@ impl Node {
     pub fn socket(&self) -> Option<Socket> {
         self.socket
     }
+}
+
+// Keep immutable rig and motion data shareable when copying nodes for a bake.
+fn shared_object<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<Object<Arc<T>>>, D::Error> {
+    let Object(value) = Object::<T>::deserialize(d)?;
+    Ok(Some(Object(Arc::new(value))))
 }
 
 #[derive(Deserialize)]
