@@ -1,0 +1,229 @@
+//! Standalone 48 kHz preview transport backed by the macOS audio player.
+
+#[cfg(target_os = "macos")]
+mod macos;
+
+use std::fmt;
+use trazempo_pose::audio_mix::{MixError, Mixer, SAMPLE_RATE};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum State {
+    Paused,
+    Playing,
+    Completed,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Position {
+    pub state: State,
+    /// Media sample frame. `Completed` uses the exclusive end of the timeline.
+    pub frame: u64,
+}
+
+#[derive(Debug)]
+pub enum AudioError {
+    TooLong,
+    Allocation,
+    Mix(MixError),
+    Initialize,
+    Play,
+}
+
+impl fmt::Display for AudioError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TooLong => f.write_str("preview exceeds the RIFF/WAV size limit"),
+            Self::Allocation => f.write_str("cannot allocate the preview WAV buffer"),
+            Self::Mix(error) => write!(f, "cannot render preview audio: {error}"),
+            Self::Initialize => f.write_str("cannot initialize the macOS audio player"),
+            Self::Play => f.write_str("cannot start the macOS audio player"),
+        }
+    }
+}
+
+impl std::error::Error for AudioError {}
+
+/// Observation from a single output session, independent of any wall clock.
+#[derive(Clone, Copy, Debug, Default)]
+pub enum Clock {
+    /// Media offset in seconds reported by the output device.
+    Time(f64),
+    #[default]
+    Waiting,
+    Finished,
+    Failed,
+}
+
+/// Single-session output seam. The transport never starts a second session
+/// before halting the first. A failed start must leave no active session.
+pub trait Output {
+    fn start(&mut self, frame: u64) -> Result<(), AudioError>;
+    fn clock(&self) -> Clock;
+    /// Freeze the cursor, report its last observation and discard the session.
+    fn halt(&mut self) -> Clock;
+}
+
+/// Audio-clock transport for a fixed mix and timeline, owned by one thread.
+/// Keep the macOS run loop serviced on that thread for completion delivery.
+pub struct AudioTransport {
+    output: Option<Box<dyn Output>>,
+    duration: u64,
+    position: Position,
+}
+
+impl AudioTransport {
+    /// Render the given timeline length, padding or cutting the mix as needed.
+    /// Creating the transport does not start or prepare the output device.
+    #[cfg(target_os = "macos")]
+    pub fn new(mixer: &Mixer, duration_frames: u64) -> Result<Self, AudioError> {
+        Self::with_output(mixer, duration_frames, macos::Player::new)
+    }
+
+    /// Build the same transport with another output, e.g. a deterministic clock.
+    /// The factory receives a complete stereo PCM16 WAV and is skipped for zero frames.
+    pub fn with_output(
+        mixer: &Mixer,
+        duration_frames: u64,
+        output: impl FnOnce(&[u8]) -> Result<Box<dyn Output>, AudioError>,
+    ) -> Result<Self, AudioError> {
+        let mut transport = Self {
+            output: None,
+            duration: duration_frames,
+            position: Position {
+                state: State::Paused,
+                frame: 0,
+            },
+        };
+        if duration_frames > 0 {
+            transport.output = Some(output(&render_wav(mixer, duration_frames)?)?);
+        } else {
+            transport.position.state = State::Completed;
+        }
+        Ok(transport)
+    }
+
+    pub fn position(&mut self) -> Position {
+        if self.position.state == State::Playing {
+            let clock = self.active().clock();
+            self.observe(clock);
+            if self.position.state != State::Playing {
+                self.active().halt();
+            }
+        }
+        self.position
+    }
+
+    /// Start at the current cursor, or do nothing when already playing or at EOF.
+    pub fn resume(&mut self) -> Result<(), AudioError> {
+        let Position { state, frame } = self.position();
+        if matches!(state, State::Paused | State::Failed) {
+            self.active().start(frame)?;
+            self.position.state = State::Playing;
+        }
+        Ok(())
+    }
+
+    pub fn pause(&mut self) {
+        if self.position.state == State::Playing {
+            let clock = self.active().halt();
+            self.observe(clock);
+            if self.position.state == State::Playing {
+                self.position.state = State::Paused;
+            }
+        }
+    }
+
+    /// Clamp to the timeline, resuming only if the transport was playing and
+    /// the target is before EOF. Seeking back from EOF leaves it paused.
+    pub fn seek(&mut self, frame: u64) -> Result<(), AudioError> {
+        let play = self.position().state == State::Playing;
+        self.reset_to(frame);
+        if play { self.resume() } else { Ok(()) }
+    }
+
+    /// Discard any playback in progress and start a fresh pass from frame zero.
+    pub fn restart(&mut self) -> Result<(), AudioError> {
+        self.reset_to(0);
+        self.resume()
+    }
+
+    fn active(&mut self) -> &mut dyn Output {
+        self.output
+            .as_deref_mut()
+            .expect("nonempty timeline has output")
+    }
+
+    fn reset_to(&mut self, frame: u64) {
+        if self.position.state == State::Playing {
+            self.active().halt();
+        }
+        self.position.frame = frame.min(self.duration);
+        self.position.state = if frame >= self.duration {
+            State::Completed
+        } else {
+            State::Paused
+        };
+    }
+
+    fn observe(&mut self, clock: Clock) {
+        match clock {
+            Clock::Time(seconds) if seconds.is_finite() => {
+                let frame = (seconds * f64::from(SAMPLE_RATE)).round() as u64;
+                self.position.frame = self.position.frame.max(frame.min(self.duration - 1));
+            }
+            Clock::Finished => {
+                self.position = Position {
+                    state: State::Completed,
+                    frame: self.duration,
+                }
+            }
+            Clock::Failed => self.position.state = State::Failed,
+            Clock::Waiting | Clock::Time(_) => {}
+        }
+    }
+}
+
+impl Drop for AudioTransport {
+    fn drop(&mut self) {
+        if self.position.state == State::Playing {
+            self.active().halt();
+        }
+    }
+}
+
+fn render_wav(mixer: &Mixer, frames: u64) -> Result<Vec<u8>, AudioError> {
+    const FRAME_BYTES: u32 = 4;
+    if frames > u64::from((u32::MAX - 36) / FRAME_BYTES) {
+        return Err(AudioError::TooLong);
+    }
+    let data_bytes = frames as u32 * FRAME_BYTES;
+    let mut wav = Vec::new();
+    wav.try_reserve_exact(44 + data_bytes as usize)
+        .map_err(|_| AudioError::Allocation)?;
+    wav.extend(b"RIFF");
+    wav.extend((36 + data_bytes).to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16u32.to_le_bytes());
+    wav.extend(1u16.to_le_bytes()); // PCM
+    wav.extend(2u16.to_le_bytes()); // stereo
+    wav.extend(SAMPLE_RATE.to_le_bytes());
+    wav.extend((SAMPLE_RATE * FRAME_BYTES).to_le_bytes());
+    wav.extend((FRAME_BYTES as u16).to_le_bytes());
+    wav.extend(16u16.to_le_bytes());
+    wav.extend(b"data");
+    wav.extend(data_bytes.to_le_bytes());
+
+    let mut pcm = [[0i16; 2]; 4096];
+    let mut frame = 0;
+    while frame < frames {
+        let block = &mut pcm[..((frames - frame) as usize).min(4096)];
+        mixer.render_block(frame, block).map_err(AudioError::Mix)?;
+        for &[left, right] in block.iter() {
+            wav.extend(left.to_le_bytes());
+            wav.extend(right.to_le_bytes());
+        }
+        frame += block.len() as u64;
+    }
+    Ok(wav)
+}
