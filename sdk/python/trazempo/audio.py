@@ -23,6 +23,7 @@ __all__ = ["AudioTimeline", "PreparedAudio", "write_audio_project"]
 _MANIFEST = "audio.json"
 _KINDS = ("ambience", "music", "effects", "voice")
 _MAX_OFFSET = (1 << 64) - 1
+_UNSET = object()
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,36 @@ def _json_object(pairs):
     return record
 
 
+def _load_mix_rows(rows, fields, controls, add, set_controls):
+    for row in rows:
+        mix = {}
+        if type(row) is dict:
+            mix = {key: row[key] for key in controls if key in row}
+            row = {key: value for key, value in row.items() if key not in mix}
+        add(**_fields(row, fields))
+        if mix:
+            set_controls(row["id"], **mix)
+
+
+def _mix_row(records, id, kind):
+    if not isinstance(id, str) or id not in records:
+        raise ValueError(f"unknown audio {kind} {id!r}")
+    return records[id]
+
+
+def _set_fades(row, fade_in, fade_out):
+    updates = {}
+    for key, value in (("fade_in", fade_in), ("fade_out", fade_out)):
+        if value is not _UNSET:
+            if type(value) is not int or value < 0:
+                raise ValueError(f"audio {key} must be a nonnegative integer")
+            updates[key] = value
+    total = sum(updates.get(key, row.get(key, 0)) for key in ("fade_in", "fade_out"))
+    if total > row["source_end"] - row["source_start"]:
+        raise ValueError("audio fades must fit within the source range")
+    row.update(updates)
+
+
 class AudioTimeline:
     """Author independent clips and motion bindings without changing media or graphs."""
 
@@ -117,6 +148,29 @@ class AudioTimeline:
             raise ValueError("expected a MotionAudioEvent")
         self._add_binding(id, track_id, asset_id, _seconds_to_samples(event.seconds), source_start,
                           self._source_end(asset_id, source_end), motion_id, event.id)
+
+    def set_track_mix(self, id: str, *, gain=_UNSET, mute=_UNSET, solo=_UNSET) -> None:
+        """Update supplied linear gain, mute or solo controls on an existing track."""
+        row = _mix_row(self._tracks, id, "track")
+        updates = {}
+        if gain is not _UNSET:
+            if type(gain) not in (int, float) or not 0 <= gain <= 4:
+                raise ValueError("audio track gain must be a finite number from 0 to 4")
+            updates["gain"] = gain
+        for key, value in (("mute", mute), ("solo", solo)):
+            if value is not _UNSET:
+                if type(value) is not bool:
+                    raise ValueError(f"audio track {key} must be a bool")
+                updates[key] = value
+        row.update(updates)
+
+    def set_clip_fades(self, id: str, *, fade_in=_UNSET, fade_out=_UNSET) -> None:
+        """Update supplied fades on an existing independent clip in sample frames."""
+        _set_fades(_mix_row(self._clips, id, "clip"), fade_in, fade_out)
+
+    def set_binding_fades(self, id: str, *, fade_in=_UNSET, fade_out=_UNSET) -> None:
+        """Update supplied fades on an existing motion binding in sample frames."""
+        _set_fades(_mix_row(self._bindings, id, "binding"), fade_in, fade_out)
 
     def resolve_motion(self, motion_id: str, motion: Motion) -> None:
         """Refresh all positions for one motion ID, or leave the timeline unchanged on error."""
@@ -196,12 +250,13 @@ class AudioTimeline:
         audio = cls()
         for asset in document["assets"]:
             audio.add_asset(PreparedAudio(**_fields(asset, "id prepared_sha256 sample_frames")))
-        for track in document["tracks"]:
-            audio.add_track(**_fields(track, "id kind"))
-        for clip in document["clips"]:
-            audio._add_clip(**_fields(clip, "id track_id asset_id start source_start source_end"))
-        for binding in document.get("bindings", []):
-            audio._add_binding(**_fields(binding, "id track_id asset_id start source_start source_end motion_id event_id"))
+        _load_mix_rows(document["tracks"], "id kind", ("gain", "mute", "solo"),
+                       audio.add_track, audio.set_track_mix)
+        placement = "id track_id asset_id start source_start source_end"
+        fades = ("fade_in", "fade_out")
+        _load_mix_rows(document["clips"], placement, fades, audio._add_clip, audio.set_clip_fades)
+        _load_mix_rows(document.get("bindings", []), placement + " motion_id event_id", fades,
+                       audio._add_binding, audio.set_binding_fades)
         return audio
 
 
