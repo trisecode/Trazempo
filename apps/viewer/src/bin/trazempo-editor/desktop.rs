@@ -211,7 +211,7 @@ define_class!(
         #[unsafe(method(contactsTimelineCommand:))]
         fn contacts_timeline_command(&self, sender: &NSControl) {
             if let Some(ui) = self.ivars().get() {
-                ui.contacts_action.set(ContactsCommand::from_sender(sender));
+                ui.contacts_action.set(ui.timeline.contact_control(sender));
             }
         }
 
@@ -328,6 +328,9 @@ impl EditorView {
                 None => ui.timeline.audio_feedback("Audio playback restored."),
             }
         }
+        if let Some(command) = ui.contacts_action.take() {
+            self.apply_contacts_action(command, ws)?;
+        }
         input.actions(self, window, ws, project, now);
         if save {
             match save_native_copy(project, ws, confirm_disk_audio) {
@@ -343,9 +346,6 @@ impl EditorView {
         }
         if let Some(action) = ui.audio_action.take() {
             self.apply_audio_action(action, ws)?;
-        }
-        if let Some(command) = ui.contacts_action.take() {
-            self.apply_contacts_action(command, ws)?;
         }
         Ok(())
     }
@@ -400,6 +400,10 @@ impl EditorView {
             return Ok(false);
         }
         let point = self.convertPoint_fromView(event.locationInWindow(), None);
+        if kind == NSEventType::LeftMouseDown {
+            let origin = ui.timeline.frame().origin;
+            ui.timeline.end_contacts_fields(window, point.y - origin.y);
+        }
         let pointer = ui.timeline.lane_pointer(kind, point);
         if matches!(pointer, LanePointer::Miss) {
             return Ok(false);

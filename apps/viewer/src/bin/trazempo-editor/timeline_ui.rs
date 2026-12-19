@@ -160,7 +160,7 @@ impl TimelineView {
             .map(|frame| (frame, label(&view, &frame.to_string(), [0.; 4], 11., MUTED)))
             .collect();
         let audio = audio::AudioUi::new(root, &view, ws);
-        let contacts = ws.contacts().is_some().then(|| contacts::ContactsUi::new(root, &view, ws));
+        let contacts = ws.contacts().is_some().then(|| contacts::ContactsUi::new(root, &view, ws, audio.as_ref().map_or(0., audio::AudioUi::height)));
         let _ = view.ivars().set(Timeline {
             ruler: Cell::new(ws.ruler(0.)),
             ruler_width: Cell::new(0.),
@@ -232,6 +232,24 @@ impl TimelineView {
 
     /// Route lane pointers: the contacts band wins its own strip below the
     /// audio rows; everything else keeps the audio/dialogue behavior.
+    /// Clicking anywhere in the lane commits a pending offset edit: the
+    /// timeline view never becomes first responder, so AppKit would otherwise
+    /// leave the field editing open and swallow the value.
+    pub fn contact_control(&self, sender: &NSControl) -> Option<ContactsCommand> {
+        if sender.tag() == 3 {
+            self.ivars().get()?.contacts.as_ref()?.offset_command()
+        } else {
+            ContactsCommand::from_sender(sender)
+        }
+    }
+
+    pub fn end_contacts_fields(&self, window: &NSWindow, y: f64) {
+        let Some(contacts) = &self.ivars().get().unwrap().contacts else { return };
+        if contacts.band_contains(y) && contacts.editing_offset() {
+            unsafe { let _: bool = msg_send![window, makeFirstResponder: None::<&NSView>]; }
+        }
+    }
+
     pub fn lane_pointer(&self, kind: NSEventType, p: NSPoint) -> LanePointer {
         let ui = self.ivars().get().unwrap();
         let frame = self.frame();

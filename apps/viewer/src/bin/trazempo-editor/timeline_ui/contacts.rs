@@ -1,5 +1,7 @@
 //! Contacts lane overlay and native controls; mutations go through Workspace.
-use super::{*, audio::HEIGHT as AUDIO_HEIGHT, dialogue::HEIGHT as DIALOGUE_HEIGHT};
+use super::*;
+#[cfg(test)]
+use super::{audio::HEIGHT as AUDIO_HEIGHT, dialogue::HEIGHT as DIALOGUE_HEIGHT};
 use crate::workspace::contacts as lane;
 use trazempo_viewer::contacts::{ContactState, Contacts, Edit};
 
@@ -16,7 +18,7 @@ pub(in crate::desktop) enum Command {
     Undo,
     Redo,
     Regenerate,
-    Offset,
+    Offset { id: String, values: [String; 2] },
     Drag { id: String, t0: f64, t1: f64, seek: u32 },
     Seek(u32),
 }
@@ -27,7 +29,6 @@ impl Command {
             0 => Self::Undo,
             1 => Self::Redo,
             2 => Self::Regenerate,
-            3 => Self::Offset,
             _ => return None,
         })
     }
@@ -44,6 +45,7 @@ struct Drag {
     id: String,
     zone: lane::Zone,
     from: f64,
+    click_id: String,
 }
 
 pub(super) struct ContactsUi {
@@ -55,18 +57,32 @@ pub(super) struct ContactsUi {
     dx: Retained<NSTextField>,
     dy: Retained<NSTextField>,
     buttons: [Retained<NSControl>; 3],
+    top: f64,
 }
 
-fn top() -> f64 {
-    lane_y(PROPERTIES.len()) + 4. + AUDIO_HEIGHT - 4. + DIALOGUE_HEIGHT
+/// The lane starts exactly where the audio stack ends: the fixed audio rows
+/// plus the dialogue strip only when the project actually carries one.
+fn top(audio_height: f64) -> f64 {
+    lane_y(PROPERTIES.len()) + 4. + audio_height
 }
 
-fn band() -> std::ops::Range<f64> {
-    top() + HEADER..top() + HEADER + ROW
+fn coincident<'a>(mut ids: impl Iterator<Item = &'a str> + Clone, selected: Option<&str>, moved: bool) -> Option<&'a str> {
+    let first = ids.clone().next();
+    if let Some(id) = ids.find(|id| Some(*id) == selected) {
+        if moved { return Some(id); }
+        return ids.next().or(first);
+    }
+    first
 }
 
-fn bar_y() -> f64 {
-    top() + HEADER + (ROW - BAR) / 2.
+impl ContactsUi {
+    fn band(&self) -> std::ops::Range<f64> {
+        self.top + HEADER..self.top + HEADER + ROW
+    }
+
+    fn bar_y(&self) -> f64 {
+        self.top + HEADER + (ROW - BAR) / 2.
+    }
 }
 
 fn frame_at(ruler: Ruler, seconds: f64) -> u32 {
@@ -74,8 +90,9 @@ fn frame_at(ruler: Ruler, seconds: f64) -> u32 {
 }
 
 impl ContactsUi {
-    pub fn new(root: &EditorView, view: &TimelineView, ws: &Workspace) -> Self {
-        label(view, "CONTACTS", [16., top() + 8., 64., 17.], 11., GOLD);
+    pub fn new(root: &EditorView, view: &TimelineView, ws: &Workspace, audio_height: f64) -> Self {
+        let top = top(audio_height);
+        label(view, "CONTACTS", [16., top + 8., 64., 17.], 11., GOLD);
         let buttons = [
             (0, "Undo Contacts", "Undo the last contact edit", 84., 112.),
             (1, "Redo Contacts", "Redo the last undone contact edit", 198., 112.),
@@ -83,27 +100,48 @@ impl ContactsUi {
         ].map(|(tag, title, name, x, width)| {
             let control = button(root, title, name, sel!(contactsTimelineCommand:));
             control.setTag(tag);
-            control.setFrame(rect([x, top() + 2., width, 26.]));
+            control.setFrame(rect([x, top + 2., width, 26.]));
             view.addSubview(&control);
             control
         });
-        label(view, "Offset", [322., top() + 8., 42., 17.], 11., MUTED);
-        let dx = offset_field(root, view, "Contact offset X in pixels", "dx", [364., top() + 4., 44., 21.]);
-        let dy = offset_field(root, view, "Contact offset Y in pixels", "dy", [410., top() + 4., 44., 21.]);
+        label(view, "Offset", [322., top + 8., 42., 17.], 11., MUTED);
+        let dx = offset_field(root, view, "Contact offset X in pixels", "dx", [364., top + 4., 44., 21.]);
+        let dy = offset_field(root, view, "Contact offset Y in pixels", "dy", [410., top + 4., 44., 21.]);
         let ui = Self {
             rows: RefCell::new(Vec::new()),
             selected: RefCell::new(None),
             drag: RefCell::new(None),
             mode: Cell::new(None),
-            note: label(view, "", [584., top() + 7., 194., 19.], 11., TEXT),
+            note: label(view, "", [584., top + 7., 194., 19.], 11., TEXT),
             dx,
             dy,
             buttons,
+            top,
         };
         let ruler = ws.ruler(0.);
         ui.sync(ws, ruler);
         ui.update_mode(ws, ruler);
         ui
+    }
+
+    // Capture both the selection and field values during the AppKit callback.
+    // A click can select another bar before the event loop applies the command.
+    pub fn offset_command(&self) -> Option<Command> {
+        Some(Command::Offset {
+            id: self.selected.borrow().clone()?,
+            values: [&self.dx, &self.dy].map(|field| field.stringValue().to_string()),
+        })
+    }
+
+    pub fn editing_offset(&self) -> bool {
+        [&self.dx, &self.dy].into_iter().any(|field| {
+            let editor: *mut objc2::runtime::AnyObject = unsafe { msg_send![&**field, currentEditor] };
+            !editor.is_null()
+        })
+    }
+
+    pub fn band_contains(&self, y: f64) -> bool {
+        self.band().contains(&y)
     }
 
     pub fn sync(&self, ws: &Workspace, ruler: Ruler) {
@@ -159,7 +197,7 @@ impl ContactsUi {
                 contact.offset[0], contact.offset[1],
             );
             if contact.exceeds_reach() {
-                status.push_str(&format!(" · unreachable: exceeds reach margin {}", contact.reach_margin));
+                status = format!("Unreachable · margin {} · {status}", contact.reach_margin);
             }
             self.feedback(&status);
         } else {
@@ -186,15 +224,24 @@ impl ContactsUi {
             return Pointer::Miss;
         }
         if kind == NSEventType::LeftMouseDown {
-            if !band().contains(&y) {
+            if !self.band().contains(&y) {
                 return Pointer::Miss;
             }
             let Some((index, zone)) = lane::hit(ruler, &self.rows.borrow(), x) else {
                 return Pointer::Miss;
             };
-            let contact = self.rows.borrow()[index].contact.clone();
+            // Repeated clicks cycle coincident two-hand grips and handoffs.
+            let rows = self.rows.borrow();
+            let hit = &rows[index].contact;
+            let same_interval = |c: &&ContactState| c.contact.t0 == hit.t0 && c.contact.t1 == hit.t1;
+            let ids = rows.iter().filter(same_interval).map(|row| row.contact.id.as_str());
+            let selected = self.selected.borrow().clone();
+            let click_id = coincident(ids.clone(), selected.as_deref(), false).unwrap().to_owned();
+            let drag_id = coincident(ids, selected.as_deref(), true).unwrap();
+            let contact = rows.iter().find(|row| row.contact.id == drag_id).unwrap().contact.clone();
+            drop(rows);
             self.selected.replace(Some(contact.id.clone()));
-            self.drag.borrow_mut().replace(Drag { id: contact.id.clone(), zone, from: x });
+            self.drag.borrow_mut().replace(Drag { id: contact.id.clone(), zone, from: x, click_id });
             self.details(ruler);
             return Pointer::Commit(Command::Seek(lane::seek_frame(ruler, &contact, x)));
         }
@@ -205,8 +252,12 @@ impl ContactsUi {
             self.drag_note(ruler, &drag, x);
             return Pointer::Consumed;
         }
-        // LeftMouseUp commits the staged drag, or nothing when it never moved.
         self.drag.borrow_mut().take();
+        if (x - drag.from).abs() < 1. {
+            self.selected.replace(Some(drag.click_id));
+            self.details(ruler);
+            return Pointer::Consumed;
+        }
         let rows = self.rows.borrow();
         let row = rows.iter().find(|row| row.contact.id == drag.id).cloned();
         drop(rows);
@@ -267,7 +318,7 @@ impl ContactsUi {
         if let Some(mode) = self.mode.get() {
             return Err(mode.into());
         }
-        match command {
+        let result = match command {
             Command::Undo | Command::Redo => {
                 let undo = matches!(command, Command::Undo);
                 let changed = if undo { ws.undo_contacts() } else { ws.redo_contacts() };
@@ -296,20 +347,14 @@ impl ContactsUi {
                 });
                 Ok(changed)
             }
-            Command::Offset => {
-                let Some(id) = self.selected.borrow().clone() else {
-                    return Ok(false);
+            Command::Offset { id, values } => {
+                let parse = |text: &str| -> RenderResult<f64> {
+                    let text = text.trim();
+                    if text.is_empty() { return Ok(0.); }
+                    text.parse::<f64>().ok().filter(|value| value.is_finite())
+                        .ok_or_else(|| "Offset must be a finite number.".into())
                 };
-                let parse = |field: &NSTextField| -> RenderResult<f64> {
-                    field
-                        .stringValue()
-                        .to_string()
-                        .trim()
-                        .parse::<f64>()
-                        .map_err(|_| "Offset must be a finite number.".into())
-                };
-                let dx = parse(&self.dx)?;
-                let dy = parse(&self.dy)?;
+                let (dx, dy) = (parse(&values[0])?, parse(&values[1])?);
                 let changed = ws.edit_contacts(Edit::Offset { id: &id, offset: [dx, dy] })?;
                 self.feedback(if changed { "Offset applied." } else { "Offset unchanged." });
                 Ok(changed)
@@ -329,7 +374,9 @@ impl ContactsUi {
                 ws.seek_frame(frame);
                 Ok(false)
             }
-        }
+        };
+        self.sync(ws, ruler);
+        result
     }
 
     pub fn paint(&self, view: &TimelineView, ruler: Ruler) {
@@ -338,11 +385,11 @@ impl ContactsUi {
         }
         let left = ruler.x(0.);
         let right = ruler.x(1.);
-        fill(EDGE, [left, top() + HEADER + ROW - 1., right - left, 1.]);
+        fill(EDGE, [left, self.top + HEADER + ROW - 1., right - left, 1.]);
         let selected = self.selected.borrow().clone();
         for row in self.rows.borrow().iter() {
             let (x0, x1) = lane::bar(ruler, &row.contact);
-            if !view.needsToDrawRect(rect([x0 - 1., bar_y() - 1., (x1 - x0) + 2., BAR + 2.])) {
+            if !view.needsToDrawRect(rect([x0 - 1., self.bar_y() - 1., (x1 - x0) + 2., BAR + 2.])) {
                 continue;
             }
             let active = selected.as_deref() == Some(row.contact.id.as_str());
@@ -355,12 +402,12 @@ impl ContactsUi {
             } else {
                 MINT
             };
-            fill(ink, [x0, bar_y(), x1 - x0, BAR]);
+            fill(ink, [x0, self.bar_y(), x1 - x0, BAR]);
             if active {
                 color(ink).setFill();
-                objc2_app_kit::NSFrameRectWithWidth(rect([x0, bar_y(), x1 - x0, BAR]), 1.);
+                objc2_app_kit::NSFrameRectWithWidth(rect([x0, self.bar_y(), x1 - x0, BAR]), 1.);
             }
-            draw_text(&row.contact.grip, [x0 + 3., bar_y() + 1.], GRAPHITE);
+            draw_text(&row.contact.grip, [x0 + 3., self.bar_y() + 1.], GRAPHITE);
         }
     }
 }
@@ -382,7 +429,7 @@ fn offset_field(
         field.setAction(Some(sel!(contactsTimelineCommand:)));
         let _: () = msg_send![&field, setPlaceholderString: &*NSString::from_str(hint)];
         let cell: Retained<AnyObject> = msg_send![&field, cell];
-        let _: () = msg_send![&cell, setSendsActionOnEndEditing: false];
+        let _: () = msg_send![&cell, setSendsActionOnEndEditing: true];
         let _: () = msg_send![&field, setAccessibilityLabel: &*title];
     }
     view.addSubview(&field);
@@ -400,5 +447,28 @@ fn draw_text(text: &str, [x, y]: [f64; 2], rgb: u32) {
             drawAtPoint: NSPoint::new(x, y),
             withAttributes: &*attributes
         ];
+    }
+}
+
+#[cfg(test)]
+mod contact_gestures {
+    use super::*;
+
+    #[test]
+    fn stationary_click_cycles_but_drag_keeps_the_selected_hand() {
+        let ids = ["near", "far"];
+        let pick = |selected, moved| coincident(ids.into_iter(), selected, moved);
+        assert_eq!(pick(None, false), Some("near"));
+        assert_eq!(pick(Some("near"), true), Some("near"));
+        assert_eq!(pick(Some("near"), false), Some("far"));
+        assert_eq!(pick(Some("far"), true), Some("far"));
+        assert_eq!(pick(Some("far"), false), Some("near"));
+    }
+
+    #[test]
+    fn silent_contacts_start_immediately_after_the_properties() {
+        assert_eq!(top(0.), lane_y(PROPERTIES.len()) + 4.);
+        assert_eq!(top(AUDIO_HEIGHT) - top(0.), AUDIO_HEIGHT);
+        assert_eq!(top(AUDIO_HEIGHT + DIALOGUE_HEIGHT) - top(AUDIO_HEIGHT), DIALOGUE_HEIGHT);
     }
 }
