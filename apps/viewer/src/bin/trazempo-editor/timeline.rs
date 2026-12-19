@@ -1,10 +1,22 @@
 //! Editor timeline: ruler geometry mapped to the preview's exported frame grid.
 use super::{
-    Workspace,
+    Layout, Workspace,
     properties::{PROPERTIES, track},
 };
 use std::time::Duration;
-use trazempo_pose::{graph::NodeMotion, timeline::Key};
+use trazempo_pose::{
+    audio_mix::{Mixer, SAMPLE_RATE},
+    audio_project::{
+        AudioDocument, AudioEdit, ClipStart, EventMarker, PlacementId, PlacementView, WaveformPeak,
+    },
+    graph::NodeMotion,
+    timeline::Key,
+};
+use trazempo_viewer::{
+    RenderResult,
+    audio_transport::{AudioError, AudioTransport},
+    graph_playback::GraphPreview,
+};
 
 pub struct Lane<'a> {
     pub generated: &'a [Key<f64>],
@@ -22,6 +34,7 @@ pub struct Ruler {
     width: f64,
     samples: f64,
     last: u32,
+    fps: u32,
 }
 
 impl Ruler {
@@ -37,6 +50,18 @@ impl Ruler {
         self.x(f64::from(frame) / self.samples)
     }
 
+    pub fn audio_x(&self, sample: u64) -> f64 {
+        self.x(sample as f64 / self.audio_samples())
+    }
+
+    fn audio_samples(&self) -> f64 {
+        self.samples * f64::from(SAMPLE_RATE) / f64::from(self.fps)
+    }
+
+    fn sample_delta(&self, points: f64) -> i64 {
+        (points * self.audio_samples() / (self.x(1.) - self.x(0.))).round() as i64
+    }
+
     fn frame_at(&self, x: f64) -> u32 {
         let progress = (x - self.x(0.)) / (self.x(1.) - self.x(0.));
         (progress * self.samples)
@@ -45,12 +70,135 @@ impl Ruler {
     }
 }
 
+pub const AUDIO_HANDLE_WIDTH: f64 = 5.;
+const AUDIO_MIN_WIDTH: f64 = 16.;
+const MARKER_HIT: f64 = 7.;
+
+pub struct AudioLanes<'a>(&'a AudioDocument);
+
+impl<'a> AudioLanes<'a> {
+    pub fn new(document: Option<&'a AudioDocument>) -> Option<Self> {
+        document
+            .filter(|d| d.placements().next().is_some())
+            .map(Self)
+    }
+
+    pub fn placements(&self) -> impl Iterator<Item = PlacementView<'a>> {
+        self.0.placements()
+    }
+
+    pub fn markers(&self) -> impl Iterator<Item = EventMarker<'a>> {
+        self.0.event_markers()
+    }
+
+    pub fn waveform(&self, index: usize) -> Vec<WaveformPeak> {
+        self.placements()
+            .nth(index)
+            .and_then(|p| self.0.waveform(p.id, 256).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn clip_bounds(&self, ruler: Ruler, index: usize) -> Option<(f64, f64)> {
+        let p = self.placements().nth(index)?;
+        let start = ruler.audio_x(p.start);
+        let end = ruler.audio_x(p.start + (p.source.end - p.source.start));
+        let right = ruler.x(1.);
+        if start >= right {
+            return None;
+        }
+        let left = start.min(right - AUDIO_MIN_WIDTH).max(ruler.x(0.));
+        Some((left, end.max(left + AUDIO_MIN_WIDTH).min(right)))
+    }
+
+    pub fn drag(&self, ruler: Ruler, index: usize, from: f64, to: f64) -> Option<AudioEdit<'a>> {
+        let delta = to - from;
+        let (left, right) = self.clip_bounds(ruler, index)?;
+        if !(left..=right).contains(&from) || delta.abs() < 2. {
+            return None;
+        }
+        let p = self.placements().nth(index)?;
+        let mut source = p.source.clone();
+        let samples = ruler.sample_delta(delta);
+        if from < left + AUDIO_HANDLE_WIDTH {
+            source.start = source.start.saturating_add_signed(samples.max(0)).min(source.end - 1);
+        } else if from > right - AUDIO_HANDLE_WIDTH {
+            source.end = source.end.saturating_add_signed(samples.min(0)).max(source.start + 1);
+        } else if matches!(p.id, PlacementId::Clip(_)) {
+            let start = ClipStart::Frame {
+                frame: u64::from(ruler.frame_at(ruler.audio_x(p.start) + delta)),
+                fps: ruler.fps,
+            };
+            return Some(AudioEdit::Move { target: p.id, start });
+        }
+        (source != p.source).then_some(AudioEdit::Trim { target: p.id, source })
+    }
+
+    pub fn marker_at(&self, ruler: Ruler, x: f64) -> Option<EventMarker<'a>> {
+        self.markers()
+            .filter(|m| ruler.audio_x(m.start) <= ruler.x(1.))
+            .map(|m| ((ruler.audio_x(m.start) - x).abs(), m))
+            .filter(|(distance, _)| *distance <= MARKER_HIT)
+            .min_by(|(a, _), (b, _)| a.total_cmp(b))
+            .map(|(_, marker)| marker)
+    }
+
+    pub fn snap_event(&self, ruler: Ruler, index: usize, x: f64) -> Option<AudioEdit<'a>> {
+        let target = self.placements().nth(index)?.id;
+        if !matches!(target, PlacementId::Clip(_)) {
+            return None;
+        }
+        let marker = self.marker_at(ruler, x)?;
+        Some(AudioEdit::Move {
+            target,
+            start: ClipStart::Event { binding_id: marker.binding_id },
+        })
+    }
+}
+
+impl Layout {
+    pub fn with_audio_lanes(width: f64, height: f64, extra: f64) -> Self {
+        let mut layout = Self::new(width, height - extra);
+        layout.timeline[3] += extra;
+        layout
+    }
+}
+
 impl<'a> Workspace<'a> {
+    /// A successful timeline operation pauses at the exact sample cursor. A
+    /// preparation failure detaches the old mix instead of letting Play reuse it.
+    pub fn refresh_audio(
+        &mut self,
+        create: impl FnOnce(&Mixer, u64) -> Result<AudioTransport, AudioError>,
+    ) -> RenderResult<Option<AudioError>> {
+        let Some(position) = self.preview.sample_audio_position() else {
+            return Ok(None);
+        };
+        let Some(mixer) = self.audio_document().map(AudioDocument::mixer) else {
+            return Ok(None);
+        };
+        let frame = (u128::from(position.frame) * u128::from(self.graph.fps())
+            / u128::from(SAMPLE_RATE))
+        .min(u128::from(self.preview.frame_count() - 1)) as u32;
+        // A seek stops even a deferred terminal session before rendering WAV.
+        self.preview.seek_audio_frame(frame);
+        if let Err(error) = self.preview.enable_audio(&mixer, |mix, duration| {
+            let mut transport = create(mix, duration)?;
+            transport.seek(position.frame)?;
+            Ok(transport)
+        }) {
+            self.preview = GraphPreview::new(self.graph)?;
+            self.seek_frame(frame);
+            return Ok(Some(error));
+        }
+        Ok(None)
+    }
+
     pub fn ruler(&self, width: f64) -> Ruler {
         Ruler {
             width,
             samples: self.graph.duration() * f64::from(self.graph.fps()),
             last: self.preview.frame_count() - 1,
+            fps: self.graph.fps(),
         }
     }
 

@@ -1,0 +1,316 @@
+//! Native timeline footer. One placement per row keeps overlaps independently selectable.
+use super::*;
+use crate::workspace::timeline::{AUDIO_HANDLE_WIDTH, AudioLanes};
+use trazempo_pose::audio_project::{AudioDocument, AudioEdit, ClipStart, PlacementId, WaveformPeak};
+
+const HEADER: f64 = 31.;
+const ROW: f64 = 22.;
+const ROWS: usize = 3;
+const WAVE: u32 = 0x365448;
+pub const HEIGHT: f64 = HEADER + ROW * (ROWS + 1) as f64 + 4.;
+
+#[derive(Clone, Copy)]
+pub(in crate::desktop) enum Action {
+    Undo,
+    Redo,
+    Page(bool),
+    Drag { row: usize, from: f64, to: f64 },
+    Event { row: usize, x: f64 },
+}
+
+impl Action {
+    pub(in crate::desktop) fn from_tag(tag: isize) -> Option<Self> {
+        Some(match tag {
+            0 => Self::Undo,
+            1 => Self::Redo,
+            2 => Self::Page(false),
+            3 => Self::Page(true),
+            _ => return None,
+        })
+    }
+}
+
+pub(in crate::desktop) enum Pointer {
+    Miss,
+    Consumed,
+    Commit(Action),
+}
+
+#[derive(Clone, Copy)]
+struct Drag {
+    row: usize,
+    from: f64,
+}
+
+pub(super) struct AudioUi {
+    document: RefCell<AudioDocument>,
+    first: Cell<usize>,
+    selected: Cell<Option<usize>>,
+    drag: Cell<Option<Drag>>,
+    waves: RefCell<[Vec<WaveformPeak>; ROWS]>,
+    labels: [Retained<NSTextField>; ROWS],
+    note: Retained<NSTextField>,
+    paging: [Retained<NSControl>; 2],
+}
+
+impl AudioUi {
+    pub fn new(root: &EditorView, view: &TimelineView, ws: &Workspace) -> Option<Self> {
+        let document = ws.audio_document()?;
+        AudioLanes::new(Some(document))?;
+        let top = top();
+        label(view, "AUDIO", [16., top + 8., 55., 17.], 11., MINT);
+        label(view, "Events", [16., top + HEADER + 2., 65., 18.], 11., GOLD);
+        let controls = [
+            ("Undo Audio", "Undo the last audio edit", 84., 100.),
+            ("Redo Audio", "Redo the last undone audio edit", 186., 100.),
+            ("Prev Rows", "Show previous audio placements", 298., 93.),
+            ("Next Rows", "Show next audio placements", 393., 93.),
+        ].map(|(title, name, x, w)| {
+            let btn = button(root, title, name, sel!(audioTimelineCommand:));
+            btn.setFrame(rect([x, top + 2., w, 26.]));
+            view.addSubview(&btn);
+            btn
+        });
+        for (tag, control) in controls.iter().enumerate() {
+            control.setTag(tag as isize);
+        }
+        let [_, _, prev, next] = controls;
+        let ui = Self {
+            document: RefCell::new(document.clone()),
+            first: Cell::new(0),
+            selected: Cell::new(None),
+            drag: Cell::new(None),
+            waves: RefCell::new(std::array::from_fn(|_| Vec::new())),
+            labels: std::array::from_fn(|row| label(view, "", [16., row_y(row) + 2., 66., 18.], 11., MUTED)),
+            note: label(view, "", [494., top + 7., 331., 19.], 11., TEXT),
+            paging: [prev, next],
+        };
+        ui.reload_page();
+        ui.selection_note();
+        Some(ui)
+    }
+
+    pub fn sync(&self, ws: &Workspace) {
+        if let Some(document) = ws.audio_document() {
+            self.document.replace(document.clone());
+            self.reload_page();
+        }
+    }
+
+    fn reload_page(&self) {
+        let document = self.document.borrow();
+        let lanes = AudioLanes::new(Some(&document)).expect("mounted audio placements");
+        let first = self.first.get();
+        self.paging[0].setEnabled(first > 0);
+        self.paging[1].setEnabled(first + ROWS < lanes.placements().count());
+        let mut placements = lanes.placements().skip(first);
+        for (row, (label, wave)) in self.labels.iter().zip(self.waves.borrow_mut().iter_mut()).enumerate() {
+            if let Some(clip) = placements.next() {
+                let (id, suffix) = match clip.id {
+                    PlacementId::Clip(id) => (id, ""),
+                    PlacementId::Binding(id) => (id, " · bound"),
+                };
+                label.setStringValue(&NSString::from_str(id));
+                label.setToolTip(Some(&NSString::from_str(&format!("{} / {id}{suffix}", clip.track_id))));
+                *wave = lanes.waveform(first + row);
+            } else {
+                label.setStringValue(ns_string!(""));
+                label.setToolTip(None);
+                wave.clear();
+            }
+        }
+    }
+
+    pub fn feedback(&self, message: &str) {
+        let text = NSString::from_str(message);
+        self.note.setStringValue(&text);
+        self.note.setToolTip(Some(&text));
+    }
+
+    fn selection_note(&self) {
+        let document = self.document.borrow();
+        let selected = self.selected.get().and_then(|row| document.placements().nth(row));
+        match selected.map(|clip| clip.id) {
+            None => self.feedback("Select a clip. Drag its body or edges."),
+            Some(PlacementId::Clip(id)) => self.feedback(&format!("{id} · drag to frame snap or click an event")),
+            Some(PlacementId::Binding(id)) => self.feedback(&format!("{id} · event-bound; drag edges to trim")),
+        }
+    }
+
+    pub fn cancel(&self) -> bool {
+        if self.drag.take().is_some() {
+            self.selection_note();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn pointer(&self, ruler: Ruler, kind: NSEventType, x: f64, y: f64) -> Pointer {
+        if kind != NSEventType::LeftMouseDown {
+            if kind == NSEventType::LeftMouseDragged {
+                let Some(drag) = self.drag.get() else { return Pointer::Miss };
+                self.drag_note(ruler, drag, x);
+                return Pointer::Consumed;
+            }
+            return self.drag.take().map_or(Pointer::Miss, |drag| {
+                Pointer::Commit(Action::Drag { row: drag.row, from: drag.from, to: x })
+            });
+        }
+        self.cancel();
+        if !(ruler.x(0.)..=ruler.x(1.)).contains(&x) {
+            return Pointer::Miss;
+        }
+        let document = self.document.borrow();
+        let lanes = AudioLanes::new(Some(&document)).expect("mounted audio placements");
+        if (top() + HEADER..row_y(0)).contains(&y) {
+            if let Some(marker) = lanes.marker_at(ruler, x) {
+                if let Some(row) = self.selected.get().filter(|row| lanes.snap_event(ruler, *row, x).is_some()) {
+                    return Pointer::Commit(Action::Event { row, x });
+                }
+                self.feedback(&format!("{} / {} · select a clip to snap", marker.motion_id, marker.event_id));
+            }
+            return Pointer::Consumed;
+        }
+        if !(row_y(0)..row_y(ROWS)).contains(&y) {
+            return Pointer::Miss;
+        }
+        let row = self.first.get() + ((y - row_y(0)) / ROW) as usize;
+        self.selected.set(None);
+        if lanes.clip_bounds(ruler, row).is_some_and(|(left, right)| (left..=right).contains(&x)) {
+            self.selected.set(Some(row));
+            self.drag.set(Some(Drag { row, from: x }));
+        }
+        self.selection_note();
+        Pointer::Consumed
+    }
+
+    fn drag_note(&self, ruler: Ruler, drag: Drag, x: f64) {
+        let document = self.document.borrow();
+        let lanes = AudioLanes::new(Some(&document)).expect("mounted audio placements");
+        match lanes.drag(ruler, drag.row, drag.from, x) {
+            Some(AudioEdit::Move { start: ClipStart::Frame { frame, .. }, .. }) => {
+                self.feedback(&format!("Release to move to frame {frame}. Esc cancels."));
+            }
+            Some(AudioEdit::Trim { source, .. }) => {
+                self.feedback(&format!("Source {}–{} samples. Esc cancels.", source.start, source.end));
+            }
+            _ => self.selection_note(),
+        }
+    }
+
+    pub fn apply(&self, ruler: Ruler, action: Action, ws: &mut Workspace) -> RenderResult<bool> {
+        self.cancel();
+        match action {
+            Action::Undo | Action::Redo => {
+                let undo = matches!(action, Action::Undo);
+                let changed = if undo { ws.undo_audio() } else { ws.redo_audio() };
+                self.feedback(match (undo, changed) {
+                    (true, true) => "Audio edit undone.",
+                    (false, true) => "Audio edit redone.",
+                    (true, false) => "No audio edit to undo.",
+                    (false, false) => "No audio edit to redo.",
+                });
+                Ok(changed)
+            }
+            Action::Page(next) => {
+                let count = self.document.borrow().placements().count();
+                let first = self.first.get();
+                if next && first + ROWS < count || !next && first >= ROWS {
+                    self.first.set(if next { first + ROWS } else { first - ROWS });
+                    self.selected.set(None);
+                    self.reload_page();
+                    self.selection_note();
+                }
+                Ok(false)
+            }
+            action => {
+                let document = self.document.borrow();
+                let lanes = AudioLanes::new(Some(&document)).expect("mounted audio placements");
+                let edit = match action {
+                    Action::Drag { row, from, to } => lanes.drag(ruler, row, from, to),
+                    Action::Event { row, x } => lanes.snap_event(ruler, row, x),
+                    _ => unreachable!(),
+                };
+                let changed = match edit {
+                    Some(edit) => ws.edit_audio(edit)?,
+                    None => false,
+                };
+                if !changed {
+                    self.selection_note();
+                } else if let Action::Event { x, .. } = action {
+                    let marker = lanes.marker_at(ruler, x).expect("snap target");
+                    self.feedback(&format!("Clip snapped to {} / {}.", marker.motion_id, marker.event_id));
+                } else {
+                    self.feedback("Audio edit applied.");
+                }
+                Ok(changed)
+            }
+        }
+    }
+
+    pub fn paint(&self, ruler: Ruler) {
+        let left = ruler.x(0.);
+        let right = ruler.x(1.);
+        fill(EDGE, [0., top(), right + 40., 1.]);
+        fill(EDGE, [left, row_y(0) - 1., right - left, 1.]);
+        let document = self.document.borrow();
+        let lanes = AudioLanes::new(Some(&document)).expect("mounted audio placements");
+        for marker in lanes.markers() {
+            let x = ruler.audio_x(marker.start);
+            if x <= right {
+                fill(GOLD, [x - 2., top() + HEADER + 4., 5., 5.]);
+                fill(GOLD, [x, top() + HEADER + 9., 1., ROW - 9.]);
+            }
+        }
+        let first = self.first.get();
+        for (slot, wave) in self.waves.borrow().iter().enumerate() {
+            let y = row_y(slot);
+            fill(EDGE, [left, y + ROW - 1., right - left, 1.]);
+            let row = first + slot;
+            let Some((x, end)) = lanes.clip_bounds(ruler, row) else { continue };
+            let selected = self.selected.get() == Some(row);
+            let ink = if selected { TEXT } else { MINT };
+            fill(WAVE, [x, y + 2., end - x, ROW - 4.]);
+            if let Some(p) = lanes.placements().nth(row) {
+                let full_end = ruler.audio_x(p.start + (p.source.end - p.source.start));
+                paint_wave(wave, ink, x, end, full_end.max(end), y);
+            }
+            if selected {
+                color(ink).setFill();
+                objc2_app_kit::NSFrameRectWithWidth(rect([x, y + 2., end - x, ROW - 4.]), 1.);
+                for handle in [x + AUDIO_HANDLE_WIDTH - 2., end - AUDIO_HANDLE_WIDTH + 1.] {
+                    fill(ink, [handle, y + 7., 1., ROW - 14.]);
+                }
+            }
+        }
+    }
+}
+
+fn paint_wave(peaks: &[WaveformPeak], ink: u32, x: f64, end: f64, full_end: f64, y: f64) {
+    let buckets_per_point = peaks.len() as f64 / (full_end - x);
+    color(ink).setFill();
+    for col in 0..(end - x).ceil() as usize {
+        let first = (col as f64 * buckets_per_point).floor() as usize;
+        let last = (((col + 1) as f64 * buckets_per_point).ceil() as usize).min(peaks.len());
+        if first >= last {
+            break;
+        }
+        let (low, high) = peaks[first..last].iter().fold((i16::MAX, i16::MIN), |(low, high), peak| {
+            (low.min(peak.min[0]).min(peak.min[1]), high.max(peak.max[0]).max(peak.max[1]))
+        });
+        let scale = f64::from(i16::MAX) / (ROW * 0.35);
+        let high = f64::from(high) / scale;
+        let low = f64::from(low) / scale;
+        let point = x + col as f64;
+        NSRectFill(rect([point, y + ROW / 2. - high, (end - point).min(1.), (high - low).max(1.)]));
+    }
+}
+
+fn top() -> f64 {
+    lane_y(PROPERTIES.len()) + 4.
+}
+
+fn row_y(slot: usize) -> f64 {
+    top() + HEADER + ROW * (slot + 1) as f64
+}

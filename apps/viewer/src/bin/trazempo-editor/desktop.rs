@@ -41,7 +41,7 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSBitmapImageRep, NSColor,
-    NSControl, NSDeviceRGBColorSpace, NSEventMask, NSEventType, NSImage, NSImageScaling,
+    NSControl, NSDeviceRGBColorSpace, NSEvent, NSEventMask, NSEventType, NSImage, NSImageScaling,
     NSImageView, NSMenu, NSMenuItem, NSRectFill, NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{
@@ -51,11 +51,11 @@ use playback_probe::{Disabled, Drive, EventSample, Probe, Sample, Stamps};
 use selection_ui::SelectionUi;
 use std::{
     cell::{Cell, OnceCell},
-    path::Path,
+    path::{Path, PathBuf},
     ptr,
     time::{Duration, Instant},
 };
-use timeline_ui::TimelineView;
+use timeline_ui::{AudioAction, AudioPointer, TimelineView};
 use trazempo_pose::{
     audio_mix::Mixer,
     graph::{Canvas, Graph, VERSION},
@@ -89,6 +89,7 @@ struct Controls {
     edit_action: Cell<Option<EditAction>>,
     character_action: Cell<Option<character_ui::Action>>,
     key_action: Cell<Option<key_panel::Command>>,
+    audio_action: Cell<Option<AudioAction>>,
     compare: Retained<NSControl>,
     warning: Option<Retained<NSControl>>,
     export: ExportUi,
@@ -198,6 +199,13 @@ define_class!(
             }
         }
 
+        #[unsafe(method(audioTimelineCommand:))]
+        fn audio_timeline_command(&self, sender: &NSControl) {
+            if let Some(ui) = self.ivars().get() {
+                ui.audio_action.set(AudioAction::from_tag(sender.tag()));
+            }
+        }
+
         #[unsafe(method(changeTransport:))]
         fn change_transport(&self, sender: &NSControl) {
             if let Some(ui) = self.ivars().get() {
@@ -238,7 +246,8 @@ impl EditorView {
 
     fn layout(&self) -> Layout {
         let (w, h) = self.size();
-        Layout::new(w, h)
+        let audio = self.ivars().get().map_or(0., |ui| ui.timeline.audio_height());
+        Layout::with_audio_lanes(w, h, audio)
     }
 
     fn viewport(&self, ui: &Controls) -> ViewTransform {
@@ -290,14 +299,77 @@ impl EditorView {
         ws: &mut Workspace,
         project: &OpenedProject,
         now: Duration,
-    ) {
-        input.actions(self, window, ws, project, now);
+    ) -> RenderResult<()> {
         let ui = self.ivars().get().unwrap();
+        // Save Copy is the only command that can open the disk-audio recovery dialog.
+        let action = ui.edit_action.take();
+        let save = matches!(action, Some(EditAction::SaveCopy));
+        if !save {
+            ui.edit_action.set(action);
+        }
+        if save {
+            ui.editing.end_field_edit(window);
+            ui.timeline.end_key_fields(window);
+        }
+        input.actions(self, window, ws, project, now);
+        if save {
+            match save_native_copy(project, ws, confirm_disk_audio) {
+                Ok(Some(path)) => alert("Copy saved", &path.display().to_string()),
+                Ok(None) => {}
+                Err(error) => alert("Could not save a copy", &error.to_string()),
+            }
+        }
         if let Some(action) = ui.character_action.take() {
             ui.editing.end_field_edit(window);
             ui.timeline.end_key_fields(window);
             ui.editing.character.perform(action, self, ui, ws);
         }
+        if let Some(action) = ui.audio_action.take() {
+            self.apply_audio_action(action, ws)?;
+        }
+        Ok(())
+    }
+
+    fn apply_audio_action(&self, action: AudioAction, ws: &mut Workspace) -> RenderResult<()> {
+        let timeline = &self.ivars().get().unwrap().timeline;
+        match timeline.audio_action(action, ws) {
+            Ok(true) => {
+                if let Some(error) = ws.refresh_audio(AudioTransport::new)? {
+                    timeline.audio_feedback(&format!("Audio edit kept; playback is silent: {error}"));
+                }
+                timeline.sync_audio_lanes(ws);
+            }
+            Ok(false) => {}
+            Err(error) => timeline.audio_feedback(&error.to_string()),
+        }
+        Ok(())
+    }
+
+    fn audio_event(&self, window: &NSWindow, ws: &mut Workspace, event: &NSEvent) -> RenderResult<bool> {
+        let ui = self.ivars().get().unwrap();
+        if !window.isKeyWindow() || event.windowNumber() != window.windowNumber() || ws.dragging() {
+            return Ok(false);
+        }
+        let kind = event.r#type();
+        if kind == NSEventType::KeyDown && event.keyCode() == 53 {
+            return Ok(ui.timeline.cancel_audio_drag());
+        }
+        if !matches!(kind, NSEventType::LeftMouseDown | NSEventType::LeftMouseDragged | NSEventType::LeftMouseUp) {
+            return Ok(false);
+        }
+        let point = self.convertPoint_fromView(event.locationInWindow(), None);
+        let pointer = ui.timeline.audio_pointer(kind, point);
+        if matches!(pointer, AudioPointer::Miss) {
+            return Ok(false);
+        }
+        if kind == NSEventType::LeftMouseDown {
+            ui.editing.end_field_edit(window);
+            ui.timeline.end_key_fields(window);
+        }
+        if let AudioPointer::Commit(action) = pointer {
+            self.apply_audio_action(action, ws)?;
+        }
+        Ok(true)
     }
 
     fn paint(&self) {
@@ -517,6 +589,9 @@ pub(crate) fn run_loop<P: Probe>(
                     stamps.begin = now;
                     stamps.tick = clock.elapsed();
                 }
+                if !window.isKeyWindow() {
+                    ui.timeline.cancel_audio_drag();
+                }
                 input.refresh::<P>(&root, &window, &mut workspace, &mut shown, &mut stamps);
                 if let Some(error) = workspace.preview.take_audio_error() {
                     ui.editing.feedback(Some(&error), "");
@@ -550,7 +625,7 @@ pub(crate) fn run_loop<P: Probe>(
                         Drive::Play { export } => {
                             drive_controls(&app, &root, export)?;
                             let at = clock.elapsed();
-                            root.apply_actions(&mut input, &window, &mut workspace, project, at);
+                            root.apply_actions(&mut input, &window, &mut workspace, project, at)?;
                             if !workspace.preview.playing() {
                                 return Err("native Play action did not start playback".into());
                             }
@@ -588,10 +663,12 @@ pub(crate) fn run_loop<P: Probe>(
                     Duration::ZERO
                 };
                 if let Some(event) = event.as_ref() {
-                    if !input.intercept(&root, &window, &mut workspace, event, clock.elapsed()) {
+                    if !root.audio_event(&window, &mut workspace, event)?
+                        && !input.intercept(&root, &window, &mut workspace, event, clock.elapsed())
+                    {
                         app.sendEvent(event);
                     }
-                    root.apply_actions(&mut input, &window, &mut workspace, project, clock.elapsed());
+                    root.apply_actions(&mut input, &window, &mut workspace, project, clock.elapsed())?;
                 }
                 if P::ENABLED {
                     probe.early_event(EventSample {
@@ -765,6 +842,7 @@ fn mount_workspace<P: Probe>(
         edit_action: Cell::new(None),
         character_action: Cell::new(None),
         key_action: Cell::new(None),
+        audio_action: Cell::new(None),
         compare,
         warning,
         export: ExportUi::new(&root),
@@ -818,6 +896,44 @@ fn label(parent: &NSView, text: &str, frame: Rect, size: f64, rgb: u32) -> Retai
     label.setFrame(rect(frame));
     parent.addSubview(&label);
     label
+}
+
+pub(crate) fn save_native_copy(
+    project: &OpenedProject,
+    workspace: &Workspace,
+    confirm: impl FnOnce(&str) -> bool,
+) -> RenderResult<Option<PathBuf>> {
+    const CHANGED: &str = "audio.json changed since open; reopen the project";
+    match project.save_copy(workspace) {
+        Ok(path) => Ok(Some(path)),
+        Err(error) => {
+            // Save Copy wraps project staging errors with the source path.
+            let message = error.to_string();
+            if !message.starts_with("cannot save audio for ")
+                || !message.strip_suffix(CHANGED).is_some_and(|prefix| prefix.ends_with(": "))
+            {
+                return Err(error);
+            }
+            if confirm(CHANGED) {
+                project.save_copy_with_relinked_audio(workspace).map(Some)
+            } else {
+                Ok(None)
+            }
+        }
+    }
+}
+
+fn confirm_disk_audio(_: &str) -> bool {
+    unsafe {
+        let alert: Retained<AnyObject> = msg_send![class!(NSAlert), new];
+        let _: () = msg_send![&alert, setMessageText: ns_string!("Audio changed on disk")];
+        let _: () = msg_send![&alert, setInformativeText: ns_string!("Save a copy using validated audio from disk instead of your audio edits in this session? Your session edits will remain open either way.")];
+        let cancel: Retained<AnyObject> = msg_send![&alert, addButtonWithTitle: ns_string!("Cancel")];
+        let _: () = msg_send![&cancel, setKeyEquivalent: ns_string!("\u{1b}")];
+        let _: Retained<AnyObject> = msg_send![&alert, addButtonWithTitle: ns_string!("Save Copy with Disk Audio")];
+        let response: isize = msg_send![&alert, runModal];
+        response == 1001 // NSAlertSecondButtonReturn: never the default Cancel.
+    }
 }
 
 fn alert(title: &str, detail: &str) {

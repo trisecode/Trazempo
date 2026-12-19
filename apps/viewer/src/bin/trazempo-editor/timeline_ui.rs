@@ -7,6 +7,10 @@ use crate::workspace::{
 use key_panel::{Command, KeyPanel, WIDTH};
 use std::cell::RefCell;
 
+#[path = "timeline_ui/audio.rs"]
+mod audio;
+pub(super) use audio::{Action as AudioAction, Pointer as AudioPointer};
+
 const GOLD: u32 = 0xffcc84;
 const RULER_Y: f64 = 76.;
 const LANE_Y: f64 = 80.;
@@ -28,6 +32,7 @@ pub(super) struct Timeline {
     keys: RefCell<Vec<(usize, f64, bool)>>,
     key_panel: KeyPanel,
     show_keys: Retained<NSControl>,
+    audio: Option<audio::AudioUi>,
 }
 
 define_class!(
@@ -109,6 +114,7 @@ impl TimelineView {
             .chain([last])
             .map(|frame| (frame, label(&view, &frame.to_string(), [0.; 4], 11., MUTED)))
             .collect();
+        let audio = audio::AudioUi::new(root, &view, ws);
         let _ = view.ivars().set(Timeline {
             ruler: Cell::new(ws.ruler(0.)),
             ruler_width: Cell::new(0.),
@@ -124,6 +130,7 @@ impl TimelineView {
             keys: RefCell::new(Vec::new()),
             key_panel,
             show_keys,
+            audio,
         });
         root.addSubview(&view);
         view
@@ -137,9 +144,10 @@ impl TimelineView {
         } else {
             frame[2] - WIDTH
         };
+        self.cancel_audio_drag();
         ui.key_panel
             .view
-            .setFrame(rect([width, 39., WIDTH, frame[3] - 39.]));
+            .setFrame(rect([width, 39., WIDTH, frame[3] - 39. - self.audio_height()]));
         ui.ruler_width.set(width);
         let mut ruler = ui.ruler.get();
         ruler.resize(width);
@@ -158,6 +166,47 @@ impl TimelineView {
         let ui = self.ivars().get().unwrap();
         (ui.key_panel.view.isHidden() || x < self.ruler_width())
             && (39. ..LANE_Y).contains(&(y - self.frame().origin.y))
+    }
+
+    pub fn audio_height(&self) -> f64 {
+        self.ivars().get().filter(|ui| ui.audio.is_some()).map_or(0., |_| audio::HEIGHT)
+    }
+
+    pub fn cancel_audio_drag(&self) -> bool {
+        self.ivars().get().and_then(|ui| ui.audio.as_ref()).is_some_and(audio::AudioUi::cancel)
+    }
+
+    pub fn audio_pointer(&self, kind: NSEventType, p: NSPoint) -> AudioPointer {
+        let ui = self.ivars().get().unwrap();
+        ui.audio.as_ref().map_or(AudioPointer::Miss, |audio| {
+            let frame = self.frame();
+            let result = audio.pointer(ui.ruler.get(), kind, p.x - frame.origin.x, p.y - frame.origin.y);
+            if !matches!(result, AudioPointer::Miss) {
+                self.setNeedsDisplay(true);
+            }
+            result
+        })
+    }
+
+    pub fn audio_action(&self, action: AudioAction, ws: &mut Workspace) -> RenderResult<bool> {
+        let ui = self.ivars().get().unwrap();
+        let Some(audio) = ui.audio.as_ref() else { return Ok(false) };
+        let result = audio.apply(ui.ruler.get(), action, ws);
+        self.setNeedsDisplay(true);
+        result
+    }
+
+    pub fn sync_audio_lanes(&self, ws: &Workspace) {
+        if let Some(audio) = self.ivars().get().unwrap().audio.as_ref() {
+            audio.sync(ws);
+            self.setNeedsDisplay(true);
+        }
+    }
+
+    pub fn audio_feedback(&self, text: &str) {
+        if let Some(audio) = self.ivars().get().unwrap().audio.as_ref() {
+            audio.feedback(text);
+        }
     }
 
     pub fn sync_key_panel(&self, ws: &Workspace) {
@@ -276,6 +325,10 @@ impl TimelineView {
         };
         fill(TEXT, [x, RULER_Y - 16., 1., bottom - RULER_Y + 16.]);
         fill(TEXT, [x - 3., RULER_Y - 16., 7., 4.]);
+        if let Some(audio) = &ui.audio {
+            audio.paint(ruler);
+            fill(TEXT, [x, bottom, 1., lane_y(PROPERTIES.len()) + 4. + audio::HEIGHT - bottom]);
+        }
         for &(i, time, adjusted) in ui.keys.borrow().iter() {
             let (y, w, h, rgb) = if adjusted {
                 (12., 8., 4., GOLD)
