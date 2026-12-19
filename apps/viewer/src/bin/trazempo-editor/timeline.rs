@@ -58,6 +58,23 @@ impl Ruler {
         self.x(sample as f64 / self.audio_samples())
     }
 
+    /// Scene seconds mapped onto the same progress scale as frames.
+    pub fn time_x(&self, seconds: f64) -> f64 {
+        self.x(seconds / self.duration())
+    }
+
+    pub fn duration(&self) -> f64 {
+        self.samples / f64::from(self.fps)
+    }
+
+    pub fn fps(&self) -> u32 {
+        self.fps
+    }
+
+    pub fn total_frames(&self) -> u32 {
+        self.last + 1
+    }
+
     fn audio_samples(&self) -> f64 {
         self.samples * f64::from(SAMPLE_RATE) / f64::from(self.fps)
     }
@@ -72,7 +89,7 @@ impl Ruler {
             .min(u128::from(self.last)) as u32
     }
 
-    fn frame_at(&self, x: f64) -> u32 {
+    pub fn frame_at(&self, x: f64) -> u32 {
         let progress = (x - self.x(0.)) / (self.x(1.) - self.x(0.));
         (progress * self.samples)
             .round()

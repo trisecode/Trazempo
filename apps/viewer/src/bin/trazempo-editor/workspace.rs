@@ -11,6 +11,8 @@ use trazempo_viewer::{
 mod audio;
 #[path = "workspace/characters.rs"]
 pub mod characters;
+#[path = "workspace/contacts.rs"]
+pub(crate) mod contacts;
 #[path = "workspace/dialogue.rs"]
 mod dialogue;
 #[path = "editing.rs"]
@@ -175,6 +177,7 @@ pub struct Workspace<'a> {
     // The validated disk baseline may differ from the project's initial open.
     initialized_audio: Option<project::AudioSnapshot>,
     dialogue: Option<dialogue::Score>,
+    contacts: Option<contacts::Lane>,
     original: Option<Graph>,
     scratch: Vec<u8>,
     layers: Vec<Layer<'a>>,
@@ -204,6 +207,7 @@ impl<'a> Workspace<'a> {
             playback: None,
             initialized_audio: None,
             dialogue: None,
+            contacts: None,
             original: None,
             scratch: Vec::new(),
             layers,

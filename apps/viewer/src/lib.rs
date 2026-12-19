@@ -2,6 +2,9 @@
 
 mod art;
 pub mod audio_transport;
+// The contacts sidecar model lives beside its editor; expose it like dialogue.
+#[path = "bin/trazempo-editor/contacts.rs"]
+pub mod contacts;
 pub mod dialogue;
 pub mod graph_playback;
 pub mod graph_stage;

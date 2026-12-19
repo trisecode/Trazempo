@@ -1,6 +1,8 @@
 //! Snapshot the opened project and publish validated copies without replacing a directory.
 #[path = "project/audio_copy.rs"]
 mod audio_copy;
+#[path = "project/contacts.rs"]
+mod contacts_file;
 #[path = "project/dialogue.rs"]
 mod dialogue_file;
 
@@ -46,6 +48,7 @@ pub struct OpenedProject {
     history: Option<Vec<u8>>,
     audio: AudioSnapshot,
     dialogue: dialogue_file::Companion,
+    contacts: contacts_file::Companion,
 }
 
 impl OpenedProject {
@@ -74,6 +77,7 @@ impl OpenedProject {
         let history = history::read(&source.join(history::FILE));
         let audio = AudioSnapshot::open(&source);
         let dialogue = dialogue_file::Companion::open(&source)?;
+        let contacts = contacts_file::Companion::open(&source)?;
         Ok(Self {
             source,
             scene: scene.into(),
@@ -81,6 +85,7 @@ impl OpenedProject {
             history,
             audio,
             dialogue,
+            contacts,
         })
     }
 
@@ -105,6 +110,10 @@ impl OpenedProject {
             .as_deref()
             .and_then(|bytes| history::Stacks::decode(bytes, &self.scene, &self.graph))
             .unwrap_or_default();
+        if let Some(bytes) = self.contacts.bytes() {
+            let model = contacts_file::decode(bytes, self.graph.duration())?;
+            workspace.initialize_contacts(model);
+        }
         Ok(workspace)
     }
 
@@ -217,8 +226,11 @@ impl OpenedProject {
             return Err("Cannot save a workspace from another project.".into());
         }
         self.require_dialogue_workspace(workspace)?;
+        self.require_contacts_workspace(workspace)?;
         self.dialogue.require_unchanged(&self.source)?;
+        self.contacts.require_unchanged(&self.source)?;
         let score = workspace.dialogue().map(|score| score.to_json());
+        let contacts = workspace.contacts().map(|contacts| contacts.to_json());
         // Relinked audio is not the document the session score was validated
         // against. Check the exact pair that would reopen before publishing it.
         if let (Some(bytes), None) = (&score, manifest) {
@@ -238,12 +250,20 @@ impl OpenedProject {
             snapshot,
             manifest,
             score.as_deref(),
+            contacts.as_deref(),
         )
     }
 
     fn require_dialogue_workspace(&self, workspace: &Workspace<'_>) -> RenderResult<()> {
         if self.dialogue.score().is_some() != workspace.dialogue().is_some() {
             return Err("Open the project's dialogue workspace before saving or exporting.".into());
+        }
+        Ok(())
+    }
+
+    fn require_contacts_workspace(&self, workspace: &Workspace<'_>) -> RenderResult<()> {
+        if self.contacts.bytes().is_some() != workspace.contacts().is_some() {
+            return Err("Open the project's contacts workspace before saving or exporting.".into());
         }
         Ok(())
     }
@@ -337,7 +357,7 @@ impl OpenedProject {
         edits: Option<&[u8]>,
         history: Option<&[u8]>,
     ) -> RenderResult<PathBuf> {
-        self.publish_copy_with_audio(edits, history, &self.audio, None, None)
+        self.publish_copy_with_audio(edits, history, &self.audio, None, None, None)
     }
 
     fn publish_copy_with_audio(
@@ -347,6 +367,7 @@ impl OpenedProject {
         snapshot: &AudioSnapshot,
         committed_audio: Option<&[u8]>,
         dialogue: Option<&str>,
+        contacts: Option<&str>,
     ) -> RenderResult<PathBuf> {
         let stage = Stage::new(&self.source, "save")?;
         let staged = stage.0.join("project");
@@ -367,7 +388,11 @@ impl OpenedProject {
         } else {
             self.dialogue.stage_opaque(&self.source, &staged)?;
         }
+        if let Some(contacts) = contacts {
+            fs::write(staged.join(contacts_file::FILE), contacts)?;
+        }
         self.dialogue.require_unchanged(&self.source)?;
+        self.contacts.require_unchanged(&self.source)?;
 
         publish_sibling(&staged, &self.source, "-edited")
     }

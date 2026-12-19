@@ -55,7 +55,7 @@ use std::{
     ptr,
     time::{Duration, Instant},
 };
-use timeline_ui::{AudioAction, AudioPointer, TimelineView};
+use timeline_ui::{AudioAction, ContactsCommand, LaneAction, LanePointer, TimelineView};
 use trazempo_pose::{
     audio_mix::Mixer,
     graph::{Canvas, Graph, VERSION},
@@ -90,6 +90,7 @@ struct Controls {
     character_action: Cell<Option<character_ui::Action>>,
     key_action: Cell<Option<key_panel::Command>>,
     audio_action: Cell<Option<AudioAction>>,
+    contacts_action: Cell<Option<ContactsCommand>>,
     audio_retry: AudioRetry,
     compare: Retained<NSControl>,
     warning: Option<Retained<NSControl>>,
@@ -204,6 +205,13 @@ define_class!(
         fn audio_timeline_command(&self, sender: &NSControl) {
             if let Some(ui) = self.ivars().get() {
                 ui.audio_action.set(AudioAction::from_sender(sender));
+            }
+        }
+
+        #[unsafe(method(contactsTimelineCommand:))]
+        fn contacts_timeline_command(&self, sender: &NSControl) {
+            if let Some(ui) = self.ivars().get() {
+                ui.contacts_action.set(ContactsCommand::from_sender(sender));
             }
         }
 
@@ -336,6 +344,9 @@ impl EditorView {
         if let Some(action) = ui.audio_action.take() {
             self.apply_audio_action(action, ws)?;
         }
+        if let Some(command) = ui.contacts_action.take() {
+            self.apply_contacts_action(command, ws)?;
+        }
         Ok(())
     }
 
@@ -360,6 +371,22 @@ impl EditorView {
         Ok(())
     }
 
+    fn apply_lane_action(&self, action: LaneAction, ws: &mut Workspace) -> RenderResult<()> {
+        match action {
+            LaneAction::Audio(action) => self.apply_audio_action(action, ws),
+            LaneAction::Contacts(command) => self.apply_contacts_action(command, ws),
+        }
+    }
+
+    fn apply_contacts_action(&self, command: ContactsCommand, ws: &mut Workspace) -> RenderResult<()> {
+        let ui = self.ivars().get().unwrap();
+        match ui.timeline.contacts_action(command, ws) {
+            Ok(_) => ui.timeline.sync_lanes(ws),
+            Err(error) => ui.timeline.contacts_feedback(&error.to_string()),
+        }
+        Ok(())
+    }
+
     fn audio_event(&self, window: &NSWindow, ws: &mut Workspace, event: &NSEvent) -> RenderResult<bool> {
         let ui = self.ivars().get().unwrap();
         if !window.isKeyWindow() || event.windowNumber() != window.windowNumber() || ws.dragging() {
@@ -367,22 +394,22 @@ impl EditorView {
         }
         let kind = event.r#type();
         if kind == NSEventType::KeyDown && event.keyCode() == 53 {
-            return Ok(ui.timeline.cancel_audio_drag());
+            return Ok(ui.timeline.cancel_lane_drag());
         }
         if !matches!(kind, NSEventType::LeftMouseDown | NSEventType::LeftMouseDragged | NSEventType::LeftMouseUp) {
             return Ok(false);
         }
         let point = self.convertPoint_fromView(event.locationInWindow(), None);
-        let pointer = ui.timeline.audio_pointer(kind, point);
-        if matches!(pointer, AudioPointer::Miss) {
+        let pointer = ui.timeline.lane_pointer(kind, point);
+        if matches!(pointer, LanePointer::Miss) {
             return Ok(false);
         }
         if kind == NSEventType::LeftMouseDown {
             ui.editing.end_field_edit(window);
             ui.timeline.end_key_fields(window);
         }
-        if let AudioPointer::Commit(action) = pointer {
-            self.apply_audio_action(action, ws)?;
+        if let LanePointer::Commit(action) = pointer {
+            self.apply_lane_action(action, ws)?;
         }
         Ok(true)
     }
@@ -608,10 +635,11 @@ pub(crate) fn run_loop<P: Probe>(
                     stamps.tick = clock.elapsed();
                 }
                 if !window.isKeyWindow() {
-                    ui.timeline.cancel_audio_drag();
+                    ui.timeline.cancel_lane_drag();
                 }
                 input.refresh::<P>(&root, &window, &mut workspace, &mut shown, &mut stamps);
                 ui.timeline.sync_dialogue_mode(&workspace);
+                ui.timeline.sync_contacts_mode(&workspace);
                 if let Some(error) = workspace.preview.take_audio_error() {
                     ui.editing.feedback(Some(&error), "");
                 }
@@ -862,6 +890,7 @@ fn mount_workspace<P: Probe>(
         character_action: Cell::new(None),
         key_action: Cell::new(None),
         audio_action: Cell::new(None),
+        contacts_action: Cell::new(None),
         audio_retry: AudioRetry::default(),
         compare,
         warning,

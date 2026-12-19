@@ -12,6 +12,22 @@ mod audio;
 pub(super) use audio::{Action as AudioAction, Pointer as AudioPointer};
 #[path = "timeline_ui/dialogue.rs"]
 mod dialogue;
+#[path = "timeline_ui/contacts.rs"]
+mod contacts;
+pub(super) use contacts::Command as ContactsCommand;
+
+/// Pointer results across every custom timeline lane below the ruler.
+#[derive(Clone)]
+pub(in crate::desktop) enum LaneAction {
+    Audio(AudioAction),
+    Contacts(ContactsCommand),
+}
+
+pub(in crate::desktop) enum LanePointer {
+    Miss,
+    Consumed,
+    Commit(LaneAction),
+}
 
 const GOLD: u32 = 0xffcc84;
 const RULER_Y: f64 = 76.;
@@ -36,6 +52,7 @@ pub(super) struct Timeline {
     key_panel: KeyPanel,
     show_keys: Retained<NSControl>,
     audio: Option<audio::AudioUi>,
+    contacts: Option<contacts::ContactsUi>,
 }
 
 impl Timeline {
@@ -53,6 +70,12 @@ impl Timeline {
         } else {
             self.property_playhead_bottom()
         }
+    }
+
+    /// The contacts lane stacks below the audio rows when the project carries
+    /// a sidecar; the whole stack reserves layout space below the key panel.
+    fn contacts_height(&self) -> f64 {
+        self.contacts.as_ref().map_or(0., |_| contacts::HEIGHT)
     }
 }
 
@@ -137,6 +160,7 @@ impl TimelineView {
             .map(|frame| (frame, label(&view, &frame.to_string(), [0.; 4], 11., MUTED)))
             .collect();
         let audio = audio::AudioUi::new(root, &view, ws);
+        let contacts = ws.contacts().is_some().then(|| contacts::ContactsUi::new(root, &view, ws));
         let _ = view.ivars().set(Timeline {
             ruler: Cell::new(ws.ruler(0.)),
             ruler_width: Cell::new(0.),
@@ -153,6 +177,7 @@ impl TimelineView {
             key_panel,
             show_keys,
             audio,
+            contacts,
         });
         root.addSubview(&view);
         view
@@ -166,7 +191,7 @@ impl TimelineView {
         } else {
             frame[2] - WIDTH
         };
-        self.cancel_audio_drag();
+        self.cancel_lane_drag();
         ui.key_panel
             .view
             .setFrame(rect([width, 39., WIDTH, frame[3] - 39. - self.audio_height()]));
@@ -191,15 +216,71 @@ impl TimelineView {
     }
 
     pub fn audio_height(&self) -> f64 {
-        self.ivars().get().and_then(|ui| ui.audio.as_ref()).map_or(0., audio::AudioUi::height)
+        let ui = self.ivars().get().unwrap();
+        ui.audio.as_ref().map_or(0., audio::AudioUi::height) + ui.contacts_height()
     }
 
-    pub fn cancel_audio_drag(&self) -> bool {
-        let changed = self.ivars().get().is_some_and(|ui| {
-            ui.audio.as_ref().is_some_and(|audio| audio.cancel(ui.ruler.get()))
-        });
+    pub fn cancel_lane_drag(&self) -> bool {
+        let ui = self.ivars().get().unwrap();
+        let mut changed = ui.audio.as_ref().is_some_and(|audio| audio.cancel(ui.ruler.get()));
+        if let Some(contacts) = &ui.contacts {
+            changed |= contacts.cancel(ui.ruler.get());
+        }
         if changed { self.setNeedsDisplay(true); }
         changed
+    }
+
+    /// Route lane pointers: the contacts band wins its own strip below the
+    /// audio rows; everything else keeps the audio/dialogue behavior.
+    pub fn lane_pointer(&self, kind: NSEventType, p: NSPoint) -> LanePointer {
+        let ui = self.ivars().get().unwrap();
+        let frame = self.frame();
+        let (x, y) = (p.x - frame.origin.x, p.y - frame.origin.y);
+        if let Some(contacts) = &ui.contacts {
+            match contacts.pointer(ui.ruler.get(), kind, x, y) {
+                contacts::Pointer::Miss => {}
+                contacts::Pointer::Consumed => {
+                    self.setNeedsDisplay(true);
+                    return LanePointer::Consumed;
+                }
+                contacts::Pointer::Commit(command) => {
+                    self.setNeedsDisplay(true);
+                    return LanePointer::Commit(LaneAction::Contacts(command));
+                }
+            }
+        }
+        let result = ui.audio.as_ref().map_or(AudioPointer::Miss, |audio| {
+            audio.pointer(ui.ruler.get(), kind, x, y)
+        });
+        if !matches!(result, AudioPointer::Miss) {
+            self.setNeedsDisplay(true);
+        }
+        match result {
+            AudioPointer::Miss => LanePointer::Miss,
+            AudioPointer::Consumed => LanePointer::Consumed,
+            AudioPointer::Commit(action) => LanePointer::Commit(LaneAction::Audio(action)),
+        }
+    }
+
+    pub fn contacts_action(&self, command: ContactsCommand, ws: &mut Workspace) -> RenderResult<bool> {
+        let ui = self.ivars().get().unwrap();
+        let Some(contacts) = ui.contacts.as_ref() else { return Ok(false) };
+        let result = contacts.apply(ui.ruler.get(), command, ws);
+        self.setNeedsDisplay(true);
+        result
+    }
+
+    pub fn contacts_feedback(&self, text: &str) {
+        if let Some(contacts) = self.ivars().get().unwrap().contacts.as_ref() {
+            contacts.feedback(text);
+        }
+    }
+
+    pub fn sync_contacts_mode(&self, ws: &Workspace) {
+        let ui = self.ivars().get().unwrap();
+        if ui.contacts.as_ref().is_some_and(|contacts| contacts.update_mode(ws, ui.ruler.get())) {
+            self.setNeedsDisplay(true);
+        }
     }
 
     pub fn sync_dialogue_mode(&self, ws: &Workspace) {
@@ -207,18 +288,6 @@ impl TimelineView {
         if ui.audio.as_ref().is_some_and(|audio| audio.update_dialogue_mode(ws, ui.ruler.get())) {
             self.setNeedsDisplay(true);
         }
-    }
-
-    pub fn audio_pointer(&self, kind: NSEventType, p: NSPoint) -> AudioPointer {
-        let ui = self.ivars().get().unwrap();
-        ui.audio.as_ref().map_or(AudioPointer::Miss, |audio| {
-            let frame = self.frame();
-            let result = audio.pointer(ui.ruler.get(), kind, p.x - frame.origin.x, p.y - frame.origin.y);
-            if !matches!(result, AudioPointer::Miss) {
-                self.setNeedsDisplay(true);
-            }
-            result
-        })
     }
 
     pub fn audio_action(&self, action: AudioAction, ws: &mut Workspace) -> RenderResult<bool> {
@@ -330,6 +399,9 @@ impl TimelineView {
 
     pub fn sync_lanes(&self, ws: &Workspace) {
         let ui = self.ivars().get().unwrap();
+        if let Some(contacts) = &ui.contacts {
+            contacts.sync(ws, ui.ruler.get());
+        }
         let selected = ws.selected_row();
         if ui.selected.replace(selected).is_none() && selected.is_none() {
             return;
@@ -375,6 +447,9 @@ impl TimelineView {
         if let Some(audio) = &ui.audio {
             audio.paint(self, ruler, dirty);
             fill(TEXT, [x, bottom, 1., ui.playhead_bottom() - bottom]);
+        }
+        if let Some(contacts) = &ui.contacts {
+            contacts.paint(self, ruler);
         }
         for &(i, time, adjusted) in ui.keys.borrow().iter() {
             let (y, w, h, rgb) = if adjusted {
