@@ -2,6 +2,7 @@
 
 mod art;
 pub mod audio_transport;
+pub mod dialogue;
 pub mod graph_playback;
 pub mod graph_stage;
 mod skia;
