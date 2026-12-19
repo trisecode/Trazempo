@@ -59,12 +59,14 @@ if __package__:
     from .cast_v07_art import paint
     from .dialogue_voices import VOICE_FIXTURES
     from .objects_feet import fit_feet
+    from .objects_hands import fit_hands
 else:
     from cartoon import rgba
     from cast_v07 import CAST, FPS, HEIGHT, T6_PROFILES, WIDTH
     from cast_v07_art import paint
     from dialogue_voices import VOICE_FIXTURES
     from objects_feet import fit_feet
+    from objects_hands import fit_hands
 
 RATE = 48_000
 STEP = 2_000                       # audio samples per 24 fps frame
@@ -364,6 +366,30 @@ def _door_prop_view(scene):
     return PropInstance(definition, 'front-door-door', tuple(DOOR_AT))
 
 
+def _fit_cast(scene, actors):
+    fit_feet(scene, actors)
+    fit_hands(scene, actors)
+    # The parcel is in front of the body but behind the two handling sleeves.
+    # Link the original controls and move just the paint: one rig, one glove.
+    for who in ('pip', 'oro'):
+        if who not in actors:
+            continue
+        hand = actors[who].node_id('arm.near.hand')
+        chain = []
+        source = hand
+        while source:
+            chain.append(source)
+            source = scene._nodes[source].get('parent')
+        mount = None
+        for source in reversed(chain):
+            mount = scene.group(f'front-{source}', parent=mount, visual_link=source,
+                                order=2 if mount is None else scene._nodes[source]['order'])
+            if source in chain[:2]:
+                for node in scene._nodes.values():
+                    if node.get('parent') == source and 'shape' in node:
+                        node['parent'] = mount
+
+
 def build_weight_scene(weight):
     """One 8 s stage with just Pip and the box, for the weight comparison."""
     scene = SceneGraph(WIDTH, HEIGHT, duration=8.0, fps=FPS)
@@ -378,7 +404,7 @@ def build_weight_scene(weight):
     box = _box_prop(scene)
     apply_two_hand_carry(scene, pip, box, _PROFILES['short'], times=WEIGHT_PHASES,
                          rest=BOX_REST, place=BOX_REST, lift=LIFT, weight=weight)
-    fit_feet(scene, {'pip': pip})
+    _fit_cast(scene, {'pip': pip})
     return scene
 
 
@@ -449,7 +475,7 @@ def build_showcase(score, timeline, control=False):
     report['sit'] = {key: (list(value) if isinstance(value, tuple) else value)
                      for key, value in sit_plan.items()
                      if key in ('seat', 'floor', 'standing_root', 'seated_root')}
-    fit_feet(scene, actors)
+    _fit_cast(scene, actors)
     return scene, edits, report, actors
 
 

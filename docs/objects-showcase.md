@@ -24,11 +24,16 @@ contact sidecar still verify against their original media digests.
 | 20.8–21.8 s | leg bridge onto the sit helper's standing pose | `_leg_bridge` |
 | 21.8–25.0 s | Pip sinks onto the bench, spent | `sit_and_stand` |
 
-Every helper owns a **disjoint** window; `_Splice.window` merges each helper's
+Helpers own separate motion channels where their time windows overlap. `_Splice.window` merges each helper's
 keys with the scene's existing tracks and asserts that the merged value at the
 window start equals the pre-window pose (hand rotation is exempt: pose changes
-are instant by design). New tracks get a hold key at t=0 so nothing begins
-mid-scene. The camera is one `follow_camera` shot with a 1.5:1 parallax wall
+are instant in the input). New tracks get a hold key at t=0 so nothing begins
+mid-scene. Before camera composition, `objects_feet.fit_feet` replaces the
+ankle tracks with fixed floor plants and mounts the cuffs on solved shins.
+`objects_hands.fit_hands` aligns the gloves with the forearms, lowers Oro's
+elbow on backward reaches, and lowers the apex of Pip's handoff lift along
+with the parcel to avoid an unreachable fold. Linked foreground sleeves keep
+the near gloves visible without duplicating the rig or the parcel. The camera is one `follow_camera` shot with a 1.5:1 parallax wall
 (`apply_parallax`) and dust/shake impact Cues at the table set-down.
 
 Two Spanish lines come from the prepared narration fixtures
@@ -39,7 +44,7 @@ Two Spanish lines come from the prepared narration fixtures
 
 ## Bundle contents
 
-- `project/` — the editable graph, expression edits, dialogue and audio project.
+- `project/` — the editable graph, expression edits, baked lip animation and audio project.
   `project/contacts.json` is the viewer v1 sidecar for the six measured grip
   windows: both carry grips, the door handle, both sides of the shared
   handoff interval, and the table grip. Rows refer to the actor namespaces

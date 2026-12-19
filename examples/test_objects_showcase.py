@@ -414,6 +414,19 @@ class Coverage(unittest.TestCase):
             self.assertLess(order['workbench-bench'], order['pip'])
             self.assertGreater(order['parcel-box'], order['pip'])
 
+    def test_foreground_gloves_share_the_original_arm_and_do_not_duplicate_paint(self):
+        scene, _, _, _ = _build()
+        nodes = {n['id']: n for n in scene.snapshot()['nodes']}
+        for who in ('pip', 'oro'):
+            for role, part in [('near_arm', 'shell'), ('near_hand', 'fist')]:
+                source = f'{who}--{role}'
+                node = nodes[nodes[f'{source}-{part}']['parent']]
+                self.assertEqual(node.get('visual_link'), source)
+                while node.get('parent'):
+                    node = nodes[node['parent']]
+                self.assertGreater(node['order'], nodes['parcel-box']['order'])
+        self.assertEqual(nodes['vela--near_hand-fist']['parent'], 'vela--near_hand')
+
     def test_camera_keeps_crown_and_ground_in_frame(self):
         for frame in range(module.FRAMES):
             (_, y), zoom = module._camera_state(frame / FPS)
