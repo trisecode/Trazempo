@@ -8,6 +8,26 @@ from footwear_v081 import build
 
 
 class FootwearPilotTests(unittest.TestCase):
+    def test_sole_opt_in_changes_only_boot_art_on_both_feet(self):
+        s2, s3 = build(), build(flex=True)
+        old, new = ({n['id']: n for n in scene.snapshot()['nodes']} for scene in (s2, s3))
+        parts = set()
+        for side in ('near', 'far'):
+            boot = f'vela--{side}_boot'
+            for suffix in ('sole', 'welt', 'vela-riding-boot', 'boot-inlay', 'boot-vamp'):
+                part = f'{boot}-{suffix}'
+                parts.add(part)
+                self.assertNotIn('deform', old[part])
+                self.assertIn('deform', new[part])
+                self.assertEqual(old[part]['order'], new[part]['order'])
+        self.assertEqual({n: new[n] for n in old if n not in parts},
+                         {n: old[n] for n in old if n not in parts})
+        self.assertEqual(new.keys() - old.keys(), {f'vela--{side}_boot-sole-{suffix}'
+                         for side in ('near', 'far') for suffix in ('flex', 'driver')})
+        with TemporaryDirectory() as root:
+            project = s3.save(Path(root) / 'flex', validator=os.environ['TRAZEMPO_GRAPH'])
+            self.assertEqual((project / 'graph.json').read_text(), s3.to_json())
+
     def test_fixed_vela_fit_changes_only_footwear_art(self):
         before = build_cast('tall')[0].snapshot()
         scene = build()

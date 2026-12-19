@@ -2,6 +2,8 @@
 
 from trazempo.footwear import fit_footwear
 from trazempo.graph import path, stroke
+from trazempo.reach import SOLE_HEEL, SOLE_TOE
+from trazempo.sole import fit_sole
 
 if __package__:
     from .cast_v07 import build as build_cast
@@ -80,9 +82,23 @@ def _fit(scene, actor, side):
                  lower_trim={f'{boot}-boot-inlay': instep, f'{boot}-boot-vamp': vamp})
 
 
-def build():
-    """Return the editable, effects-free Vela scene without modifying v0.8."""
-    scene, _, actor = build_cast('tall')
+def _articulate(scene, motion, actor, side):
+    role = f'leg.{side}'
+    boot = actor.node_id(f'{role}.boot')
+
+    def plants(mark):
+        return [(c.start, c.end) for c in motion.contacts if c.role == f'{role}.{mark}']
+
+    fit_sole(scene, boot=boot, heel=SOLE_HEEL, toe=SOLE_TOE, ball_x=26,
+             layers=(f'{boot}-{part}' for part in ('sole', 'welt', 'vela-riding-boot', 'boot-inlay', 'boot-vamp')),
+             heel_plants=plants('heel'), toe_plants=plants('toe'))
+
+
+def build(*, flex=False):
+    """Return Vela's fixed scene; opt in to T3 flex with ``flex=True`` (default is T2)."""
+    scene, result, actor = build_cast('tall')
     for side in ('near', 'far'):
         _fit(scene, actor, side)
+        if flex:
+            _articulate(scene, result.motion, actor, side)
     return scene
