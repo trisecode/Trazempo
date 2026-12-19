@@ -1,0 +1,203 @@
+from dataclasses import asdict, replace
+import hashlib
+import json
+from pathlib import Path
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+
+from trazempo.audio_assets import AudioAsset, AudioAssetError, AudioAssetStatus
+from trazempo.audio_assets import check_audio_assets, prepare_audio_asset, relink_audio_asset
+
+
+def synthesize(path, amplitude=2000, frames=8000):
+    pcm = struct.pack(f"<{frames}h", *(
+        amplitude if i % 40 < 20 else -amplitude for i in range(frames)))
+    path.write_bytes(struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", len(pcm) + 36, b"WAVE",
+                                 b"fmt ", 16, 1, 1, 16000, 32000, 2, 16, b"data", len(pcm)) + pcm)
+
+
+class AudioAssetTests(unittest.TestCase):
+    def setUp(self):
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        self.original = self.root / "original click.WAV"
+        synthesize(self.original)
+        self.bundle = self.root / "new audio"
+
+    def prepare(self):
+        return prepare_audio_asset(self.original, self.bundle, asset_id="step--1")
+
+    def assert_canonical(self, path):
+        probe = subprocess.run([
+            "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-f", "wav", "-i", path,
+            "-show_entries", "stream=codec_name,sample_rate,channels,duration_ts", "-of", "json",
+        ], capture_output=True)
+        self.assertEqual((probe.returncode, probe.stderr), (0, b""))
+        self.assertEqual(json.loads(probe.stdout)["streams"], [{
+            "codec_name": "pcm_s16le", "sample_rate": "48000", "channels": 2, "duration_ts": 24000,
+        }])
+
+    def test_wave_becomes_portable_canonical_pcm_without_editing_original(self):
+        original = self.original.read_bytes()
+        asset = self.prepare()
+        data = (self.bundle / asset.prepared_path).read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        self.assertEqual(json.loads(json.dumps(asdict(asset))), {
+            "id": "step--1", "prepared_sha256": digest, "sample_frames": 24000,
+            "source_path": str(self.original), "source_sha256": hashlib.sha256(original).hexdigest(),
+        })
+        self.assertEqual(asset.prepared_path, f"audio-assets/{digest}.wav")
+        self.assert_canonical(self.bundle / asset.prepared_path)
+        samples = struct.unpack("<48000h", data[44:])
+        self.assertEqual(samples[::2], samples[1::2])
+        self.assertTrue(any(samples))
+        self.assertEqual(len(data), 44 + 24000 * 4)
+        self.assertEqual(list(self.bundle.rglob("*.wav")), [self.bundle / asset.prepared_path])
+        self.assertEqual(list(self.bundle.iterdir()), [self.bundle / "audio-assets"])
+        self.assertEqual(self.original.read_bytes(), original)
+        repeated = self.root / "separate bundle"
+        duplicate = prepare_audio_asset(self.original, repeated, asset_id="duplicate")
+        self.assertEqual(duplicate.prepared_path, asset.prepared_path)
+        self.assertEqual((repeated / duplicate.prepared_path).read_bytes(), data)
+        self.assertEqual(check_audio_assets(repeated, [asset]), {asset.id: AudioAssetStatus("ready")})
+
+    def test_real_mp3_decodes_without_copying_tags_or_altering_source(self):
+        mp3 = self.root / "synthetic.mp3"
+        result = subprocess.run([
+            "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-f", "wav",
+            "-i", self.original, "-metadata", "title=fixture tag", "-f", "mp3", mp3,
+        ], capture_output=True)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"", b""))
+        probe = subprocess.run([
+            "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-f", "mp3", "-i", mp3,
+            "-show_entries", "stream=codec_name", "-of", "csv=p=0",
+        ], capture_output=True)
+        self.assertEqual((probe.returncode, probe.stdout, probe.stderr), (0, b"mp3\n", b""))
+        before = mp3.read_bytes()
+        asset = prepare_audio_asset(mp3, self.bundle, asset_id="effect")
+        prepared = self.bundle / asset.prepared_path
+        self.assertEqual(asset.sample_frames, 24000)
+        self.assertNotIn(b"fixture tag", prepared.read_bytes())
+        self.assert_canonical(prepared)
+        self.assertTrue(any(prepared.read_bytes()[44:]))
+        self.assertEqual(mp3.read_bytes(), before)
+        self.assertEqual(check_audio_assets(self.bundle, [asset], check_sources=True),
+                         {asset.id: AudioAssetStatus("ready", "ready")})
+
+    def test_missing_corrupt_and_relinked_media_leave_previous_bundles_alone(self):
+        asset = self.prepare()
+        prepared = self.bundle / asset.prepared_path
+        before = prepared.read_bytes()
+        original = self.original.read_bytes()
+        self.original.unlink()
+        self.assertEqual(check_audio_assets(self.bundle, [asset], check_sources=True),
+                         {asset.id: AudioAssetStatus("ready", "missing")})
+        self.assertEqual(check_audio_assets(self.bundle, [asset]), {asset.id: AudioAssetStatus("ready")})
+        repaired = self.root / "repaired"
+        with self.assertRaises(FileNotFoundError):
+            relink_audio_asset(asset, repaired)
+        self.assertFalse(repaired.exists())
+        self.assertEqual(prepared.read_bytes(), before)
+        prepared.unlink()
+        self.assertEqual(check_audio_assets(self.bundle, [asset], check_sources=True),
+                         {asset.id: AudioAssetStatus("missing", "missing")})
+        corrupted = before[:-1] + bytes((before[-1] ^ 255,))
+        prepared.write_bytes(corrupted)
+        self.original.write_bytes(b"broken original")
+        self.assertEqual(check_audio_assets(self.bundle, [asset], check_sources=True),
+                         {asset.id: AudioAssetStatus("corrupt", "corrupt")})
+        with self.assertRaisesRegex(AudioAssetError, "original audio has changed; pass an explicit replacement"):
+            relink_audio_asset(asset, repaired)
+        self.assertFalse(repaired.exists())
+        self.assertEqual(self.original.read_bytes(), b"broken original")
+        self.original.write_bytes(original)
+        self.assertEqual(relink_audio_asset(asset, repaired), asset)
+        self.assertEqual((repaired / asset.prepared_path).read_bytes(), before)
+        self.assertEqual(prepared.read_bytes(), corrupted)
+
+        replacement = self.root / "replacement.wav"
+        synthesize(replacement, amplitude=4200, frames=4000)
+        replacement_bytes = replacement.read_bytes()
+        relinked = self.root / "relinked"
+        self.original.unlink()
+        new = relink_audio_asset(asset, relinked, source=replacement)
+        self.assertEqual((new.id, new.sample_frames, new.source_path), (asset.id, 12000, str(replacement)))
+        self.assertNotEqual(new.prepared_path, asset.prepared_path)
+        self.assertEqual(check_audio_assets(relinked, [new], check_sources=True),
+                         {asset.id: AudioAssetStatus("ready", "ready")})
+        self.assertEqual((repaired / asset.prepared_path).read_bytes(), before)
+        self.assertEqual(prepared.read_bytes(), corrupted)
+        self.assertFalse(self.original.exists())
+        self.assertEqual(replacement.read_bytes(), replacement_bytes)
+
+    def test_invalid_inputs_never_publish_or_replace_anything(self):
+        asset = self.prepare()
+        before = (self.bundle / asset.prepared_path).read_bytes()
+        invalid = self.root / "invalid.wav"
+        invalid.write_bytes(b"#EXTM3U\nfile:///does-not-exist.wav\n")
+        truncated = self.root / "truncated.wav"
+        truncated.write_bytes(self.original.read_bytes()[:-100])
+        empty = self.root / "empty.wav"
+        synthesize(empty, frames=0)
+        wrong = self.root / "wave disguised.mp3"
+        wrong.write_bytes(self.original.read_bytes())
+        untouched = self.root / "untouched"
+        for source, error, msg in [
+            ("https://example.invalid/a.wav", ValueError, "audio source must be a local WAV or MP3 path"),
+            ("file:///tmp/a.wav", ValueError, "audio source must be a local WAV or MP3 path"),
+            ("../a.wav", ValueError, "audio source must be a local WAV or MP3 path"),
+            (self.root / "a.flac", ValueError, "audio source must be a local WAV or MP3 path"),
+            (self.root / "missing.wav", FileNotFoundError, "missing.wav"),
+            (invalid, AudioAssetError, "FFmpeg could not decode WAV"),
+            (truncated, AudioAssetError, "FFmpeg could not decode WAV"),
+            (empty, AudioAssetError, "invalid prepared WAV"),
+            (wrong, AudioAssetError, "FFmpeg could not decode MP3"),
+        ]:
+            with self.subTest(source=source):
+                listed = set(self.root.iterdir())
+                with self.assertRaisesRegex(error, msg):
+                    relink_audio_asset(asset, untouched, source=source)
+                self.assertEqual(set(self.root.iterdir()), listed)
+                self.assertEqual((self.bundle / asset.prepared_path).read_bytes(), before)
+        with self.assertRaises(FileExistsError):
+            prepare_audio_asset(self.original, self.bundle, asset_id="same")
+        self.assertEqual((self.bundle / asset.prepared_path).read_bytes(), before)
+
+    def test_record_validation_and_checks_reject_traversal_bad_lengths_and_symlinks(self):
+        for bad_id in ("../step", "", "é", "x" * 65, "step/2"):
+            with self.subTest(bad_id=bad_id), self.assertRaisesRegex(ValueError, "invalid audio asset id"):
+                prepare_audio_asset(self.original, self.bundle, asset_id=bad_id)
+        self.assertFalse(self.bundle.exists())
+        asset = self.prepare()
+        for updates in ({"prepared_sha256": "../a"}, {"source_sha256": "x" * 64},
+                        {"sample_frames": True}, {"sample_frames": 0}, {"sample_frames": 1073741815},
+                        {"source_path": "relative.wav"}):
+            with self.subTest(updates=updates), self.assertRaises(ValueError):
+                AudioAsset(**dict(asdict(asset), **updates))
+        with self.assertRaisesRegex(ValueError, "duplicate audio asset id 'step--1'"):
+            check_audio_assets(self.bundle, [asset, asset])
+        self.assertEqual(check_audio_assets(self.bundle, [replace(asset, sample_frames=asset.sample_frames + 1)]),
+                         {asset.id: AudioAssetStatus("corrupt")})
+        prepared = self.bundle / asset.prepared_path
+        outside = self.root / "outside.wav"
+        prepared.rename(outside)
+        prepared.symlink_to(outside)
+        self.assertEqual(check_audio_assets(self.bundle, [asset]), {asset.id: AudioAssetStatus("corrupt")})
+        linked = self.root / "linked bundle"
+        linked.mkdir()
+        (linked / "audio-assets").symlink_to(prepared.parent, target_is_directory=True)
+        self.assertEqual(check_audio_assets(linked, [asset]), {asset.id: AudioAssetStatus("corrupt")})
+
+    def test_legacy_project_needs_no_audio_files_or_manifest(self):
+        legacy = self.root / "legacy"
+        legacy.mkdir()
+        graph = legacy / "graph.json"
+        graph.write_bytes(b'{"version":3,"canvas":{"width":10,"height":10},"duration":1,"fps":24,"nodes":[]}\n')
+        before = graph.read_bytes()
+        self.assertEqual(check_audio_assets(legacy), {})
+        self.assertEqual(check_audio_assets(legacy, None, check_sources=True), {})
+        self.assertEqual(list(legacy.iterdir()), [graph])
+        self.assertEqual(graph.read_bytes(), before)
