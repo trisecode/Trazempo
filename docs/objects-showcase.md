@@ -9,8 +9,9 @@ renders, encodes, measures every target and publishes an exclusive bundle:
     python3 -B examples/objects_showcase.py exports/trazempo-v011
 
 Re-running against a finished bundle verifies its digests instead of
-rewriting anything (`delivery verified: …`); an occupied directory that is
-not a verified delivery is refused with `FileExistsError`.
+rewriting anything (`delivery verified: …`); an occupied directory without
+a manifest is refused with `FileExistsError`. Legacy bundles without a
+contact sidecar still verify against their original media digests.
 
 ## The shot
 
@@ -39,6 +40,11 @@ Two Spanish lines come from the prepared narration fixtures
 ## Bundle contents
 
 - `project/` — the editable graph, expression edits, dialogue and audio project.
+  `project/contacts.json` is the viewer v1 sidecar for the six measured grip
+  windows: both carry grips, the door handle, both sides of the shared
+  handoff interval, and the table grip. Rows refer to the actor namespaces
+  `pip`, `vela`, and `oro` and prop roots `parcel-box` and `front-door-door`.
+  Each row starts generated, with zero manual offset.
 - `take.mp4` — H.264 1080p24 + AAC 48 kHz stereo, exact PTS/durations.
 - `weight-compare.mp4` — the 8 s carry rendered light|heavy side by side.
 - `slow-details.mp4` — the four detail windows (120–150, 218–247, 338–380,
@@ -51,7 +57,14 @@ Two Spanish lines come from the prepared narration fixtures
 
 - **Contacts** — for each grip window the expected shoulder-local wrist target
   is re-derived from the merged prop path (including the door's rotation) and
-  compared with the keyed target: worst **0.695 px** (target ≤ 1).
+  compared with the keyed target: worst **0.695 px** (target ≤ 1). This is a
+  target comparison, not a measurement of the solved wrist or drawn hand.
+  The sidecar's advisory `reach_margin` samples both target paths at 24 fps,
+  the exact interval endpoints, and authored wrist keys. The arm's graph
+  lengths and elbow limits give a minimum and maximum reachable radius;
+  the smallest clearance to either radius is converted to world pixels and
+  floored at zero. Zero means no positive correction budget at some sample.
+  This is not a continuous or three-dimensional reach guarantee.
 - **Support** — the box root must hold the bench/lift-apex/table heights at
   seven checkpoint frames.
 - **Splice boundaries** — merged tracks agree exactly at every window start
@@ -79,8 +92,10 @@ Two Spanish lines come from the prepared narration fixtures
 covers build determinism (showcase and weight scenes), the t=0 hold rule,
 splice boundary agreement and refusals, hand-rotation exemption, the contact
 tolerance and support checkpoints against a real build, overwrite refusals,
-redelivery digest verification, and the metrics schema gate (`validate_metrics`
-rejects a manifest missing any published key, row field or output digest).
+a render-free editable delivery with the real graph, sidecar mappings and
+reach budgets, redelivery digest verification, and the metrics schema gate
+(`validate_metrics` rejects a manifest missing a published key, row field,
+or required output digest).
 
 ## Pipeline notes
 
@@ -89,5 +104,5 @@ rejects a manifest missing any published key, row field or output digest).
   each encode stage runs sequentially — no simultaneous pipe fan-out.
 - Downscale chains end in `format=rgba` so rawvideo taps keep a stable frame
   size on every ffmpeg version.
-- `publish()` refuses an existing output; `metrics.json` digests the media
-  outputs, and a re-run verifies them.
+- `publish()` refuses an existing output; version 2 of `metrics.json` digests
+  the media outputs and `project/contacts.json`, and a re-run verifies them.

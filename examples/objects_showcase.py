@@ -11,10 +11,10 @@ handoff helpers inside disjoint helper windows, a Camera2D follow shot with
 a parallax wall and impact Cues, and two short Spanish lines voiced from
 the prepared narration fragments with a corrected dialogue score.
 
-Writes an exclusive export bundle: the project, the full-fidelity take, a
-light/heavy weight comparison, a slow detail cut, a poster frame, an honest
-metrics manifest and a README. Re-running against a finished bundle
-verifies its digests instead of rewriting anything.
+Writes an exclusive export bundle: the editable project with generated grip
+contacts, the full-fidelity take, a light/heavy weight comparison, a slow
+detail cut, a poster frame, a metrics manifest and a README. Re-running
+against a finished bundle verifies its digests instead of rewriting anything.
 """
 
 import argparse
@@ -49,7 +49,7 @@ from trazempo.graph import GraphError, SceneGraph, rect
 from trazempo.handoff import hand_over
 from trazempo.manipulation import pick_and_place, sample_keys
 from trazempo.props import PropDefinition, PropInstance
-from trazempo.rig import profile_character
+from trazempo.rig import _radius as _elbow_radius, profile_character
 from trazempo.seats import SOLE_DROP, sit_and_stand, stand_x_for
 from trazempo.weight import apply_two_hand_carry
 
@@ -170,7 +170,9 @@ POSTER = 'poster.jpg'
 METRICS = 'metrics.json'
 README = 'README.md'
 PROJECT_DIR = 'project'
-BUNDLE_OUTPUTS = (PROJECT_DIR, TAKE, WEIGHT_TAKE, SLOW_TAKE, POSTER, METRICS, README)
+CONTACTS = f'{PROJECT_DIR}/contacts.json'
+_LEGACY_OUTPUTS = (PROJECT_DIR, TAKE, WEIGHT_TAKE, SLOW_TAKE, POSTER, METRICS, README)
+BUNDLE_OUTPUTS = (*_LEGACY_OUTPUTS, CONTACTS)
 
 TAP_WIDTH, TAP_HEIGHT = 960, 540
 TAP_SCALE = 2                      # native 1920x1080 downsampled 2x per axis
@@ -671,6 +673,19 @@ def _wrist_target(tracks, actor, side, t):
     return (_sample(tracks, node_id, 'x', t), _sample(tracks, node_id, 'y', t))
 
 
+def _contact_targets(tracks, actor, who, side, prop, grip, lean, hip, t):
+    rx, ry, scale = _root_state(tracks, actor, t)
+    angle = _sample(tracks, prop.root_id, 'rotation', t, 0.0) or 0.0
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    gx, gy = prop.grips[grip]
+    grip_world = (_sample(tracks, prop.root_id, 'x', t) + gx * c - gy * s,
+                  _sample(tracks, prop.root_id, 'y', t) + gx * s + gy * c)
+    expected = _target_from_world(
+        grip_world, (rx, ry), scale, _shoulder_local(_PROFILES[_WHO_BODY[who]], side),
+        lean(t) if callable(lean) else lean, hip(t) if callable(hip) else hip)
+    return expected, _wrist_target(tracks, actor, side, t), scale
+
+
 def contact_report(tracks, actors, windows, *, tolerance=1.0):
     """Verify wrist-to-grip contact against the merged prop path.
 
@@ -687,18 +702,8 @@ def contact_report(tracks, actors, windows, *, tolerance=1.0):
         steps = max(2, int((t1 - t0) * FPS))
         for i in range(steps + 1):
             t = t0 + (t1 - t0) * i / steps
-            rx, ry, scale = _root_state(tracks, actor, t)
-            angle = _sample(tracks, prop.root_id, 'rotation', t, 0.0) or 0.0
-            c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
-            grip_local = prop.grips[grip]
-            grip_world = (_sample(tracks, prop.root_id, 'x', t)
-                          + grip_local[0] * c - grip_local[1] * s,
-                          _sample(tracks, prop.root_id, 'y', t)
-                          + grip_local[0] * s + grip_local[1] * c)
-            expected = _target_from_world(
-                grip_world, (rx, ry), scale, _shoulder_local(_PROFILES[_WHO_BODY[who]], side),
-                lean(t) if callable(lean) else lean, hip(t) if callable(hip) else hip)
-            actual = _wrist_target(tracks, actor, side, t)
+            expected, actual, scale = _contact_targets(
+                tracks, actor, who, side, prop, grip, lean, hip, t)
             worst = max(worst, math.hypot(actual[0] - expected[0],
                                           actual[1] - expected[1]) * scale)
         rows.append(dict(window=label, actor=who, grip=grip,
@@ -756,6 +761,32 @@ def _contact_windows(tracks, actors):
         ('table-grip', 'oro', 'near', box, 'right', _P_TIMES['grip'], _P_TIMES['release'],
          0.0, 0.0),
     ]
+
+
+def _contacts_document(scene, tracks, actors, windows):
+    """Viewer v1 sidecar: generated wrist contacts and sampled IK clearance."""
+    nodes = {node['id']: node for node in scene.snapshot()['nodes']}
+    rows = []
+    for label, who, side, prop, grip, t0, t1, lean, hip in windows:
+        actor = actors[who]
+        arm_id = actor.node_id(f'arm.{side}.target')
+        arm = nodes[arm_id]['arm']
+        inner, outer = (_elbow_radius(arm['lengths'], angle) for angle in arm['joint_limits'])
+        # Include exact contact boundaries and wrist keys in addition to the
+        # scene-clock frames so that off-frame authored beats count as well.
+        samples = {t0, t1, *(f / scene.fps for f in
+                             range(math.ceil(t0 * scene.fps), math.floor(t1 * scene.fps) + 1))}
+        samples.update(t for axis in 'xy' for t, _, _ in tracks[arm_id][axis] if t0 <= t <= t1)
+        margin = math.inf
+        for t in samples:
+            expected, actual, scale = _contact_targets(
+                tracks, actor, who, side, prop, grip, lean, hip, t)
+            for wrist in (expected, actual):
+                distance = math.hypot(wrist[0] - arm['shoulder'][0], wrist[1] - arm['shoulder'][1])
+                margin = min(margin, scale * min(distance - inner, outer - distance))
+        rows.append(dict(id=label, actor_id=actor.root_id, hand=side, prop_id=prop.root_id,
+                         grip=grip, t0=t0, t1=t1, offset=[0, 0], reach_margin=max(0.0, margin)))
+    return dict(version=1, contacts=rows)
 
 
 # -------------------------------------------------------------- measurement
@@ -1309,8 +1340,15 @@ def _write_json(path, data):
 def _already_delivered(output):
     """Re-verify a finished bundle instead of rewriting it."""
     metrics = json.loads((output / METRICS).read_text())
+    version = metrics.get('version', 1)
+    outputs = _LEGACY_OUTPUTS
+    if version != 1 or CONTACTS in metrics.get('outputs', {}) or (output / CONTACTS).exists():
+        validate_metrics(metrics)
+        if version != 2:
+            raise ValueError('metrics version 2 is required for a bundle with contacts.json')
+        outputs = BUNDLE_OUTPUTS
     rows = {}
-    for name in BUNDLE_OUTPUTS:
+    for name in outputs:
         path = output / name
         if not path.exists():
             raise FileNotFoundError(f'{output}: delivered bundle is missing {name}')
@@ -1360,7 +1398,8 @@ corrected dialogue score. The camera is one Camera2D follow shot with a
 
 ## Contents
 
-- `project/` — the editable graph, expression edits, dialogue and audio project.
+- `project/` — editable graph, expression edits, dialogue and audio, with
+  `{CONTACTS}` for the six generated grip contacts and their sampled reach margins.
 - `{TAKE}` — the full-fidelity take (H.264 1080p24 + AAC 48 kHz stereo).
 - `{WEIGHT_TAKE}` — the same 8 s carry rendered with the light profile (left)
   and the heavy profile (right), side by side.
@@ -1386,8 +1425,8 @@ corrected dialogue score. The camera is one Camera2D follow shot with a
     python3 -B -m unittest examples.test_objects_showcase
     python3 -B examples/objects_showcase.py exports/trazempo-v011   # re-verifies
 
-Re-running against this bundle checks the metrics digests and exits
-without rewriting anything.
+Re-running against this bundle checks the media and contact sidecar digests
+and exits without rewriting anything.
 """
 
 
@@ -1408,7 +1447,8 @@ _METRIC_TOP_KEYS = ('version', 'story', 'duration_s', 'fps', 'frames', 'width',
                     'height', 'mix_pcm_stats', 'build', 'camera', 'score', 'audio',
                     'contacts', 'support', 'mouth', 'closures', 'waveform', 'clock',
                     'fidelity', 'weight', 'slow', 'outputs', 'method')
-_METRIC_DIGESTED = (TAKE, WEIGHT_TAKE, SLOW_TAKE, POSTER)
+_LEGACY_DIGESTED = (TAKE, WEIGHT_TAKE, SLOW_TAKE, POSTER)
+_METRIC_DIGESTED = (*_LEGACY_DIGESTED, CONTACTS)
 
 
 def validate_metrics(metrics):
@@ -1416,14 +1456,16 @@ def validate_metrics(metrics):
     missing = [key for key in _METRIC_TOP_KEYS if key not in metrics]
     if missing:
         raise ValueError(f'metrics missing top-level keys: {missing}')
-    if metrics['version'] != 1:
-        raise ValueError(f"metrics version {metrics['version']!r} != 1")
+    version = metrics['version']
+    if version not in (1, 2):
+        raise ValueError(f'unsupported metrics version {version!r}')
     for section, fields in _METRIC_ROW_FIELDS.items():
         for index, row in enumerate(metrics[section]):
             absent = [field for field in fields if field not in row]
             if absent:
                 raise ValueError(f'metrics {section}[{index}] missing fields: {absent}')
-    for name in _METRIC_DIGESTED:
+    digested = _LEGACY_DIGESTED if version == 1 else _METRIC_DIGESTED
+    for name in digested:
         digest = metrics['outputs'].get(name)
         if not isinstance(digest, str) or len(digest) != 64:
             raise ValueError(f'metrics outputs missing a sha256 digest for {name}')
@@ -1460,6 +1502,7 @@ def export(output):
         # The merged scene is final once the helper windows have run: sample its
         # tracks once, before anything downstream needs them.
         tracks = _seconds_tracks(scene)
+        windows = _contact_windows(tracks, actors)
         camera, camera_report = _camera()
         composed = compose(scene, camera)
         composed_control = compose(control_scene, camera)
@@ -1473,6 +1516,7 @@ def export(output):
         project = write_audio_project(base, staged / PROJECT_DIR, timeline=timeline,
                                       prepared_from=_prepared_from(scratch, bundles),
                                       scene=composed, validator=validator)
+        _write_json(staged / CONTACTS, _contacts_document(scene, tracks, actors, windows))
         control_project = write_audio_project(
             control_base, scratch / 'control-project', timeline=timeline,
             prepared_from=_prepared_from(scratch, bundles), scene=composed_control,
@@ -1500,10 +1544,10 @@ def export(output):
         _encode_poster(poster_path, staged / POSTER, scratch)
         weight_rows = _weight_takes(scratch, staged / WEIGHT_TAKE)
         slow_rows = _encode_slow(window_paths, staged / SLOW_TAKE, scratch)
-        contacts = contact_report(tracks, actors, _contact_windows(tracks, actors))
+        contacts = contact_report(tracks, actors, windows)
         support = _support_report(tracks, _box_prop_view(scene), _support_checkpoints())
         metrics = dict(
-            version=1, story='La última entrega: Pip heaves the heavy box off the bench, '
+            version=2, story='La última entrega: Pip heaves the heavy box off the bench, '
                              'Vela opens the door, Pip hands it to Oro through one shared '
                              'grip, Oro squares it on the table, Pip sits down exhausted.',
             duration_s=DURATION, fps=FPS, frames=FRAMES, width=WIDTH, height=HEIGHT,
@@ -1512,13 +1556,14 @@ def export(output):
             contacts=contacts, support=support, mouth=mouth, closures=closures,
             waveform=waveform, clock=clock, fidelity=psnr,
             weight=weight_rows, slow=slow_rows,
-            outputs={name: _digest(staged / name)
-                     for name in (TAKE, WEIGHT_TAKE, SLOW_TAKE, POSTER)},
+            outputs={name: _digest(staged / name) for name in _METRIC_DIGESTED},
             method=dict(
                 splice='Each helper owns a disjoint window; merged tracks must agree exactly '
                        'at every boundary except instant hand-pose changes.',
-                contacts='Wrist targets re-derived from the merged box path must match the '
-                         'keyed targets within one world pixel across each grip window.',
+                contacts='Wrist targets re-derived from the merged prop path must match the '
+                         'keyed targets within one world pixel across each grip window. '
+                         'The editable sidecar records the smallest sampled world-pixel '
+                         'clearance of both targets to either elbow reach limit, floored at zero.',
                 mouth='Per-actor ROI SAD against a forced-MBP control take rendered with '
                       'identical camera, audio and expressions; the mask is the union of '
                       'pixels where the native take ever differs from the control; closed '
@@ -1544,7 +1589,8 @@ def export(output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('output', type=Path)
+    parser.add_argument('output', type=Path,
+                        help='new bundle with editable contacts, or a finished bundle to verify')
     args = parser.parse_args()
     try:
         export(args.output)

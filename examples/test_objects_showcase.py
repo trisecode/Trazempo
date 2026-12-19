@@ -1,10 +1,14 @@
 """Behavioral contracts for the v0.11 T9 showcase builder and delivery."""
 
+import io
 import json
+import math
 import tempfile
 import unittest
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from hashlib import sha256
 from pathlib import Path
+from unittest.mock import patch
 
 if __package__:
     from . import objects_showcase as module
@@ -136,6 +140,114 @@ class ContactTolerance(unittest.TestCase):
                 self.assertTrue(row['holds'], f"frame {row['frame']}: gap {row['gap']}")
 
 
+class EditableDelivery(unittest.TestCase):
+    def test_export_publishes_six_measured_contacts_with_the_editable_graph(self):
+        # Use the real builder, graph validator, audio project writer and publisher.
+        # Stub all media operations; no rendering, encoding, or audio fixtures.
+        def encode(path):
+            path.write_bytes(b'media stub')
+            return {}
+
+        with tempfile.TemporaryDirectory() as scratch:
+            output = Path(scratch) / 'showcase'
+            with ExitStack() as stack:
+                stdout = stack.enter_context(redirect_stdout(io.StringIO()))
+                stderr = stack.enter_context(redirect_stderr(io.StringIO()))
+                for name, value in {
+                    '_score': (module.Dialogue(), []), '_timeline': (_empty_timeline(), []),
+                    '_render_mix': (b'', {}), '_render_control_tap': None, '_decode_tap': None,
+                    '_mouth_measurement': None, '_closure_measurement': [],
+                    '_waveform_check': _synthetic_metrics()['waveform'],
+                    '_clock_check': _synthetic_metrics()['clock'],
+                    '_psnr_report': _synthetic_metrics()['fidelity'],
+                }.items():
+                    stack.enter_context(patch.object(module, name, return_value=value))
+
+                def take(_project, _wav, path, _scratch):
+                    encode(path)
+                    return {}, None, None
+
+                for name, impl in {
+                    '_encode_take': take, '_encode_poster': lambda _, path, _scratch: encode(path),
+                    '_weight_takes': lambda _, path: encode(path),
+                    '_encode_slow': lambda _, path, _scratch: encode(path),
+                }.items():
+                    stack.enter_context(patch.object(module, name, side_effect=impl))
+                metrics = module.export(output)
+
+            relative = 'project/contacts.json'
+            self.assertEqual(stderr.getvalue(), '')
+            self.assertIn(relative, stdout.getvalue())
+            document = json.loads((output / relative).read_bytes())
+            self.assertEqual(set(document), {'version', 'contacts'})
+            self.assertEqual(document['version'], 1)
+            self.assertEqual(metrics['outputs'][relative],
+                             sha256((output / relative).read_bytes()).hexdigest())
+            self.assertEqual(json.loads((output / 'metrics.json').read_text())['outputs'],
+                             metrics['outputs'])
+
+            graph = json.loads((output / 'project/graph.json').read_text())
+            nodes = {node['id']: node for node in graph['nodes']}
+            expected = [
+                ('carry-grip', 'pip', 'near', 'parcel-box', 'right', 1.4, 7.3),
+                ('carry-grip-far', 'pip', 'far', 'parcel-box', 'left', 1.4, 7.3),
+                ('door-handle', 'vela', 'near', 'front-door-door', 'handle', 9.2, 10.6),
+                ('handoff-giver', 'pip', 'near', 'parcel-box', 'left', 14.2, 15.2),
+                ('handoff-receiver', 'oro', 'near', 'parcel-box', 'right', 14.2, 15.2),
+                ('table-grip', 'oro', 'near', 'parcel-box', 'right', 19.4, 21.0),
+            ]
+            self.assertEqual(len(document['contacts']), len(expected))
+            for row, (id_, actor, hand, prop, grip, t0, t1) in zip(document['contacts'], expected):
+                with self.subTest(id=id_):
+                    self.assertEqual(set(row), {'id', 'actor_id', 'hand', 'prop_id', 'grip',
+                                                't0', 't1', 'offset', 'reach_margin'})
+                    self.assertEqual((row['id'], row['actor_id'], row['hand'], row['prop_id'],
+                                      row['grip'], row['offset']), (id_, actor, hand, prop, grip, [0, 0]))
+                    self.assertAlmostEqual(row['t0'], t0)
+                    self.assertAlmostEqual(row['t1'], t1)
+                    self.assertIn(actor, nodes)
+                    self.assertIn(prop, nodes)
+                    arm = nodes[f'{actor}--{hand}_arm']
+                    lengths = arm['arm']['lengths']
+                    radii = [math.sqrt(lengths[0] ** 2 + lengths[1] ** 2
+                                       - 2 * math.prod(lengths) * math.cos(math.radians(a)))
+                             for a in arm['arm']['joint_limits']]
+                    def sample(node, channel, t):
+                        keys = nodes[node].get('motion', {}).get(channel)
+                        return module.sample_keys(keys, t / graph['duration']) if keys else 0.0
+
+                    def rotate(point, angle):
+                        theta = math.radians(angle)
+                        return complex(*point) * complex(math.cos(theta), math.sin(theta))
+
+                    def xy(node, t):
+                        return tuple(sample(node, axis, t) for axis in 'xy')
+
+                    # Reconstruct the prop grip and shoulder in world space
+                    # from the delivered graph, without using the exporter math.
+                    handle = f'{prop}-handle' + (f'-{grip}' if grip != 'handle' else '')
+                    geometry = nodes[handle]['shape']['geometry']
+                    local = [a + b / 2 for a, b in zip(geometry['origin'], geometry['size'])]
+                    hip, torso, shoulder = (f'{actor}--hip', f'{actor}--torso',
+                                            f'{actor}--{hand}_shoulder')
+                    samples = [t0, t1, *(f / FPS for f in range(math.ceil(t0 * FPS),
+                                                                math.floor(t1 * FPS) + 1))]
+                    for axis in 'xy':
+                        samples.extend(t for phase, _, _ in arm['motion'][axis]
+                                       if t0 <= (t := phase * graph['duration']) <= t1)
+                    clearance = math.inf
+                    for t in samples:
+                        scale = sample(actor, 'scale', t)
+                        world_grip = complex(*xy(prop, t)) + rotate(local, sample(prop, 'rotation', t))
+                        world_shoulder = complex(*xy(actor, t)) + scale * (
+                            complex(*xy(hip, t)) + rotate(xy(shoulder, t), sample(torso, 'rotation', t)))
+                        for distance in (abs(world_grip - world_shoulder), math.hypot(*xy(arm['id'], t)) * scale):
+                            inner, outer = (r * scale for r in radii)
+                            clearance = min(clearance, distance - inner, outer - distance)
+                    self.assertAlmostEqual(row['reach_margin'], max(0.0, clearance), places=6)
+            self.assertGreater(max(row['reach_margin'] for row in document['contacts']), 1.0)
+
+
 class RefuseOverwrite(unittest.TestCase):
     def test_export_refuses_an_existing_output_and_writes_nothing(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -166,7 +278,7 @@ class RefuseOverwrite(unittest.TestCase):
             for name in (module.WEIGHT_TAKE, module.SLOW_TAKE, module.POSTER, module.README):
                 (output / name).write_bytes(b'x')
             (output / module.METRICS).write_text(json.dumps(
-                {'outputs': {module.TAKE: sha256(b'frames').hexdigest()}}))
+                {'version': 1, 'outputs': {module.TAKE: sha256(b'frames').hexdigest()}}))
             rows = module._already_delivered(output)[1]
             self.assertEqual(rows[module.TAKE], 'matches')
             self.assertEqual(rows[module.WEIGHT_TAKE], 'present')
@@ -182,11 +294,49 @@ class RefuseOverwrite(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 module._already_delivered(output)
 
+    def test_redelivery_verifies_contact_bytes_and_leaves_the_bundle_untouched(self):
+        relative = 'project/contacts.json'
+        with tempfile.TemporaryDirectory() as scratch:
+            output = Path(scratch) / 'bundle'
+            (output / 'project').mkdir(parents=True)
+            metrics = _synthetic_metrics()
+            for name in (module.TAKE, module.WEIGHT_TAKE, module.SLOW_TAKE, module.POSTER,
+                         module.README):
+                (output / name).write_bytes(b'x')
+                if name != module.README:
+                    metrics['outputs'][name] = sha256(b'x').hexdigest()
+            sidecar = output / relative
+            manifest = output / module.METRICS
+            contacts = b'{"version":1,"contacts":[]}\n'
+            metrics['outputs'][relative] = sha256(contacts).hexdigest()
+
+            def verify(message, error=None):
+                manifest.write_text(json.dumps(metrics))
+                before = {p: p.read_bytes() for p in output.glob('**/*') if p.is_file()}
+                with redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()) as stderr:
+                    if error:
+                        with self.assertRaisesRegex(error, message):
+                            module.export(output)
+                        self.assertEqual(stdout.getvalue(), '')
+                    else:
+                        self.assertEqual(module.export(output), metrics)
+                        self.assertIn(message, stdout.getvalue())
+                self.assertEqual(stderr.getvalue(), '')
+                self.assertEqual({p: p.read_bytes() for p in output.glob('**/*') if p.is_file()}, before)
+
+            verify(relative, FileNotFoundError)
+            sidecar.write_bytes(contacts)
+            verify(f'{relative} matches')
+            sidecar.write_bytes(b'tampered')
+            verify(relative, ValueError)
+            del metrics['outputs'][relative]
+            verify(relative, ValueError)
+
 
 def _synthetic_metrics():
     metrics = {key: {} for key in module._METRIC_TOP_KEYS}
     metrics.update(
-        version=1, story='synthetic', duration_s=25.0, fps=FPS, frames=600,
+        version=2, story='synthetic', duration_s=25.0, fps=FPS, frames=600,
         width=WIDTH, height=HEIGHT,
         contacts=[dict(zip(module._METRIC_ROW_FIELDS['contacts'],
                            ('carry-grip', 'pip', 'right', 34, 173, 0.25, True)))],
@@ -207,6 +357,12 @@ class MetricsSchema(unittest.TestCase):
         metrics = _synthetic_metrics()
         self.assertIs(module.validate_metrics(metrics), metrics)
 
+    def test_legacy_manifest_does_not_require_contacts_digest(self):
+        metrics = _synthetic_metrics()
+        metrics['version'] = 1
+        del metrics['outputs']['project/contacts.json']
+        self.assertIs(module.validate_metrics(metrics), metrics)
+
     def test_missing_top_level_key_is_refused(self):
         metrics = _synthetic_metrics()
         del metrics['fidelity']
@@ -225,6 +381,12 @@ class MetricsSchema(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, module.SLOW_TAKE):
             module.validate_metrics(metrics)
 
+    def test_missing_contacts_digest_is_refused(self):
+        metrics = _synthetic_metrics()
+        metrics['outputs'].pop('project/contacts.json', None)
+        with self.assertRaisesRegex(ValueError, 'project/contacts.json'):
+            module.validate_metrics(metrics)
+
     def test_non_boolean_clock_flag_is_refused(self):
         metrics = _synthetic_metrics()
         metrics['clock']['video']['all_pts_and_durations_exact'] = 'yes'
@@ -236,7 +398,7 @@ class MetricsSchema(unittest.TestCase):
         for fragment in ('worst 0.250 px', '34.0 dB', '0 samples',
                          'True', module.TAKE,
                          module.WEIGHT_TAKE, module.SLOW_TAKE, module.POSTER,
-                         module.PROJECT_DIR):
+                         'project/contacts.json'):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, text)
 
