@@ -1,6 +1,7 @@
 #![cfg(feature = "persistence")]
 
 use serde_json::json;
+use std::collections::BTreeSet;
 use trazempo_pose::{
     graph::{DialogueClip, Graph},
     timeline::Curve::{EaseInOut, Hold},
@@ -75,6 +76,23 @@ fn rebakes_only_one_actors_base_opacity_and_matches_t6() {
     assert_eq!(opacity(&rest, "pip_viseme--legacy", 0), 1.);
     assert_eq!(opacity(&rest, "pip_expr", 24_000), 0.6);
     assert_eq!(opacity(&baked, "pip_viseme--legacy", 0), 0.);
+}
+
+#[test]
+fn protected_f_survives_jitter_and_holds_without_anticipation() {
+    let original = scene();
+    let clips = [DialogueClip {
+        timeline: 0..9_000,
+        keys: &[(4_000, "A"), (6_000, "F"), (7_500, "A")],
+    }];
+    let baked = original.with_dialogue_protected("pip", &clips, &BTreeSet::from([6_000])).unwrap();
+    assert_eq!(opacity(&baked, "pip_viseme--F", 6_000), 1.);
+    assert_eq!(opacity(&baked, "pip_viseme--F", 5_999), 0.);
+    assert_eq!(opacity(&baked, "pip_viseme--F", 7_499), 1.);
+    assert_eq!(opacity(&baked, "pip_viseme--F", 7_500), 0.);
+    let automatic = original.with_dialogue("pip", &clips).unwrap();
+    assert_eq!(opacity(&automatic, "pip_viseme--F", 6_000), 0.);
+    assert_eq!(opacity(&original, "pip_viseme--F", 6_000), 0.4);
 }
 
 #[test]

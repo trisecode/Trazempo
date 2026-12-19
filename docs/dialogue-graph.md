@@ -26,6 +26,11 @@ T6's open-mouth easing, jitter suppression and exact `rest`/`MBP` holds. A
 rest-only score can leave an actor without artwork alone. Other nodes,
 non-opacity channels, and exact `graph-edits.json` bytes stay intact.
 
+For an edited score, call `graph.with_dialogue_protected(root_id, &clips,
+&protected_samples)`. Collect the timeline samples of all visible marks whose
+`manual` or `locked` flag is set into a `BTreeSet<u64>`. Matching keys hold
+exactly: jitter cannot remove them, and easing cannot enter or leave them.
+
 The engine rejects out-of-scene or empty clip ranges, invalid artwork,
 malformed keys, more than 128 clips or 4,096 marks per call, and a compiled
 score beyond the graph limit of 256 keys per channel. Neither API writes

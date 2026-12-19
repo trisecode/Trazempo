@@ -3,7 +3,11 @@ use crate::{
     audio_mix::SAMPLE_RATE,
     timeline::{Channel, Curve, Key},
 };
-use std::{collections::BTreeMap, ops::Range, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::Range,
+    sync::Arc,
+};
 
 const VISEMES: [&str; 8] = ["rest", "MBP", "F", "A", "EI", "O", "U", "L"];
 const MAX_CLIPS: usize = 128;
@@ -21,10 +25,21 @@ impl Graph {
     /// opacity changes; authored transforms, additive edits and the receiver
     /// remain intact. A rest-only score needs no artwork and writes no files.
     pub fn with_dialogue(&self, root: &str, clips: &[DialogueClip<'_>]) -> Result<Self, GraphError> {
+        self.with_dialogue_protected(root, clips, &BTreeSet::new())
+    }
+
+    /// Re-key dialogue, treating marks at the supplied timeline samples as
+    /// exact holds. Supply the visible samples of manual or locked marks.
+    pub fn with_dialogue_protected(
+        &self,
+        root: &str,
+        clips: &[DialogueClip<'_>],
+        protected_samples: &BTreeSet<u64>,
+    ) -> Result<Self, GraphError> {
         if self.node(root).is_none() {
             return Err(GraphError::Invalid(format!("unknown dialogue root {root:?}")));
         }
-        let score = compile(clips, self.duration())?;
+        let score = compile(clips, self.duration(), protected_samples)?;
         let speaking = score.iter().any(|&(_, (shape, _))| shape != "rest");
         let ns = format!("{root}_viseme");
         if !speaking && self.node(&ns).is_none() {
@@ -84,14 +99,15 @@ fn seconds(sample: u64) -> f64 {
     sample as f64 / f64::from(SAMPLE_RATE)
 }
 
-fn protected(shape: &str) -> bool {
-    matches!(shape, "rest" | "MBP")
-}
-
-type Beat<'a> = (u64, &'a str);
+// Timeline sample, viseme, and whether the beat must be an exact hold.
+type Beat<'a> = (u64, &'a str, bool);
 type ScoreKey<'a> = (u64, (&'a str, Curve));
 
-fn compile<'a>(clips: &[DialogueClip<'a>], duration: f64) -> Result<Vec<ScoreKey<'a>>, GraphError> {
+fn compile<'a>(
+    clips: &[DialogueClip<'a>],
+    duration: f64,
+    protected_samples: &BTreeSet<u64>,
+) -> Result<Vec<ScoreKey<'a>>, GraphError> {
     if clips.len() > MAX_CLIPS || clips.iter().try_fold(MAX_MARKS, |left, clip| left.checked_sub(clip.keys.len())).is_none() {
         return Err(GraphError::Invalid(format!("dialogue supports at most {MAX_CLIPS} clips and {MAX_MARKS} marks")));
     }
@@ -107,11 +123,11 @@ fn compile<'a>(clips: &[DialogueClip<'a>], duration: f64) -> Result<Vec<ScoreKey
             return Err(GraphError::Invalid("dialogue clips must not overlap".into()));
         }
         end = clip.timeline.end;
-        let beats = beats(clip)?;
-        for (index, &(time, shape)) in beats.iter().enumerate() {
+        let beats = beats(clip, protected_samples)?;
+        for (index, &(time, shape, hold)) in beats.iter().enumerate() {
             if index > 0 {
-                let (before, previous) = beats[index - 1];
-                if !protected(previous) && !protected(shape) {
+                let (before, previous, previous_hold) = beats[index - 1];
+                if !previous_hold && !hold {
                     let cap = if matches!(shape, "A" | "EI" | "O" | "U") { 3000 } else { 1500 };
                     let lead = cap.min((time - before) / 2);
                     if lead != 0 {
@@ -132,7 +148,10 @@ fn compile<'a>(clips: &[DialogueClip<'a>], duration: f64) -> Result<Vec<ScoreKey
     Ok(score)
 }
 
-fn beats<'a>(clip: &DialogueClip<'a>) -> Result<Vec<Beat<'a>>, GraphError> {
+fn beats<'a>(
+    clip: &DialogueClip<'a>,
+    protected_samples: &BTreeSet<u64>,
+) -> Result<Vec<Beat<'a>>, GraphError> {
     let mut beats = Vec::<Beat<'a>>::new();
     let mut last = None;
     for &(time, shape) in clip.keys {
@@ -143,13 +162,15 @@ fn beats<'a>(clip: &DialogueClip<'a>) -> Result<Vec<Beat<'a>>, GraphError> {
             return Err(GraphError::Invalid(format!("unknown dialogue viseme {shape:?}")));
         }
         last = Some(time);
+        let protected = protected_samples.contains(&time);
+        let hold = protected || matches!(shape, "rest" | "MBP");
         match beats.as_slice() {
-            [.., (_, previous)] if *previous == shape => (),
-            [.., (_, prior), (before, previous)] if *prior == shape && !protected(shape)
-                && !protected(previous) && time - before < u64::from(SAMPLE_RATE / 24) => {
+            [.., (_, previous, _)] if *previous == shape && !protected => (),
+            [.., (_, prior, _), (before, _, false)] if *prior == shape && !hold
+                && time - before < u64::from(SAMPLE_RATE / 24) => {
                 beats.pop();
             }
-            _ => beats.push((time, shape)),
+            _ => beats.push((time, shape, hold)),
         }
     }
     Ok(beats)
