@@ -101,8 +101,8 @@ def main():
     parser.add_argument('output', type=Path, help='new directory for three graph projects and contact-sheet.png')
     parser.add_argument('--validator', type=Path, default=os.environ.get('TRAZEMPO_GRAPH'),
                         help='prebuilt validate_graph executable (default: TRAZEMPO_GRAPH)')
-    parser.add_argument('--renderer', type=Path, default=os.environ.get('TRAZEMPO_GRAPH_FRAMES'),
-                        help='prebuilt graph-frames executable (default: TRAZEMPO_GRAPH_FRAMES)')
+    parser.add_argument('--renderer', default=os.environ.get('TRAZEMPO_GRAPH_FRAMES'),
+                        help='prebuilt graph-frames path or PATH name (default: TRAZEMPO_GRAPH_FRAMES)')
     args = parser.parse_args()
     if args.validator is None or args.renderer is None:
         parser.error('provide --validator and --renderer, or source target/v08/env.sh')

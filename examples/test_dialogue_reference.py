@@ -97,6 +97,40 @@ class DialogueReferenceTest(unittest.TestCase):
             self.assertEqual({p.relative_to(output): p.read_bytes() for p in output.rglob('*') if p.is_file()},
                              paths)
 
+    def test_cli_preserves_renderer_paths_and_searches_path_for_bare_names(self):
+        with TemporaryDirectory(prefix='trazempo-dialogue-renderer-test-') as scratch:
+            work = Path(scratch)
+            bin_dir = work / 'bin'
+            bin_dir.mkdir()
+            name = 'portrait-test-renderer'
+            relative = './' + name
+            renderer = os.path.abspath(os.environ['TRAZEMPO_GRAPH_FRAMES'])
+            for directory in (work, bin_dir):
+                executable = directory / name
+                executable.write_text('#!/bin/sh\nprintf "renderer: %s\\n" "$0" >&2\n'
+                                      'exec "$PORTRAIT_NATIVE_RENDERER" "$@"\n', encoding='utf-8')
+                executable.chmod(0o700)
+            env = dict(os.environ, PORTRAIT_NATIVE_RENDERER=renderer,
+                       PATH=os.pathsep.join((str(bin_dir), os.environ['PATH'])),
+                       PYTHONPATH=os.pathsep.join(map(os.path.abspath, os.environ['PYTHONPATH'].split(os.pathsep))),
+                       TRAZEMPO_GRAPH=os.path.abspath(os.environ['TRAZEMPO_GRAPH']))
+            for label, option, default, invoked_as in (
+                ('explicit', ('--renderer', relative), name, relative),
+                ('environment', (), relative, relative),
+                ('path', ('--renderer', name), renderer, str(bin_dir / name)),
+                ('native-default', (), renderer, None),
+            ):
+                with self.subTest(source=label):
+                    output = work / label
+                    sheet = output / 'contact-sheet.png'
+                    result = subprocess.run([sys.executable, '-B', CLI.resolve(), output, *option],
+                                            cwd=work, env=dict(env, TRAZEMPO_GRAPH_FRAMES=default),
+                                            capture_output=True, text=True, timeout=120)
+                    stderr = f'renderer: {invoked_as}\n' * len(IDENTITIES) if invoked_as else ''
+                    self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                     (0, f'Saved 3 neutral 1080p24 portraits and {sheet}\n', stderr))
+                    self.assertTrue(sheet.is_file())
+
 
 if __name__ == '__main__':
     unittest.main()
