@@ -2,6 +2,8 @@
 
 pub mod audio_mix;
 #[cfg(feature = "persistence")]
+pub mod audio_project;
+#[cfg(feature = "persistence")]
 pub mod graph;
 pub mod ik;
 pub mod motion;
