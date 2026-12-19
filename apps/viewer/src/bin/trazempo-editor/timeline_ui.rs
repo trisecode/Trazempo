@@ -13,6 +13,7 @@ pub(super) use audio::{Action as AudioAction, Pointer as AudioPointer};
 
 const GOLD: u32 = 0xffcc84;
 const RULER_Y: f64 = 76.;
+const PLAYHEAD_Y: f64 = RULER_Y - 16.;
 const LANE_Y: f64 = 80.;
 const LANE_HEIGHT: f64 = 20.;
 
@@ -35,6 +36,24 @@ pub(super) struct Timeline {
     audio: Option<audio::AudioUi>,
 }
 
+impl Timeline {
+    fn property_playhead_bottom(&self) -> f64 {
+        if self.selected.get().is_some() {
+            lane_y(PROPERTIES.len())
+        } else {
+            LANE_Y
+        }
+    }
+
+    fn playhead_bottom(&self) -> f64 {
+        if self.audio.is_some() {
+            lane_y(PROPERTIES.len()) + 4. + audio::HEIGHT
+        } else {
+            self.property_playhead_bottom()
+        }
+    }
+}
+
 define_class!(
     #[unsafe(super(NSView))]
     #[name = "TrazempoTimelineView"]
@@ -47,7 +66,7 @@ define_class!(
         fn flipped(&self) -> bool { true }
 
         #[unsafe(method(drawRect:))]
-        fn draw(&self, _: NSRect) { self.paint(); }
+        fn draw(&self, dirty: NSRect) { self.paint(dirty); }
     }
 );
 
@@ -77,6 +96,7 @@ impl TimelineView {
         let last = ws.preview.frame_count() - 1;
         let counter = label(&view, "", [346., 13., 199., 19.], 12., TEXT);
         set_counter(&counter, 0, last, fps);
+        counter.setToolTip(None);
         label(&view, "■ Generated", [551., 13., 84., 19.], 11., MINT)
             .setToolTip(Some(ns_string!("Generated keys (upper row) · read-only")));
         label(&view, "▬ Manual", [639., 13., 77., 19.], 11., GOLD)
@@ -210,8 +230,14 @@ impl TimelineView {
     }
 
     pub fn sync_key_panel(&self, ws: &Workspace) {
-        self.ivars().get().unwrap().key_panel.sync(ws);
-        self.setNeedsDisplay(true);
+        let panel = &self.ivars().get().unwrap().key_panel;
+        let highlight = panel.highlight();
+        panel.sync(ws);
+        // The panel's own controls invalidate themselves. Only a changed
+        // key highlight needs the timeline's custom drawing to be refreshed.
+        if panel.highlight() != highlight {
+            self.setNeedsDisplay(true);
+        }
     }
 
     pub fn end_key_fields(&self, window: &NSWindow) {
@@ -263,7 +289,18 @@ impl TimelineView {
         let (previous, was_playing) = ui.status.replace((frame, playing));
         if previous != frame {
             set_counter(&ui.counter, frame, ui.last, ui.fps);
-            self.setNeedsDisplay(true);
+            let ruler = ui.ruler.get();
+            // Repaint both cursor footprints, including the old cap. AppKit
+            // clips the existing drawing to these strips and any other damage.
+            for position in [previous, frame] {
+                let x = ruler.frame_x(position);
+                self.setNeedsDisplayInRect(rect([
+                    x - 4.,
+                    PLAYHEAD_Y - 1.,
+                    9.,
+                    ui.playhead_bottom() - PLAYHEAD_Y + 2.,
+                ]));
+            }
         }
         if was_playing != playing {
             let title = if playing {
@@ -298,7 +335,7 @@ impl TimelineView {
         self.setNeedsDisplay(true);
     }
 
-    fn paint(&self) {
+    fn paint(&self, dirty: NSRect) {
         let Some(ui) = self.ivars().get() else { return };
         let ruler = ui.ruler.get();
         if !ui.key_panel.view.isHidden() {
@@ -318,16 +355,12 @@ impl TimelineView {
             }
         }
         let x = ruler.frame_x(ui.status.get().0);
-        let bottom = if ui.selected.get().is_some() {
-            lane_y(PROPERTIES.len())
-        } else {
-            LANE_Y
-        };
-        fill(TEXT, [x, RULER_Y - 16., 1., bottom - RULER_Y + 16.]);
-        fill(TEXT, [x - 3., RULER_Y - 16., 7., 4.]);
+        let bottom = ui.property_playhead_bottom();
+        fill(TEXT, [x, PLAYHEAD_Y, 1., bottom - PLAYHEAD_Y]);
+        fill(TEXT, [x - 3., PLAYHEAD_Y, 7., 4.]);
         if let Some(audio) = &ui.audio {
-            audio.paint(ruler);
-            fill(TEXT, [x, bottom, 1., lane_y(PROPERTIES.len()) + 4. + audio::HEIGHT - bottom]);
+            audio.paint(self, ruler, dirty);
+            fill(TEXT, [x, bottom, 1., ui.playhead_bottom() - bottom]);
         }
         for &(i, time, adjusted) in ui.keys.borrow().iter() {
             let (y, w, h, rgb) = if adjusted {
@@ -354,5 +387,4 @@ fn lane_y(i: usize) -> f64 {
 fn set_counter(label: &NSTextField, frame: u32, last: u32, fps: u32) {
     let value = NSString::from_str(&format!("Frame {frame} / {last}   ·   {fps} fps"));
     label.setStringValue(&value);
-    label.setToolTip(None);
 }

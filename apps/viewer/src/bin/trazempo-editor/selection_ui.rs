@@ -233,11 +233,22 @@ fn layer_button(
     control
 }
 
+#[derive(Default)]
+pub(super) struct MarkerDrawing(Cell<(Option<Rect>, Option<editing_ui::Handles>)>);
+
+impl MarkerDrawing {
+    fn update(&self, bounds: Option<Rect>, handles: Option<editing_ui::Handles>) -> bool {
+        let next = (bounds, handles);
+        // An empty or unchanged transparent overlay must not dirty the viewport.
+        self.0.replace(next) != next
+    }
+}
+
 define_class!(
     #[unsafe(super(NSView))]
     #[name = "TrazempoSelectionMarker"]
     #[thread_kind = MainThreadOnly]
-    #[ivars = Cell<(Option<Rect>, Option<editing_ui::Handles>)>]
+    #[ivars = MarkerDrawing]
     pub(super) struct Marker;
 
     impl Marker {
@@ -246,7 +257,7 @@ define_class!(
 
         #[unsafe(method(drawRect:))]
         fn draw(&self, _: NSRect) {
-            let (bounds, handles) = self.ivars().get();
+            let (bounds, handles) = self.ivars().0.get();
             if let Some([x, y, w, h]) = bounds {
                 let frame = rect([x - 1., y - 1., w + 2., h + 2.]);
                 color(GRAPHITE).setFill();
@@ -263,12 +274,35 @@ define_class!(
 
 impl Marker {
     fn new(mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(Cell::new((None, None)));
+        let this = Self::alloc(mtm).set_ivars(MarkerDrawing::default());
         unsafe { msg_send![super(this), initWithFrame: rect([0.; 4])] }
     }
 
     pub fn update(&self, bounds: Option<Rect>, handles: Option<editing_ui::Handles>) {
-        self.ivars().set((bounds, handles));
-        self.setNeedsDisplay(true);
+        if self.ivars().update(bounds, handles) {
+            self.setNeedsDisplay(true);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn startup_marker_dirties_only_changed_drawing() {
+        let drawing = MarkerDrawing::default();
+        assert!(!drawing.update(None, None), "unselected startup must not redraw the empty overlay");
+        let bounds = Some([1., 2., 10., 20.]);
+        let transform = Zoom::default().transform(Canvas { width: 100, height: 100 }, (100., 100.));
+        let handles = project_selection_handles(&transform, Point(50., 50.), false);
+        assert!(handles.is_some());
+        assert!(drawing.update(bounds, handles), "selection added");
+        assert!(!drawing.update(bounds, handles), "same selected pose");
+        assert!(drawing.update(bounds, None), "Play hides handles even if the bounds are unchanged");
+        assert!(!drawing.update(bounds, None), "stable playback bounds");
+        assert!(drawing.update(Some([2., 2., 10., 20.]), None), "moving selection");
+        assert!(drawing.update(None, None), "clearing must erase the old drawing");
+        assert!(!drawing.update(None, None), "already clear");
     }
 }

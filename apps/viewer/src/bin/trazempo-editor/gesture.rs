@@ -18,7 +18,7 @@ impl Handle {
     pub const ALL: [Self; 3] = [Self::Move, Self::Rotate, Self::Scale];
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Handles {
     centers: [Point; 3],
     translation_only: bool,

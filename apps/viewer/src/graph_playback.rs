@@ -154,13 +154,25 @@ impl<'a> GraphPreview<'a> {
         let Some(audio) = &self.audio else {
             return self.deadline();
         };
-        let interval = match audio.position.state {
-            State::Playing => 4,
-            State::Paused if audio.may_have_pending_pause => 16,
+        let wait = match audio.position.state {
+            State::Playing => {
+                let boundary = if self.frame < self.schedule.count - 1 {
+                    self.schedule.audio_sample(self.frame + 1)
+                } else {
+                    self.schedule.audio_duration()
+                };
+                let remaining = boundary.saturating_sub(audio.position.frame);
+                let nanos = (u128::from(remaining) * u128::from(NANOS_PER_SECOND))
+                    .div_ceil(u128::from(SAMPLE_RATE));
+                // Keep the normal 4 ms ceiling, but poll sooner near an
+                // exposure boundary. Bound retries if the device stalls.
+                Duration::from_nanos(nanos.clamp(1_000_000, 4_000_000) as u64)
+            }
+            State::Paused if audio.may_have_pending_pause => Duration::from_millis(16),
             _ => return None,
         };
         // A wakeup asks for a fresh device observation; it never advances time.
-        Some(now.saturating_add(Duration::from_millis(interval)))
+        Some(now.saturating_add(wait))
     }
 
     fn poll_audio(&mut self) -> bool {

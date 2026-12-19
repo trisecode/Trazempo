@@ -1,6 +1,8 @@
 //! Native timeline footer. One placement per row keeps overlaps independently selectable.
 use super::*;
 use crate::workspace::timeline::{AUDIO_HANDLE_WIDTH, AudioLanes};
+use objc2_app_kit::NSRectFillList;
+use std::ptr::NonNull;
 use trazempo_pose::audio_project::{AudioDocument, AudioEdit, ClipStart, PlacementId, WaveformPeak};
 
 const HEADER: f64 = 31.;
@@ -47,7 +49,7 @@ pub(super) struct AudioUi {
     first: Cell<usize>,
     selected: Cell<Option<usize>>,
     drag: Cell<Option<Drag>>,
-    waves: RefCell<[Vec<WaveformPeak>; ROWS]>,
+    waves: RefCell<[Waveform; ROWS]>,
     labels: [Retained<NSTextField>; ROWS],
     note: Retained<NSTextField>,
     paging: [Retained<NSControl>; 2],
@@ -80,7 +82,7 @@ impl AudioUi {
             first: Cell::new(0),
             selected: Cell::new(None),
             drag: Cell::new(None),
-            waves: RefCell::new(std::array::from_fn(|_| Vec::new())),
+            waves: RefCell::new(std::array::from_fn(|_| Waveform::default())),
             labels: std::array::from_fn(|row| label(view, "", [16., row_y(row) + 2., 66., 18.], 11., MUTED)),
             note: label(view, "", [494., top + 7., 331., 19.], 11., TEXT),
             paging: [prev, next],
@@ -112,11 +114,11 @@ impl AudioUi {
                 };
                 label.setStringValue(&NSString::from_str(id));
                 label.setToolTip(Some(&NSString::from_str(&format!("{} / {id}{suffix}", clip.track_id))));
-                *wave = lanes.waveform(first + row);
+                wave.replace_peaks(lanes.waveform(first + row));
             } else {
                 label.setStringValue(ns_string!(""));
                 label.setToolTip(None);
-                wave.clear();
+                wave.replace_peaks(Vec::new());
             }
         }
     }
@@ -249,7 +251,7 @@ impl AudioUi {
         }
     }
 
-    pub fn paint(&self, ruler: Ruler) {
+    pub fn paint(&self, view: &TimelineView, ruler: Ruler, dirty: NSRect) {
         let left = ruler.x(0.);
         let right = ruler.x(1.);
         fill(EDGE, [0., top(), right + 40., 1.]);
@@ -264,17 +266,22 @@ impl AudioUi {
             }
         }
         let first = self.first.get();
-        for (slot, wave) in self.waves.borrow().iter().enumerate() {
+        for (slot, wave) in self.waves.borrow_mut().iter_mut().enumerate() {
             let y = row_y(slot);
             fill(EDGE, [left, y + ROW - 1., right - left, 1.]);
             let row = first + slot;
             let Some((x, end)) = lanes.clip_bounds(ruler, row) else { continue };
+            // The bounding dirty rectangle can include undamaged space between
+            // old and new playheads; let AppKit reject wholly unaffected clips.
+            if !view.needsToDrawRect(rect([x, y, end - x, ROW])) {
+                continue;
+            }
             let selected = self.selected.get() == Some(row);
             let ink = if selected { TEXT } else { MINT };
             fill(WAVE, [x, y + 2., end - x, ROW - 4.]);
             if let Some(p) = lanes.placements().nth(row) {
-                let full_end = ruler.audio_x(p.start + (p.source.end - p.source.start));
-                paint_wave(wave, ink, x, end, full_end.max(end), y);
+                let full_end = ruler.audio_x(p.start + (p.source.end - p.source.start)).max(end);
+                wave.paint(WaveGeometry { x, end, full_end, y }, ink, dirty);
             }
             if selected {
                 color(ink).setFill();
@@ -287,23 +294,73 @@ impl AudioUi {
     }
 }
 
-fn paint_wave(peaks: &[WaveformPeak], ink: u32, x: f64, end: f64, full_end: f64, y: f64) {
-    let buckets_per_point = peaks.len() as f64 / (full_end - x);
-    color(ink).setFill();
-    for col in 0..(end - x).ceil() as usize {
-        let first = (col as f64 * buckets_per_point).floor() as usize;
-        let last = (((col + 1) as f64 * buckets_per_point).ceil() as usize).min(peaks.len());
-        if first >= last {
-            break;
+#[derive(Clone, Copy, PartialEq)]
+struct WaveGeometry {
+    x: f64,
+    end: f64,
+    full_end: f64,
+    y: f64,
+}
+
+#[derive(Default)]
+struct Waveform {
+    peaks: Vec<WaveformPeak>,
+    geometry: Option<WaveGeometry>,
+    columns: Vec<NSRect>,
+}
+
+impl Waveform {
+    fn replace_peaks(&mut self, peaks: Vec<WaveformPeak>) {
+        self.peaks = peaks;
+        self.geometry = None;
+        self.columns.clear();
+    }
+
+    fn columns_for(&mut self, geometry: WaveGeometry) -> &mut [NSRect] {
+        if self.geometry != Some(geometry) {
+            self.rebuild(geometry);
         }
-        let (low, high) = peaks[first..last].iter().fold((i16::MAX, i16::MIN), |(low, high), peak| {
-            (low.min(peak.min[0]).min(peak.min[1]), high.max(peak.max[0]).max(peak.max[1]))
-        });
+        &mut self.columns
+    }
+
+    fn paint(&mut self, geometry: WaveGeometry, ink: u32, dirty: NSRect) {
+        let columns = self.columns_for(geometry);
+        // Keep a column of margin for fractional drawing coordinates; AppKit
+        // still clips the submitted geometry to its actual damaged regions.
+        let left = dirty.origin.x - geometry.x;
+        let right = left + dirty.size.width;
+        let from = (left.floor() as usize).saturating_sub(1).min(columns.len());
+        let to = (right.ceil() as usize).saturating_add(1).min(columns.len());
+        let columns = &mut columns[from..to];
+        if !columns.is_empty() {
+            color(ink).setFill();
+            let count = columns.len() as isize;
+            // SAFETY: AppKit reads these initialized, contiguous rectangles during this draw.
+            unsafe { NSRectFillList(NonNull::from(columns).cast(), count) };
+        }
+    }
+
+    fn rebuild(&mut self, geometry: WaveGeometry) {
+        let WaveGeometry { x, end, full_end, y } = geometry;
+        self.geometry = Some(geometry);
+        self.columns.clear();
+        let buckets_per_point = self.peaks.len() as f64 / (full_end - x);
         let scale = f64::from(i16::MAX) / (ROW * 0.35);
-        let high = f64::from(high) / scale;
-        let low = f64::from(low) / scale;
-        let point = x + col as f64;
-        NSRectFill(rect([point, y + ROW / 2. - high, (end - point).min(1.), (high - low).max(1.)]));
+        for col in 0..(end - x).ceil() as usize {
+            let first = (col as f64 * buckets_per_point).floor() as usize;
+            let last = (((col + 1) as f64 * buckets_per_point).ceil() as usize).min(self.peaks.len());
+            if first >= last {
+                break;
+            }
+            let (low, high) = self.peaks[first..last].iter().fold(
+                (i16::MAX, i16::MIN),
+                |(low, high), peak| (low.min(peak.min[0]).min(peak.min[1]), high.max(peak.max[0]).max(peak.max[1])),
+            );
+            let high = f64::from(high) / scale;
+            let low = f64::from(low) / scale;
+            let point = x + col as f64;
+            self.columns.push(rect([point, y + ROW / 2. - high, (end - point).min(1.), (high - low).max(1.)]));
+        }
     }
 }
 
@@ -313,4 +370,27 @@ fn top() -> f64 {
 
 fn row_y(slot: usize) -> f64 {
     top() + HEADER + ROW * (slot + 1) as f64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn startup_waveform_cache_rebuilds_after_new_peaks_and_geometry() {
+        let mut waveform = Waveform::default();
+        let span = WaveGeometry { x: 10., end: 12., full_end: 12., y: 100. };
+        let low = WaveformPeak { min: [0; 2], max: [0; 2] };
+        let loud = WaveformPeak { min: [-20_000; 2], max: [20_000; 2] };
+        waveform.replace_peaks(vec![low]);
+        assert_eq!(waveform.columns_for(span).len(), 2);
+        assert_eq!(waveform.columns_for(span)[0].size.height, 1.0);
+        waveform.replace_peaks(vec![loud]);
+        assert!(waveform.columns_for(span)[0].size.height > 1.0);
+        let resized = WaveGeometry { x: 20., end: 24., full_end: 24., ..span };
+        assert_eq!(waveform.columns_for(resized).len(), 4);
+        assert_eq!(waveform.columns_for(resized)[0].origin.x, 20.0);
+        waveform.replace_peaks(Vec::new());
+        assert!(waveform.columns_for(resized).is_empty());
+    }
 }

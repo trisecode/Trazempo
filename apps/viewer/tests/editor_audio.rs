@@ -158,6 +158,45 @@ fn raster_uses_only_the_media_cursor_across_three_minutes() {
 }
 
 #[test]
+fn polls_near_device_frame_boundaries_without_predicting_the_picture() {
+    let directory = Project::new(0.046875, 24, Some(AUDIO));
+    let project = directory.open();
+    let (mut ws, device) = workspace(&project, 2_250);
+    let now = Duration::from_secs(700);
+    assert_eq!(ws.preview.editor_deadline(ZERO), None);
+    ws.transport(Transport::Toggle, ZERO);
+    ws.preview.tick_editor(now);
+    assert_eq!(ws.preview.editor_deadline(now), Some(now + Duration::from_millis(4)));
+    cursor(&mut ws, 0, State::Playing, 0);
+
+    for (sample, picture, nanos) in [
+        (1_700, 0, 4_000_000),
+        (1_887, 0, 2_354_167),
+        (1_999, 0, 1_000_000),
+        (2_000, 1, 4_000_000),
+        (2_137, 1, 2_354_167),
+        (2_249, 1, 1_000_000),
+    ] {
+        device.borrow_mut().clock = Clock::Time(sample as f64 / 48_000.0);
+        ws.preview.tick_editor(now);
+        let deadline = now + Duration::from_nanos(nanos);
+        assert_eq!(ws.preview.editor_deadline(now), Some(deadline), "sample {sample}");
+        ws.preview.tick_editor(deadline);
+        cursor(&mut ws, picture, State::Playing, sample);
+    }
+
+    ws.transport(Transport::Toggle, now);
+    cursor(&mut ws, 1, State::Paused, 2_249);
+    // Explicit pause retains the existing wake for a possible terminal callback.
+    assert_eq!(ws.preview.editor_deadline(now), Some(now + Duration::from_millis(16)));
+    ws.transport(Transport::Toggle, now);
+    device.borrow_mut().clock = Clock::Finished;
+    ws.preview.tick_editor(now);
+    cursor(&mut ws, 1, State::Completed, 2_250);
+    assert_eq!(ws.preview.editor_deadline(now), None);
+}
+
+#[test]
 fn pause_resume_scrub_and_step_discard_old_output_before_starting_again() {
     let directory = Project::new(1.0, 59, Some(AUDIO));
     let project = directory.open();
