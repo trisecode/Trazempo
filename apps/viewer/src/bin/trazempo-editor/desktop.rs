@@ -60,7 +60,7 @@ use trazempo_pose::{
     graph::{Canvas, Graph, VERSION},
     Point,
 };
-use trazempo_viewer::RenderResult;
+use trazempo_viewer::{RenderResult, audio_transport::AudioTransport};
 
 const GRAPHITE: u32 = 0x121417;
 const PANEL: u32 = 0x1b1e23;
@@ -391,7 +391,7 @@ pub(crate) fn run_loop<P: Probe>(
     probe: &mut P,
 ) -> RenderResult<()> {
     let graph = project.graph();
-    let mut workspace = project.workspace()?;
+    let mut workspace = project.workspace_with_audio(AudioTransport::new)?;
     if P::ENABLED {
         probe.startup("workspace")?;
     }
@@ -498,6 +498,9 @@ pub(crate) fn run_loop<P: Probe>(
                     stamps.tick = clock.elapsed();
                 }
                 input.refresh::<P>(&root, &window, &mut workspace, &mut shown, &mut stamps);
+                if let Some(error) = workspace.preview.take_audio_error() {
+                    ui.editing.feedback(Some(&error), "");
+                }
                 let export_requested = P::ENABLED && ui.export.requested.get();
                 if P::ENABLED {
                     stamps.as_mut().unwrap().refresh = clock.elapsed();
@@ -539,7 +542,7 @@ pub(crate) fn run_loop<P: Probe>(
                 let export_wake = export.as_ref().map(|_| now + Duration::from_millis(100));
                 let deadline = workspace
                     .preview
-                    .deadline()
+                    .editor_deadline(now)
                     .into_iter()
                     .chain(export_wake)
                     .min();

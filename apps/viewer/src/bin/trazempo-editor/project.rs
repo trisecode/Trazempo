@@ -9,8 +9,15 @@ use std::{
     process::Command,
     sync::Arc,
 };
-use trazempo_pose::graph::{Graph, GraphError};
-use trazempo_viewer::RenderResult;
+use trazempo_pose::{
+    audio_mix::Mixer,
+    audio_project,
+    graph::{Graph, GraphError},
+};
+use trazempo_viewer::{
+    RenderResult,
+    audio_transport::{AudioError, AudioTransport},
+};
 
 const SCENE: &str = "graph.json";
 const EDITS: &str = "graph-edits.json";
@@ -65,6 +72,23 @@ impl OpenedProject {
             .as_deref()
             .and_then(|bytes| history::Stacks::decode(bytes, &self.scene, &self.graph))
             .unwrap_or_default();
+        Ok(workspace)
+    }
+
+    pub fn workspace_with_audio(
+        &self,
+        create: impl FnOnce(&Mixer, u64) -> Result<AudioTransport, AudioError>,
+    ) -> RenderResult<Workspace<'_>> {
+        let mut workspace = self.workspace()?;
+        let audio_error = |error: &dyn std::error::Error| {
+            format!("cannot prepare audio for {}: {error}", self.source.display())
+        };
+        if let Some(mixer) = audio_project::load_mixer(&self.source).map_err(|e| audio_error(&e))? {
+            workspace
+                .preview
+                .enable_audio(&mixer, create)
+                .map_err(|e| audio_error(&e))?;
+        }
         Ok(workspace)
     }
 

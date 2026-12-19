@@ -49,4 +49,4 @@ cargo run --locked --offline --manifest-path apps/viewer/Cargo.toml --example au
 The first offset includes startup time; the change from that offset estimates
 clock drift, subject to polling and device reports. This probe does not measure
 speaker output or display presentation, so it cannot establish the one-frame
-A/V sync target by itself. The editor and its silent path are unchanged.
+A/V sync target by itself. The [editor](editor-audio.md) uses this transport for audio projects and retains the silent clock otherwise.

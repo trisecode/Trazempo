@@ -75,6 +75,9 @@ impl<'a> Workspace<'a> {
 
     pub fn seek_frame(&mut self, target: u32) {
         self.cancel_drag();
+        if self.preview.seek_audio_frame(target) {
+            return;
+        }
         // Move the existing preview cursor without sampling intermediate poses.
         // A long backward seek can start at zero when it is closer.
         if self.preview.playing() || target < self.preview.frame() / 2 {
