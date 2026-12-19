@@ -249,7 +249,7 @@ fn cancel_drag(root: &EditorView, ws: &mut Workspace) {
     }
 }
 
-fn refresh_edit(root: &EditorView, ws: &mut Workspace) -> RenderResult<()> {
+pub(super) fn refresh_edit(root: &EditorView, ws: &mut Workspace) -> RenderResult<()> {
     let ui = root.ivars().get().unwrap();
     refresh_raster(ui, ws)?;
     ui.timeline.sync_lanes(ws);

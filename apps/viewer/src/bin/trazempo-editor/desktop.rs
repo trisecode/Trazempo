@@ -203,7 +203,7 @@ define_class!(
         #[unsafe(method(audioTimelineCommand:))]
         fn audio_timeline_command(&self, sender: &NSControl) {
             if let Some(ui) = self.ivars().get() {
-                ui.audio_action.set(AudioAction::from_tag(sender.tag()));
+                ui.audio_action.set(AudioAction::from_sender(sender));
             }
         }
 
@@ -343,6 +343,11 @@ impl EditorView {
         let ui = self.ivars().get().unwrap();
         let timeline = &ui.timeline;
         match timeline.audio_action(action, ws) {
+            Ok(true) if matches!(action, AudioAction::Dialogue(_)) => {
+                if let Err(error) = input::refresh_edit(self, ws) {
+                    ui.editing.feedback(Some(&error.to_string()), "");
+                }
+            }
             Ok(true) => {
                 if let Some(error) = ws.desktop_audio(&ui.audio_retry, true)? {
                     timeline.audio_feedback(&format!("Audio edit kept; playback is silent: {error}. Play retries."));
@@ -603,6 +608,7 @@ pub(crate) fn run_loop<P: Probe>(
                     ui.timeline.cancel_audio_drag();
                 }
                 input.refresh::<P>(&root, &window, &mut workspace, &mut shown, &mut stamps);
+                ui.timeline.sync_dialogue_mode(&workspace);
                 if let Some(error) = workspace.preview.take_audio_error() {
                     ui.editing.feedback(Some(&error), "");
                 }

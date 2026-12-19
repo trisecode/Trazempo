@@ -10,6 +10,8 @@ use std::cell::RefCell;
 #[path = "timeline_ui/audio.rs"]
 mod audio;
 pub(super) use audio::{Action as AudioAction, Pointer as AudioPointer};
+#[path = "timeline_ui/dialogue.rs"]
+mod dialogue;
 
 const GOLD: u32 = 0xffcc84;
 const RULER_Y: f64 = 76.;
@@ -189,11 +191,22 @@ impl TimelineView {
     }
 
     pub fn audio_height(&self) -> f64 {
-        self.ivars().get().filter(|ui| ui.audio.is_some()).map_or(0., |_| audio::HEIGHT)
+        self.ivars().get().and_then(|ui| ui.audio.as_ref()).map_or(0., audio::AudioUi::height)
     }
 
     pub fn cancel_audio_drag(&self) -> bool {
-        self.ivars().get().and_then(|ui| ui.audio.as_ref()).is_some_and(audio::AudioUi::cancel)
+        let changed = self.ivars().get().is_some_and(|ui| {
+            ui.audio.as_ref().is_some_and(|audio| audio.cancel(ui.ruler.get()))
+        });
+        if changed { self.setNeedsDisplay(true); }
+        changed
+    }
+
+    pub fn sync_dialogue_mode(&self, ws: &Workspace) {
+        let ui = self.ivars().get().unwrap();
+        if ui.audio.as_ref().is_some_and(|audio| audio.update_dialogue_mode(ws, ui.ruler.get())) {
+            self.setNeedsDisplay(true);
+        }
     }
 
     pub fn audio_pointer(&self, kind: NSEventType, p: NSPoint) -> AudioPointer {
@@ -217,8 +230,9 @@ impl TimelineView {
     }
 
     pub fn sync_audio_lanes(&self, ws: &Workspace) {
-        if let Some(audio) = self.ivars().get().unwrap().audio.as_ref() {
-            audio.sync(ws);
+        let ui = self.ivars().get().unwrap();
+        if let Some(audio) = ui.audio.as_ref() {
+            audio.sync(ws, ui.ruler.get());
             self.setNeedsDisplay(true);
         }
     }

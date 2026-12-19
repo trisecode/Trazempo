@@ -18,6 +18,9 @@ use trazempo_viewer::{
     graph_playback::GraphPreview,
 };
 
+#[path = "timeline/dialogue.rs"]
+pub mod dialogue;
+
 pub struct Lane<'a> {
     pub generated: &'a [Key<f64>],
     pub adjusted: &'a [Key<f64>],
@@ -62,6 +65,11 @@ impl Ruler {
     fn sample_delta(&self, points: f64, max_samples_per_point: f64) -> i64 {
         let ruler_scale = self.audio_samples() / (self.x(1.) - self.x(0.));
         (points * ruler_scale.min(max_samples_per_point)).round() as i64
+    }
+
+    pub fn frame_at_or_after_sample(&self, sample: u64) -> u32 {
+        (u128::from(sample) * u128::from(self.fps)).div_ceil(u128::from(SAMPLE_RATE))
+            .min(u128::from(self.last)) as u32
     }
 
     fn frame_at(&self, x: f64) -> u32 {

@@ -18,16 +18,17 @@ pub(in crate::desktop) enum Action {
     Page(bool),
     Drag { row: usize, from: f64, to: f64 },
     Event { row: usize, x: f64 },
+    Dialogue(dialogue::Command),
 }
 
 impl Action {
-    pub(in crate::desktop) fn from_tag(tag: isize) -> Option<Self> {
-        Some(match tag {
+    pub(in crate::desktop) fn from_sender(sender: &NSControl) -> Option<Self> {
+        Some(match sender.tag() {
             0 => Self::Undo,
             1 => Self::Redo,
             2 => Self::Page(false),
             3 => Self::Page(true),
-            _ => return None,
+            _ => Self::Dialogue(dialogue::Command::from_sender(sender)?),
         })
     }
 }
@@ -53,6 +54,7 @@ pub(super) struct AudioUi {
     labels: [Retained<NSTextField>; ROWS],
     note: Retained<NSTextField>,
     paging: [Retained<NSControl>; 2],
+    dialogue: Option<dialogue::DialogueUi>,
 }
 
 impl AudioUi {
@@ -86,17 +88,34 @@ impl AudioUi {
             labels: std::array::from_fn(|row| label(view, "", [16., row_y(row) + 2., 66., 18.], 11., MUTED)),
             note: label(view, "", [494., top + 7., 331., 19.], 11., TEXT),
             paging: [prev, next],
+            dialogue: ws.dialogue().map(|_| dialogue::DialogueUi::new(root, view, top + HEIGHT - 4.)),
         };
         ui.reload_page();
+        ui.sync_dialogue(ws, ws.ruler(0.));
         ui.selection_note();
         Some(ui)
     }
 
-    pub fn sync(&self, ws: &Workspace) {
+    pub fn height(&self) -> f64 {
+        HEIGHT + self.dialogue.as_ref().map_or(0., |_| dialogue::HEIGHT)
+    }
+
+    pub fn sync(&self, ws: &Workspace, ruler: Ruler) {
         if let Some(document) = ws.audio_document() {
             self.document.replace(document.clone());
             self.reload_page();
+            self.sync_dialogue(ws, ruler);
         }
+    }
+
+    fn sync_dialogue(&self, ws: &Workspace, ruler: Ruler) {
+        if let Some(dialogue) = &self.dialogue {
+            dialogue.sync(ws, ruler, self.document.borrow().placements().skip(self.first.get()).take(ROWS));
+        }
+    }
+
+    pub fn update_dialogue_mode(&self, ws: &Workspace, ruler: Ruler) -> bool {
+        self.dialogue.as_ref().is_some_and(|dialogue| dialogue.update_mode(ws, ruler))
     }
 
     fn reload_page(&self) {
@@ -139,16 +158,28 @@ impl AudioUi {
         }
     }
 
-    pub fn cancel(&self) -> bool {
+    pub fn cancel(&self, ruler: Ruler) -> bool {
+        let dialogue = self.dialogue.as_ref().is_some_and(|d| d.cancel(ruler));
         if self.drag.take().is_some() {
             self.selection_note();
             true
         } else {
-            false
+            dialogue
         }
     }
 
     pub fn pointer(&self, ruler: Ruler, kind: NSEventType, x: f64, y: f64) -> Pointer {
+        if kind == NSEventType::LeftMouseDown { self.cancel(ruler); }
+        if let Some(dialogue) = &self.dialogue {
+            let slot = ((y - row_y(0)) / ROW).floor();
+            let row = (0. ..ROWS as f64).contains(&slot).then(|| {
+                let slot = slot as usize;
+                (slot, y - row_y(slot))
+            });
+            if let Some(pointer) = dialogue.pointer(ruler, kind, row, x) {
+                return pointer;
+            }
+        }
         if kind != NSEventType::LeftMouseDown {
             if kind == NSEventType::LeftMouseDragged {
                 let Some(drag) = self.drag.get() else { return Pointer::Miss };
@@ -159,7 +190,6 @@ impl AudioUi {
                 Pointer::Commit(Action::Drag { row: drag.row, from: drag.from, to: x })
             });
         }
-        self.cancel();
         if !(ruler.x(0.)..=ruler.x(1.)).contains(&x) {
             return Pointer::Miss;
         }
@@ -202,8 +232,24 @@ impl AudioUi {
     }
 
     pub fn apply(&self, ruler: Ruler, action: Action, ws: &mut Workspace) -> RenderResult<bool> {
-        self.cancel();
+        self.cancel(ruler);
         match action {
+            Action::Dialogue(command) => {
+                let Some(dialogue) = &self.dialogue else { return Ok(false) };
+                let result = dialogue.apply(ruler, command, ws);
+                self.sync_dialogue(ws, ruler);
+                match result {
+                    Ok(changed) if matches!(command, dialogue::Command::Regenerate) => {
+                        dialogue.feedback(if changed { "Proposal applied; corrections kept." } else { "Proposal matches generated marks." });
+                    }
+                    Ok(false) if matches!(command, dialogue::Command::Undo | dialogue::Command::Redo) => {
+                        dialogue.feedback("No dialogue edit in that direction.");
+                    }
+                    Err(error) => { dialogue.feedback(&error.to_string()); return Ok(false); }
+                    _ => {}
+                }
+                result
+            }
             Action::Undo | Action::Redo => {
                 let undo = matches!(action, Action::Undo);
                 let changed = if undo { ws.undo_audio() } else { ws.redo_audio() };
@@ -222,6 +268,7 @@ impl AudioUi {
                     self.first.set(if next { first + ROWS } else { first - ROWS });
                     self.selected.set(None);
                     self.reload_page();
+                    self.sync_dialogue(ws, ruler);
                     self.selection_note();
                 }
                 Ok(false)
@@ -273,7 +320,8 @@ impl AudioUi {
             let Some((x, end)) = lanes.clip_bounds(ruler, row) else { continue };
             // The bounding dirty rectangle can include undamaged space between
             // old and new playheads; let AppKit reject wholly unaffected clips.
-            if !view.needsToDrawRect(rect([x, y, end - x, ROW])) {
+            let margin = self.dialogue.as_ref().map_or(0., |_| dialogue::MARK_REACH);
+            if !view.needsToDrawRect(rect([x - margin, y, end - x + 2. * margin, ROW])) {
                 continue;
             }
             let selected = self.selected.get() == Some(row);
@@ -289,6 +337,9 @@ impl AudioUi {
                 for handle in [x + AUDIO_HANDLE_WIDTH - 2., end - AUDIO_HANDLE_WIDTH + 1.] {
                     fill(ink, [handle, y + 7., 1., ROW - 14.]);
                 }
+            }
+            if let Some(dialogue) = &self.dialogue {
+                dialogue.paint(ruler, slot, y, dirty);
             }
         }
     }
