@@ -68,7 +68,23 @@ impl Companion {
     }
 
     pub(super) fn require_unchanged(&self, source: &Path) -> RenderResult<()> {
-        if Stamp::at(source)? != self.stamp {
+        let current = Stamp::at(source)?;
+        // Only recognized scores have a bounded opening snapshot. An opaque
+        // companion must still be the same file when we stream it into a copy.
+        if let (Some(bytes), Some(original), Some(now)) =
+            (&self.score, &self.stamp, &current)
+        {
+            if now.directory != original.directory || now.file.len != bytes.len() as u64 {
+                return Err(CHANGED.into());
+            }
+            let file = now.open_file(source)?;
+            let mut contents = Vec::with_capacity(bytes.len());
+            (&file).take(now.file.len + 1).read_to_end(&mut contents)?;
+            now.verify_file(&file)?;
+            if contents != *bytes || Stamp::at(source)? != current {
+                return Err(CHANGED.into());
+            }
+        } else if current != self.stamp {
             return Err(CHANGED.into());
         }
         Ok(())

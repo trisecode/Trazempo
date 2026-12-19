@@ -533,3 +533,47 @@ fn opaque_copy_rejects_changes_and_unsafe_paths_without_publishing() {
         }
     }
 }
+
+#[test]
+fn identical_score_keeps_pending_locks_savable_and_exportable() {
+    for replace in [false, true] {
+        let fixture = Fixture::new(Some(SCORE));
+        let opened = OpenedProject::open(&fixture.source).unwrap();
+        let mut ws = opened.workspace().unwrap();
+        assert!(ws.edit_dialogue("line", Edit::Lock { id: "a", locked: true }).unwrap());
+        let expected = ws.dialogue().unwrap().to_json();
+        let path = fixture.source.join("dialogue.json");
+        if replace {
+            let other = fixture.source.join("replacement");
+            fs::write(&other, SCORE).unwrap();
+            fs::rename(other, &path).unwrap();
+        } else {
+            let file = fs::File::open(&path).unwrap();
+            let modified = file.metadata().unwrap().modified().unwrap();
+            file.set_modified(modified + Duration::from_secs(2)).unwrap();
+        }
+        for copy in [opened.save_copy(&ws), opened.save_copy_with_relinked_audio(&ws)] {
+            let reopened = OpenedProject::open(&copy.unwrap()).unwrap();
+            assert_eq!(reopened.workspace().unwrap().dialogue().unwrap().to_json(), expected);
+        }
+        for audio in [true, false] {
+            let mut job = if audio {
+                opened.start_export(&ws)
+            } else {
+                opened.start_silent_export(&ws)
+            }.unwrap();
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let exported = loop {
+                if let Some(result) = job.poll() {
+                    break result.unwrap();
+                }
+                assert!(Instant::now() < deadline);
+                thread::sleep(Duration::from_millis(5));
+            };
+            assert!(exported.join("graph.mp4").is_file());
+            assert_eq!(exported.join("mix.wav").is_file(), audio);
+        }
+        assert_eq!(fs::read(&path).unwrap(), SCORE.as_bytes());
+        assert_eq!(ws.dialogue().unwrap().to_json(), expected);
+    }
+}

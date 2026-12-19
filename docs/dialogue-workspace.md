@@ -46,11 +46,13 @@ separately, and writes the current dialogue proposal and overrides as v2
 `dialogue.json` beside the committed audio. Reopening rebakes the copy and
 retains the Original comparison. Dialogue undo/redo starts fresh after reopen.
 Save Copy streams an unrecognized companion to the copy byte for byte,
-including when you choose relinked audio. A changed, replaced, or removed
-companion stops the save without publishing a partial copy; reopen before
-saving or exporting if the companion changed since open. With a recognized
-score, Save Copy with relinked audio validates it against the relinked document
-before publishing.
+including when you choose relinked audio. Changing, replacing, or removing
+an unrecognized companion stops the save without publishing a partial copy.
+For recognized scores, saving and exporting compare the file contents with
+those at open. Updating the timestamp or replacing the file with an identical
+regular file in the same project preserves pending edits. Different bytes
+still cause a conflict. Save Copy with relinked audio also validates the score
+against the relinked document before publishing.
 
 Dialogue audio edits and history steps pause and refresh playback at the same
 sample. If output preparation fails, the edit is kept and playback is silent
