@@ -1,6 +1,9 @@
 #![cfg(target_os = "macos")]
 
 #[allow(dead_code)]
+#[path = "../src/bin/trazempo-editor/desktop.rs"]
+mod desktop;
+#[allow(dead_code)]
 #[path = "../src/bin/trazempo-editor/workspace.rs"]
 mod workspace;
 
@@ -13,7 +16,7 @@ use std::{
     time::Duration,
 };
 use trazempo_viewer::audio_transport::{AudioError, AudioTransport, Clock, Output, Position, State};
-use workspace::{Workspace, project::OpenedProject, timeline::Transport};
+use workspace::{Workspace, project::OpenedProject, properties::Property, timeline::Transport};
 
 const AUDIO: &str = r#"{"version":1,"sample_rate":48000,"assets":[],"tracks":[],"clips":[]}"#;
 const ZERO: Duration = Duration::ZERO;
@@ -101,13 +104,14 @@ impl Output for Fake {
 
 fn workspace(project: &OpenedProject, samples: u64) -> (Workspace<'_>, Rc<RefCell<Device>>) {
     let device = Rc::new(RefCell::new(Device::default()));
-    let ws = project.workspace_with_audio(|mixer, length| {
+    let (ws, warning) = desktop::open_workspace(project, |mixer, length| {
         assert_eq!(length, samples);
         AudioTransport::with_output(mixer, length, |wav| {
             assert_eq!(wav.len(), 44 + samples as usize * 4);
             Ok(Box::new(Fake(Rc::clone(&device))))
         })
     }).unwrap();
+    assert_eq!(warning, None);
     (ws, device)
 }
 
@@ -267,4 +271,62 @@ fn absent_audio_keeps_the_historical_clock_and_bad_sidecars_are_read_only_errors
     assert_eq!(fs::read(invalid.0.join("audio.json")).unwrap(), b"{}");
     assert_eq!(fs::read(invalid.0.join("graph.json")).unwrap(), graph);
     assert_eq!(fs::read_dir(&invalid.0).unwrap().count(), 2);
+}
+
+fn assert_desktop_audio_fallback(audio: &str, create_output: bool, cause: &str) {
+    let source = Project::new(1.0, 24, Some(audio));
+    let graph = fs::read(source.0.join("graph.json")).unwrap();
+    let project = source.open();
+    let (mut ws, warning) = desktop::open_workspace(&project, |_, length| {
+        assert!(create_output, "invalid sidecar must not prepare output");
+        assert_eq!(length, 48_000);
+        Err(AudioError::Initialize)
+    }).expect("desktop must open the graph in silent mode");
+    let path = source.0.canonicalize().unwrap();
+    assert_eq!(warning, Some(format!("cannot prepare audio for {}: {cause}", path.display())));
+
+    assert_eq!(ws.preview.sample_audio_position(), None);
+    ws.transport(Transport::Toggle, ZERO);
+    let now = Duration::from_millis(42);
+    ws.preview.tick_editor(now);
+    assert_eq!((ws.preview.frame(), ws.preview.playing()), (1, true));
+    ws.transport(Transport::Toggle, now);
+    ws.select_row(0);
+    assert!(ws.edit_value(Property::Y, "2").unwrap());
+
+    let copy = Project(project.save_copy(&ws).unwrap());
+    assert_eq!(copy.0.parent(), path.parent());
+    assert_ne!(copy.0, path);
+    let reopened = copy.open();
+    let (mut saved, warning) = desktop::open_workspace(&reopened, |_, _| panic!("graph-only copy")).unwrap();
+    assert_eq!(warning, None);
+    saved.seek_frame(1);
+    let mut pixels = [0; 64];
+    saved.copy_frame(&mut pixels).unwrap();
+    assert_eq!(&pixels[40..44], &[255, 0, 0, 255]);
+    assert_eq!(fs::read(copy.0.join("graph.json")).unwrap(), graph);
+    assert_eq!(fs::read(source.0.join("graph.json")).unwrap(), graph);
+    assert_eq!(fs::read(source.0.join("audio.json")).unwrap(), audio.as_bytes());
+    assert_eq!(fs::read_dir(&source.0).unwrap().count(), 2);
+}
+
+#[test]
+fn desktop_opens_silently_when_audio_manifest_is_invalid() {
+    assert_desktop_audio_fallback("{}", false,
+        "invalid JSON in audio.json: missing field `version` at line 1 column 2");
+}
+
+#[test]
+fn desktop_opens_silently_when_audio_preparation_fails() {
+    assert_desktop_audio_fallback(AUDIO, true, "cannot initialize the macOS audio player");
+}
+
+#[test]
+fn desktop_still_rejects_invalid_graph_edits() {
+    let source = Project::new(1.0, 24, Some("{}"));
+    fs::write(source.0.join("graph-edits.json"), "{").unwrap();
+    let result = OpenedProject::open(&source.0).and_then(|project| {
+        desktop::open_workspace(&project, |_, _| panic!("invalid graph must not prepare audio")).map(|_| ())
+    });
+    assert_eq!(result.unwrap_err().to_string(), format!("cannot load {}: invalid JSON in graph-edits.json", source.0.display()));
 }

@@ -80,6 +80,15 @@ impl OpenedProject {
         create: impl FnOnce(&Mixer, u64) -> Result<AudioTransport, AudioError>,
     ) -> RenderResult<Workspace<'_>> {
         let mut workspace = self.workspace()?;
+        self.prepare_audio(&mut workspace, create)?;
+        Ok(workspace)
+    }
+
+    pub(crate) fn prepare_audio(
+        &self,
+        workspace: &mut Workspace<'_>,
+        create: impl FnOnce(&Mixer, u64) -> Result<AudioTransport, AudioError>,
+    ) -> Result<(), String> {
         let audio_error = |error: &dyn std::error::Error| {
             format!("cannot prepare audio for {}: {error}", self.source.display())
         };
@@ -89,7 +98,7 @@ impl OpenedProject {
                 .enable_audio(&mixer, create)
                 .map_err(|e| audio_error(&e))?;
         }
-        Ok(workspace)
+        Ok(())
     }
 
     pub fn save_copy(&self, workspace: &Workspace<'_>) -> RenderResult<PathBuf> {

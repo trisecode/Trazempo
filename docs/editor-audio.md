@@ -5,8 +5,9 @@ Open the project with the usual `trazempo-editor PROJECT`. Projects without
 `audio.json` is present, the editor validates the prepared project media and
 uses the shared 48 kHz stereo mix. The graph defines the preview length: short
 mixes are padded with silence and long mixes are cut at the preview boundary.
-Missing or invalid prepared media is reported at launch instead of silently
-playing an incomplete mix. No project files are modified by preview.
+If audio validation or preparation fails, a launch warning explains why the
+preview is silent. Graph editing and Save Copy still work, and preview does
+not modify the original files.
 
 - **Play / Pause** follows the output device's media cursor. Resuming continues
   from the paused sample, not from the start of the displayed picture.

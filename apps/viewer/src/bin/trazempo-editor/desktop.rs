@@ -57,10 +57,14 @@ use std::{
 };
 use timeline_ui::TimelineView;
 use trazempo_pose::{
+    audio_mix::Mixer,
     graph::{Canvas, Graph, VERSION},
     Point,
 };
-use trazempo_viewer::{RenderResult, audio_transport::AudioTransport};
+use trazempo_viewer::{
+    audio_transport::{AudioError, AudioTransport},
+    RenderResult,
+};
 
 const GRAPHITE: u32 = 0x121417;
 const PANEL: u32 = 0x1b1e23;
@@ -381,6 +385,15 @@ fn copy_frame_to_bitmap(rep: &NSBitmapImageRep, ws: &mut Workspace) -> RenderRes
     ws.copy_frame(rgba)
 }
 
+pub(crate) fn open_workspace(
+    project: &OpenedProject,
+    create: impl FnOnce(&Mixer, u64) -> Result<AudioTransport, AudioError>,
+) -> RenderResult<(Workspace<'_>, Option<String>)> {
+    let mut workspace = project.workspace()?;
+    let warning = project.prepare_audio(&mut workspace, create).err();
+    Ok((workspace, warning))
+}
+
 pub fn run(project: &OpenedProject, path: &Path) -> RenderResult<()> {
     run_loop(project, path, &mut Disabled)
 }
@@ -391,7 +404,11 @@ pub(crate) fn run_loop<P: Probe>(
     probe: &mut P,
 ) -> RenderResult<()> {
     let graph = project.graph();
-    let mut workspace = project.workspace_with_audio(AudioTransport::new)?;
+    let (mut workspace, audio_warning) = if P::ENABLED {
+        (project.workspace_with_audio(AudioTransport::new)?, None)
+    } else {
+        open_workspace(project, AudioTransport::new)?
+    };
     if P::ENABLED {
         probe.startup("workspace")?;
     }
@@ -456,6 +473,9 @@ pub(crate) fn run_loop<P: Probe>(
         } else {
             window.makeKeyAndOrderFront(None);
             app.activate();
+            if let Some(warning) = &audio_warning {
+                alert("Audio unavailable — preview is silent", warning);
+            }
         }
         // Submit the initial layer changes once. Otherwise Core Animation can
         // commit them during the first timed wait in our manually driven loop,
