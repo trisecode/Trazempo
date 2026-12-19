@@ -57,6 +57,11 @@ impl Edits {
         self.history.undo.push(self.committed.replace(graph));
         self.history.redo.clear();
     }
+
+    // A dialogue/audio transaction changes the base, not the stored manual deltas.
+    pub(super) fn replace_rebaked(&mut self, graph: Option<Graph>) {
+        self.committed = graph;
+    }
 }
 
 impl Workspace<'_> {
@@ -271,14 +276,21 @@ impl Workspace<'_> {
         let Some(snapshot) = from.last() else {
             return Ok(false);
         };
+        let base = self.dialogue.as_ref().map_or(self.graph, |score| &score.base);
+        // History stores manual deltas; its baked mouth timing may be stale.
+        let rebaked = match (self.dialogue.as_ref(), snapshot) {
+            (Some(_), Some(graph)) => Some(base.with_adjustments(graph.adjustment_bytes())?),
+            _ => None,
+        };
         // Validate at the current frame, not the frame where the action began.
         super::validate_raster(
-            snapshot.as_ref().unwrap_or(self.graph),
+            rebaked.as_ref().or(snapshot.as_ref()).unwrap_or(base),
             &self.layers,
             self.preview.frame(),
             &mut self.scratch,
         )?;
-        to.push(std::mem::replace(&mut edits.committed, from.pop().unwrap()));
+        let snapshot = from.pop().unwrap();
+        to.push(std::mem::replace(&mut edits.committed, rebaked.or(snapshot)));
         Ok(true)
     }
 

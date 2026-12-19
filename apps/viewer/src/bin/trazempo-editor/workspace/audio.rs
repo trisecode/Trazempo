@@ -1,4 +1,4 @@
-//! In-memory history of committed audio snapshots, independent of graph edits.
+//! In-memory audio history; a dialogue workspace rebakes with each snapshot.
 use super::Workspace;
 use trazempo_pose::audio_project::{AudioDocument, AudioEdit};
 use trazempo_viewer::RenderResult;
@@ -27,7 +27,7 @@ impl Workspace<'_> {
 
     /// Commit a validated move or trim. Does not change the playback device.
     pub fn edit_audio(&mut self, edit: AudioEdit<'_>) -> RenderResult<bool> {
-        let Some(audio) = &mut self.audio else {
+        let Some(audio) = &self.audio else {
             return Ok(false);
         };
         let next = audio.current.edited(edit)?;
@@ -41,8 +41,13 @@ impl Workspace<'_> {
         {
             return Ok(false);
         }
+        let rebake = self.stage_audio_rebake(&next)?;
+        let audio = self.audio.as_mut().unwrap();
         audio.undo.push(std::mem::replace(&mut audio.current, next));
         audio.redo.clear();
+        if let Some(rebake) = rebake {
+            self.install_rebake(rebake);
+        }
         Ok(true)
     }
 
@@ -55,18 +60,26 @@ impl Workspace<'_> {
     }
 
     fn restore_audio(&mut self, redo: bool) -> bool {
-        let Some(audio) = &mut self.audio else {
+        let Some(audio) = &self.audio else {
             return false;
         };
+        let from = if redo { &audio.redo } else { &audio.undo };
+        let Some(next) = from.last().cloned() else {
+            return false;
+        };
+        let Ok(rebake) = self.stage_audio_rebake(&next) else {
+            return false;
+        };
+        let audio = self.audio.as_mut().unwrap();
         let (from, to) = if redo {
             (&mut audio.redo, &mut audio.undo)
         } else {
             (&mut audio.undo, &mut audio.redo)
         };
-        let Some(next) = from.pop() else {
-            return false;
-        };
-        to.push(std::mem::replace(&mut audio.current, next));
+        to.push(std::mem::replace(&mut audio.current, from.pop().unwrap()));
+        if let Some(rebake) = rebake {
+            self.install_rebake(rebake);
+        }
         true
     }
 }

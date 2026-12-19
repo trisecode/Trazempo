@@ -1,8 +1,14 @@
 //! Snapshot the opened project and publish validated copies without replacing a directory.
 #[path = "project/audio_copy.rs"]
 mod audio_copy;
+#[path = "project/dialogue.rs"]
+mod dialogue_file;
 
-use super::{Workspace, audio, export::ExportJob, history};
+use super::{
+    Workspace, audio, dialogue,
+    export::{ExportGraph, ExportJob},
+    history,
+};
 use std::{
     ffi::{CString, OsStr, c_char, c_uint},
     fs::{self, File},
@@ -37,6 +43,7 @@ pub struct OpenedProject {
     graph: Graph,
     history: Option<Vec<u8>>,
     audio: AudioSnapshot,
+    dialogue: Option<Vec<u8>>,
 }
 
 impl OpenedProject {
@@ -45,7 +52,7 @@ impl OpenedProject {
             .map_err(|error| format!("cannot load {}: {error}", path.display()).into())
     }
 
-    fn snapshot(path: &Path) -> Result<Self, GraphError> {
+    fn snapshot(path: &Path) -> RenderResult<Self> {
         let source = path.canonicalize().map_err(GraphError::Read)?;
         let scene = read(File::open(source.join(SCENE)).map_err(GraphError::Read)?)
             .map_err(GraphError::Read)?;
@@ -60,16 +67,18 @@ impl OpenedProject {
                     && sidecar
                         .symlink_metadata()
                         .is_err_and(|e| e.kind() == io::ErrorKind::NotFound) => {}
-            Err(error) => return Err(GraphError::EditsRead(error)),
+            Err(error) => return Err(GraphError::EditsRead(error).into()),
         }
         let history = history::read(&source.join(history::FILE));
         let audio = AudioSnapshot::open(&source);
+        let dialogue = dialogue_file::read(&source)?;
         Ok(Self {
             source,
             scene: scene.into(),
             graph,
             history,
             audio,
+            dialogue,
         })
     }
 
@@ -78,27 +87,40 @@ impl OpenedProject {
     }
 
     pub fn workspace(&self) -> RenderResult<Workspace<'_>> {
+        let mut workspace = self.base_workspace()?;
+        self.install_audio(&mut workspace, self.audio.document().ok().flatten())?;
+        Ok(workspace)
+    }
+
+    fn base_workspace(&self) -> RenderResult<Workspace<'_>> {
         let mut workspace = Workspace::new(&self.graph)?;
         workspace.edits.history = self
             .history
             .as_deref()
             .and_then(|bytes| history::Stacks::decode(bytes, &self.scene, &self.graph))
             .unwrap_or_default();
-        workspace.audio = self
-            .audio
-            .document()
-            .ok()
-            .flatten()
-            .cloned()
-            .map(audio::History::new);
         Ok(workspace)
+    }
+
+    fn install_audio(
+        &self,
+        workspace: &mut Workspace<'_>,
+        audio: Option<&AudioDocument>,
+    ) -> RenderResult<()> {
+        if let Some(bytes) = &self.dialogue {
+            let document = audio.ok_or("dialogue.json requires validated audio.json")?;
+            let score = dialogue_file::decode(bytes, document)?;
+            workspace.initialize_dialogue(score, document)?;
+        }
+        workspace.audio = audio.cloned().map(audio::History::new);
+        Ok(())
     }
 
     pub fn workspace_with_audio(
         &self,
         create: impl FnOnce(&Mixer, u64) -> Result<AudioTransport, AudioError>,
     ) -> RenderResult<Workspace<'_>> {
-        let mut workspace = self.workspace()?;
+        let mut workspace = self.base_workspace()?;
         self.prepare_audio(&mut workspace, create)?;
         Ok(workspace)
     }
@@ -119,12 +141,16 @@ impl OpenedProject {
         // Missing or broken audio must not erase an already healthy session baseline.
         if let Some(document) = fresh.document().map_err(audio_error)? {
             let mixer = document.mixer();
-            workspace.audio = Some(audio::History::new(document.clone()));
+            self.install_audio(workspace, Some(document))
+                .map_err(|e| audio_error(&e.to_string()))?;
             workspace.initialized_audio = Some(fresh);
             // Keep the same baseline even if the output device cannot initialize.
             workspace
                 .preview
                 .enable_audio(&mixer, create)
+                .map_err(|e| audio_error(&e.to_string()))?;
+        } else if workspace.audio.is_none() {
+            self.install_audio(workspace, self.audio.document().ok().flatten())
                 .map_err(|e| audio_error(&e.to_string()))?;
         }
         Ok(())
@@ -163,6 +189,19 @@ impl OpenedProject {
         if !std::ptr::eq(workspace.graph, &self.graph) {
             return Err("Cannot save a workspace from another project.".into());
         }
+        self.require_dialogue_workspace(workspace)?;
+        if dialogue_file::read(&self.source)? != self.dialogue {
+            return Err("dialogue.json changed since open; reopen the project".into());
+        }
+        let score = workspace.dialogue().map(|score| score.to_json());
+        // Relinked audio is not the document the session score was validated
+        // against. Check the exact pair that would reopen before publishing it.
+        if let (Some(bytes), None) = (&score, manifest) {
+            let audio = snapshot.document()?
+                .ok_or("dialogue.json requires validated audio.json")?;
+            let score = dialogue_file::decode(bytes.as_bytes(), audio)?;
+            dialogue::bake(self.graph(), &score, audio)?;
+        }
         let current = workspace.committed_graph();
         let history = workspace
             .edits
@@ -173,7 +212,15 @@ impl OpenedProject {
             history.as_deref(),
             snapshot,
             manifest,
+            score.as_deref(),
         )
+    }
+
+    fn require_dialogue_workspace(&self, workspace: &Workspace<'_>) -> RenderResult<()> {
+        if self.dialogue.is_some() != workspace.dialogue().is_some() {
+            return Err("Open the project's dialogue workspace before saving or exporting.".into());
+        }
+        Ok(())
     }
 
     pub fn start_export(&self, workspace: &Workspace<'_>) -> RenderResult<ExportJob> {
@@ -205,6 +252,16 @@ impl OpenedProject {
         if !std::ptr::eq(workspace.graph, &self.graph) {
             return Err("Cannot export a workspace from another project.".into());
         }
+        self.require_dialogue_workspace(workspace)?;
+        let current = workspace.committed_graph();
+        let graph = if workspace.dialogue().is_some() {
+            ExportGraph::Committed(current.with_adjustments(current.adjustment_bytes())?)
+        } else {
+            ExportGraph::Scene {
+                scene: Arc::clone(&self.scene),
+                edits: current.adjustment_bytes().map(<[u8]>::to_vec),
+            }
+        };
         let snapshots = include_audio.then(|| {
             let baseline = self
                 .audio_baseline(workspace)
@@ -216,11 +273,7 @@ impl OpenedProject {
         });
         ExportJob::start(
             self.source.clone(),
-            Arc::clone(&self.scene),
-            workspace
-                .committed_graph()
-                .adjustment_bytes()
-                .map(<[u8]>::to_vec),
+            graph,
             workspace.preview.frame_count(),
             encoders,
             move |source| match snapshots {
@@ -239,7 +292,7 @@ impl OpenedProject {
         edits: Option<&[u8]>,
         history: Option<&[u8]>,
     ) -> RenderResult<PathBuf> {
-        self.publish_copy_with_audio(edits, history, &self.audio, None)
+        self.publish_copy_with_audio(edits, history, &self.audio, None, None)
     }
 
     fn publish_copy_with_audio(
@@ -248,6 +301,7 @@ impl OpenedProject {
         history: Option<&[u8]>,
         snapshot: &AudioSnapshot,
         committed_audio: Option<&[u8]>,
+        dialogue: Option<&str>,
     ) -> RenderResult<PathBuf> {
         let stage = Stage::new(&self.source, "save")?;
         let staged = stage.0.join("project");
@@ -263,6 +317,9 @@ impl OpenedProject {
         snapshot
             .stage_into(&self.source, &staged, committed_audio)
             .map_err(|error| format!("cannot save audio for {}: {error}", self.source.display()))?;
+        if let Some(dialogue) = dialogue {
+            fs::write(staged.join(dialogue_file::FILE), dialogue)?;
+        }
 
         publish_sibling(&staged, &self.source, "-edited")
     }

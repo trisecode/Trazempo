@@ -71,11 +71,29 @@ pub struct ExportJob {
     worker: Option<JoinHandle<Outcome>>,
 }
 
+pub(super) enum ExportGraph {
+    Scene {
+        scene: Arc<[u8]>,
+        edits: Option<Vec<u8>>,
+    },
+    Committed(Graph),
+}
+
+impl ExportGraph {
+    fn resolve(self) -> RenderResult<Graph> {
+        match self {
+            Self::Scene { scene, edits } => {
+                Ok(Graph::parse(&scene)?.with_adjustments(edits.as_deref())?)
+            }
+            Self::Committed(graph) => Ok(graph),
+        }
+    }
+}
+
 impl ExportJob {
     pub(super) fn start(
         source: PathBuf,
-        scene: Arc<[u8]>,
-        edits: Option<Vec<u8>>,
+        graph: ExportGraph,
         total: u32,
         encoders: [Command; 2],
         select_mix: impl FnOnce(&Path) -> RenderResult<Option<Arc<Mixer>>> + Send + 'static,
@@ -88,15 +106,7 @@ impl ExportJob {
                 let run = || -> RenderResult<PathBuf> {
                     shared.check_canceled()?;
                     let mix = select_mix(&source)?;
-                    export(
-                        source,
-                        &scene,
-                        edits.as_deref(),
-                        total,
-                        encoders,
-                        mix.as_deref(),
-                        &shared,
-                    )
+                    export(source, graph, total, encoders, mix.as_deref(), &shared)
                 };
                 run().map_err(|error| error.to_string())
             })?;
@@ -255,15 +265,14 @@ impl Write for FramePipe<'_> {
 
 fn export(
     source: PathBuf,
-    scene: &[u8],
-    edits: Option<&[u8]>,
+    graph: ExportGraph,
     total: u32,
     mut commands: [Command; 2],
     mixer: Option<&Mixer>,
     state: &State,
 ) -> RenderResult<PathBuf> {
     state.check_canceled()?;
-    let graph = Graph::parse(scene)?.with_adjustments(edits)?;
+    let graph = graph.resolve()?;
     let stage = Stage::new(&source, "export")?;
     let media = stage.0.join("media");
     let frames = media.join("frames");

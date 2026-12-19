@@ -11,6 +11,8 @@ use trazempo_viewer::{
 mod audio;
 #[path = "workspace/characters.rs"]
 pub mod characters;
+#[path = "workspace/dialogue.rs"]
+mod dialogue;
 #[path = "editing.rs"]
 pub mod editing;
 #[path = "export.rs"]
@@ -171,6 +173,7 @@ pub struct Workspace<'a> {
     audio: Option<audio::History>,
     // The validated disk baseline may differ from the project's initial open.
     initialized_audio: Option<project::AudioSnapshot>,
+    dialogue: Option<dialogue::Score>,
     original: Option<Graph>,
     scratch: Vec<u8>,
     layers: Vec<Layer<'a>>,
@@ -198,6 +201,7 @@ impl<'a> Workspace<'a> {
             edits: editing::Edits::default(),
             audio: None,
             initialized_audio: None,
+            dialogue: None,
             original: None,
             scratch: Vec::new(),
             layers,
@@ -209,11 +213,15 @@ impl<'a> Workspace<'a> {
         self.original
             .as_ref()
             .or_else(|| self.edits.current())
-            .unwrap_or(self.graph)
+            .unwrap_or_else(|| self.edited_base())
     }
 
     pub fn committed_graph(&self) -> &Graph {
-        self.edits.committed().unwrap_or(self.graph)
+        self.edits.committed().unwrap_or_else(|| self.edited_base())
+    }
+
+    fn edited_base(&self) -> &Graph {
+        self.dialogue.as_ref().map_or(self.graph, |score| &score.base)
     }
 
     pub fn is_original(&self) -> bool {
@@ -227,7 +235,7 @@ impl<'a> Workspace<'a> {
         let next = original
             .as_ref()
             .or_else(|| self.edits.committed())
-            .unwrap_or(self.graph);
+            .unwrap_or_else(|| self.dialogue.as_ref().map_or(self.graph, |score| &score.base));
         validate_raster(next, &self.layers, self.preview.frame(), &mut self.scratch)?;
         self.cancel_drag();
         self.original = original;
