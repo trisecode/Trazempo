@@ -4,7 +4,7 @@ owner: TBD
 sources:
   - odd/tasks/trazempo-styles-v013.md
   - docs/styles.md
-verified: a6076c5
+verified: aa8192d
 status: current
 ---
 # Resume Trazempo Studio

@@ -2,9 +2,11 @@
 title: Studio roadmap after v0.13
 owner: TBD
 sources:
-  - docs/studio/**
+  - docs/studio/engine.md
+  - docs/studio/research.md
+  - docs/studio/tests.md
   - odd/tasks/trazempo-styles-v013.md
-verified: a6076c5
+verified: aa8192d
 status: draft
 ---
 # Proposed roadmap after v0.13
@@ -22,7 +24,7 @@ status: draft
 | A2 · A1 | Build approved model sheets and substitution library. Include front, both profiles, three-quarter and back, asymmetric braid, boots, wrist anchors, open/grip/release, expressions and speech. | V2 and V3 sheets with occlusions, pivots, visible landmarks and explicit missing views. No invented back view by reflection. |
 | A3 · A2 + engineering authorization | Prove one complete Vela action through Python authoring, Rust evaluation, preview, undo, reopen and export. Separate paint from structural variants. | E1, E2 and V3 on the corrected door; preserve old projects. Review format and edit compatibility before extending the schema. |
 | A4 · A3 | Transfer designs to Pip and Oro; retarget the same action score; adapt props and sets. Keep actor overrides independent of set styling. | V1–V4 across nine actor/style combinations, both profiles and a mixed-style scene. |
-| A5 · A4 | Author character-specific anticipation, breakdowns, recoil and follow-through. Compare weight, lip shapes, gaze and secondary motion against the shared score. | M1–M3 and E2; silent action and emotional intent survive, fixed dialogue and contact events do not drift. |
+| A5 · A4 | Author character-specific anticipation, breakdowns, recoil and follow-through. Compare weight, lip shapes, gaze and secondary motion against the shared score. | M1, M2, M3 and E2; silent action and emotional intent survive, fixed dialogue and contact events do not drift. |
 | A6 · A5 | Revisit the six cuts, screen direction, contrast, subtitle visibility, lighting and comic pause. Approve stills, then short excerpts before the entire film. | C1 and E3 for each treatment. Do not use export fidelity as a vote for a design. |
 | A7 · A6 | Consolidate art review, independent T7 evidence, backward compatibility, authoring cost and performance comparison. | B0, E1–E4 and signed art review. List unresolved limitations before scheduling v0.14. |
 
