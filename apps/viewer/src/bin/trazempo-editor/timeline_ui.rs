@@ -388,8 +388,13 @@ impl TimelineView {
     pub fn update(&self, frame: u32, playing: bool) {
         let ui = self.ivars().get().unwrap();
         let (previous, was_playing) = ui.status.replace((frame, playing));
-        if previous != frame {
+        let opening = playing && !was_playing && frame == 0
+            && ui.contacts.is_some() && ui.audio.is_some();
+        if previous != frame || opening {
             set_counter(&ui.counter, frame, ui.last, ui.fps);
+            if opening {
+                objc2_app_kit::NSView::setNeedsDisplay(&ui.counter, true);
+            }
             let ruler = ui.ruler.get();
             // Repaint both cursor footprints, including the old cap. AppKit
             // clips the existing drawing to these strips and any other damage.

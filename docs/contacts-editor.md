@@ -138,3 +138,11 @@ an IOSurface-backed layer. Each submission copies premultiplied RGBA into a
 fresh BGRA surface, respecting row padding. Core Animation retains that
 surface independently of the next bitmap update. The timeline, controls,
 and selection overlays remain AppKit views. This does not change exports.
+
+The transition from paused frame zero to playing frame zero presents the
+opening pose and redraws the counter and playhead during the device lead.
+Further polls of that frame do not repeat the transition. The opening-01
+check of `exports/trazempo-v011-corrected/project` recorded 600/600 visible
+AppKit submissions, maximum absolute offset 899 samples (18.729 ms) and
+native EOF at 1,200,000 samples. This measures submissions against the
+48 kHz player, not physical display scan-out or acoustic onset.

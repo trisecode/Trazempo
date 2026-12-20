@@ -9,6 +9,12 @@ pub(super) struct Input {
     prepared: Option<crate::workspace::prefetch::Frames>,
 }
 
+// Submit the opening pose with the playing controls during the device lead.
+// Subsequent polls at the same sample must not trigger another redraw.
+fn needs_picture(shown: (u32, bool), next: (u32, bool), layered: bool) -> bool {
+    shown.0 != next.0 || (layered && shown == (0, false) && next == (0, true))
+}
+
 impl Input {
     pub fn refresh<P: Probe>(
         &mut self,
@@ -26,7 +32,7 @@ impl Input {
         if !playing || self.prepared.as_ref().is_some_and(|frames| !frames.matches(ws)) {
             self.prepared = None;
         }
-        if frame != shown.0 {
+        if needs_picture(*shown, (frame, playing), ui.canvas_layer.is_some()) {
             let started = playback_probe::raster_start::<P>();
             let raster = refresh_prepared(ui, ws, self.prepared.as_mut());
             if P::ENABLED {
@@ -270,4 +276,14 @@ fn report(ui: &Controls, result: RenderResult<()>) {
     if let Err(error) = result {
         ui.editing.feedback(Some(&error.to_string()), "");
     }
+}
+
+#[test]
+fn present_opening_pose_only_on_a_stationary_layer_start() {
+    assert!(needs_picture((0, false), (0, true), true));
+    assert!(!needs_picture((0, true), (0, true), true));
+    assert!(!needs_picture((0, false), (0, true), false));
+    assert!(!needs_picture((6, false), (6, true), true));
+    assert!(needs_picture((6, false), (7, true), false));
+    assert!(needs_picture((7, true), (0, false), true));
 }
