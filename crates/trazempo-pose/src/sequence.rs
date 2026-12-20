@@ -1,8 +1,9 @@
-//! Read-only sequence v1 manifests referencing existing native graph projects.
+//! Sequence v1 manifests referencing existing native graph projects.
 
 mod audio;
 mod clock;
 mod continuity;
+mod edit;
 mod transition;
 pub use audio::{AudioOwnership, SequenceMix};
 pub use clock::{Composition, Exposure, SequenceClock};
@@ -10,6 +11,7 @@ pub use continuity::{
     AnchorBinding, CheckScope, ContactBinding, ContactKind, ContactPair, ContinuityCheck,
     ContinuityError, CutBindings, CutContinuity, CutSide, PointBinding, WorldFrame,
 };
+pub use edit::SequenceEditor;
 pub use transition::{Blend, RgbaError, Transition, TransitionKind};
 
 use crate::{
@@ -83,7 +85,7 @@ impl Error for SequenceError {
 }
 
 /// Validated sequence metadata. Source graphs are not retained.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Sequence {
     canvas: Canvas,
     fps: u32,
@@ -91,10 +93,11 @@ pub struct Sequence {
 }
 
 /// One shot from a source project, with a half-open local frame range.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Shot {
     id: String,
     project_dir: PathBuf,
+    source_frames: u32,
     in_frame: u32,
     out_frame: u32,
     transition: Option<Transition>,
@@ -111,7 +114,10 @@ impl Sequence {
     /// kinds need at least three frames, and `fade_black` needs an odd count.
     /// The total of both overlaps on a shot cannot exceed its trimmed length.
     pub fn open(root: &Path) -> Result<Self, SequenceError> {
-        let root = resolve_root(root)?;
+        Self::open_resolved(&resolve_root(root)?)
+    }
+
+    fn open_resolved(root: &Path) -> Result<Self, SequenceError> {
         let path = root.join(MANIFEST);
         require_file(&path, false)?;
         let mut bytes = Vec::new();
@@ -152,21 +158,8 @@ impl Sequence {
             if !ids.insert(id) {
                 return Err(SequenceError::Invalid(format!("duplicate shot ID {id:?}")));
             }
-            if let Some(transition) = shot.transition {
-                let reason = if validated.is_empty() {
-                    Some("first shot cannot have an incoming transition")
-                } else if transition.frames < 3 {
-                    Some("transition requires at least 3 frames")
-                } else if transition.kind == TransitionKind::FadeBlack && transition.frames % 2 == 0 {
-                    Some("fade_black transition requires an odd frame count")
-                } else {
-                    None
-                };
-                if let Some(reason) = reason {
-                    return Err(SequenceError::Invalid(format!("shot {id:?}: {reason}")));
-                }
-            }
-            let project_dir = resolve_project(&root, shot)?;
+            validate_transition(id, validated.is_empty(), shot.transition)?;
+            let project_dir = resolve_project(root, shot)?;
             let graph = Graph::load(&project_dir).map_err(|source| SequenceError::Graph {
                 project: project_dir.clone(),
                 source,
@@ -179,23 +172,30 @@ impl Sequence {
             if graph.fps() != fps {
                 return Err(SequenceError::Invalid(format!("shot {id:?}: fps mismatch")));
             }
-            let frame_count = source_frame_count(&graph);
-            if shot.in_frame >= shot.out_frame || shot.out_frame > frame_count {
-                return Err(SequenceError::Invalid(format!(
-                    "shot {id:?}: expected 0 <= in_frame < out_frame <= {frame_count}"
-                )));
-            }
+            let source_frames = source_frame_count(&graph);
+            validate_trim(id, shot.in_frame, shot.out_frame, source_frames)?;
             validated.push(Shot {
                 id: id.clone(),
                 project_dir,
+                source_frames,
                 in_frame: shot.in_frame,
                 out_frame: shot.out_frame,
                 transition: shot.transition,
             });
         }
-        for (index, shot) in validated.iter().enumerate() {
+        let sequence = Self {
+            canvas,
+            fps,
+            shots: validated,
+        };
+        sequence.validate_overlaps()?;
+        Ok(sequence)
+    }
+
+    fn validate_overlaps(&self) -> Result<(), SequenceError> {
+        for (index, shot) in self.shots.iter().enumerate() {
             let incoming = shot.overlap_frames();
-            let outgoing = validated.get(index + 1).map_or(0, Shot::overlap_frames);
+            let outgoing = self.shots.get(index + 1).map_or(0, Shot::overlap_frames);
             let length = shot.trimmed_frames();
             if u64::from(incoming) + u64::from(outgoing) > u64::from(length) {
                 return Err(SequenceError::Invalid(format!(
@@ -204,11 +204,7 @@ impl Sequence {
                 )));
             }
         }
-        Ok(Self {
-            canvas,
-            fps,
-            shots: validated,
-        })
+        Ok(())
     }
 
     pub fn canvas(&self) -> Canvas {
@@ -306,6 +302,37 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
 
         deserializer.deserialize_map(ObjectVisitor(PhantomData))
     }
+}
+
+fn validate_transition(
+    id: &str,
+    first: bool,
+    transition: Option<Transition>,
+) -> Result<(), SequenceError> {
+    if let Some(transition) = transition {
+        let reason = if first {
+            Some("first shot cannot have an incoming transition")
+        } else if transition.frames < 3 {
+            Some("transition requires at least 3 frames")
+        } else if transition.kind == TransitionKind::FadeBlack && transition.frames % 2 == 0 {
+            Some("fade_black transition requires an odd frame count")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            return Err(SequenceError::Invalid(format!("shot {id:?}: {reason}")));
+        }
+    }
+    Ok(())
+}
+
+fn validate_trim(id: &str, start: u32, end: u32, source_frames: u32) -> Result<(), SequenceError> {
+    if start >= end || end > source_frames {
+        return Err(SequenceError::Invalid(format!(
+            "shot {id:?}: expected 0 <= in_frame < out_frame <= {source_frames}"
+        )));
+    }
+    Ok(())
 }
 
 fn source_frame_count(graph: &Graph) -> u32 {
