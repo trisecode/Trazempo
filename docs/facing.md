@@ -39,3 +39,14 @@ The study starts with the last double-support pose from the shared action score.
 A plain group has two profiles. For intermediate poses the sampler looks for the instance's `--hip`, `--torso` and paired `--near_leg` / `--far_leg` plant-space controllers. The built-in cast also has shoulder, arm, boot, heel and toe controls. `near` and `far` denote visible depth: track opposite roles across frontal to follow the same physical support. When the next landing is occupied, the free foot plants short and completes its step after the original support moves away.
 
 Author the turn during a reachable, double-support pause. The plants are in instance space: moving the root moves them too. Use separate world-space contact checks for interactions. The body solver does not invent a front portrait from profile artwork. Call `examples.turn_art.install_turn_art(scene, actor, body)` once for the study cast. The extra `--head-q` and `--head-f` groups hold the quarter and frontal drawings. They start hidden so removing the turn track restores the original profile.
+
+## Check bilateral actions
+
+```sh
+umask 077
+scratch=$(mktemp -d)
+PYTHONPATH=sdk/python:. python3 -B -m examples.facing_actions "$scratch/actions"
+cargo run --locked --offline -p trazempo-pose --example facing_actions -- "$scratch/actions"
+```
+
+The original walk starts at x=325 in instance space. To run the score in the opposite direction, the example places the left-facing root at the canvas width so that local `x` becomes `width - x`. Only the actor and its floor shadow change. The probe checks the stage separately and compares the actual heel, toe, knee and wrist landmarks at 96 Hz and authored boundaries. The punch target is the score's wrist position, not a collision with a prop.
