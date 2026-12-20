@@ -21,6 +21,8 @@ mod dialogue;
 pub mod editing;
 #[path = "export.rs"]
 pub mod export;
+#[path = "workspace/facing.rs"]
+mod facing;
 #[path = "history.rs"]
 mod history;
 #[path = "project.rs"]
