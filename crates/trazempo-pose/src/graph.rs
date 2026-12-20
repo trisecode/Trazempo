@@ -206,6 +206,8 @@ pub struct Graph {
     edits: Arc<BTreeMap<String, edits::Edit>>,
     // Only the original facing on overridden nodes, not their other fields.
     facing_base: Arc<BTreeMap<usize, Option<Arc<Facing>>>>,
+    // The explicit style before the sidecar was applied, including absence.
+    style_base: Arc<BTreeMap<usize, Option<ArtStyle>>>,
     adjustment_bytes: Option<Arc<[u8]>>,
     wrist_contacts: Arc<[WristContact]>,
 }
@@ -306,6 +308,7 @@ impl Graph {
             effective_styles,
             edits: Arc::default(),
             facing_base: Arc::default(),
+            style_base: Arc::default(),
             adjustment_bytes: None,
             wrist_contacts: Arc::default(),
         })

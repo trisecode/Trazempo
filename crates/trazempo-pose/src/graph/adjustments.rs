@@ -22,25 +22,31 @@ impl Graph {
         self.adjustment_bytes.as_deref()
     }
 
-    /// Build a graph with the supplied v3 sidecar, or no adjustments for `None`.
-    /// The receiver and the filesystem are unchanged.
+    /// Replace all prior adjustments with the supplied v3 sidecar. `None`
+    /// removes them. The receiver and the filesystem are unchanged.
     pub fn with_adjustments(&self, bytes: Option<&[u8]>) -> Result<Self, GraphError> {
         let edits = bytes.map(edits::parse).transpose()?.unwrap_or_default();
-        let mut unclaimed = (*self.facing_base).clone();
+        let mut unclaimed_facing = (*self.facing_base).clone();
         let mut facing_base = BTreeMap::new();
+        let mut unclaimed_styles = (*self.style_base).clone();
+        let mut style_base = BTreeMap::new();
+        let mut style_changed = false;
         let mut snapshot = self.clone();
         for (id, edit) in &edits {
             let Some(index) = node_index(&self.nodes, id) else {
                 continue;
             };
             let node = &self.nodes[index];
-            visual_link::validate_adjustment(node)?;
+            // A style-only row, unlike a pose edit, may target a visual link.
+            if edit.style.is_none() || edit.facing.is_some() || !edit.deltas.is_empty() {
+                visual_link::validate_adjustment(node)?;
+            }
             if node.arm().is_some() {
                 arm::validate_motion(id, &edit.deltas)?;
             }
             if let Some(facing) = &edit.facing {
                 facing::validate_override(node, facing.as_ref(), self.duration)?;
-                let original = unclaimed.remove(&index).unwrap_or_else(|| {
+                let original = unclaimed_facing.remove(&index).unwrap_or_else(|| {
                     node.facing.as_ref().map(|Object(facing)| Arc::clone(facing))
                 });
                 if original.as_deref() != facing.as_ref() {
@@ -50,13 +56,27 @@ impl Graph {
                     snapshot.set_facing_at(index, facing.clone().map(Arc::new));
                 }
             }
+            if let Some(style) = edit.style {
+                let original = unclaimed_styles
+                    .remove(&index)
+                    .unwrap_or_else(|| node.style());
+                style_base.insert(index, original);
+                style_changed |= snapshot.set_style_at(index, style);
+            }
         }
-        // Restore only facing on nodes no longer overridden: a runtime bake may
-        // have independently changed their or their descendants' motion tracks.
-        for (index, original) in unclaimed {
+        // Restore only the overridden fields, not entire nodes: a runtime
+        // bake may have independently changed these nodes or their descendants.
+        for (index, original) in unclaimed_facing {
             snapshot.set_facing_at(index, original);
         }
+        for (index, original) in unclaimed_styles {
+            style_changed |= snapshot.set_style_at(index, original);
+        }
+        if style_changed {
+            snapshot.refresh_styles();
+        }
         snapshot.facing_base = Arc::new(facing_base);
+        snapshot.style_base = Arc::new(style_base);
         snapshot.adjustment_bytes = bytes.map(Arc::from);
         snapshot.edits = Arc::new(edits);
         Ok(snapshot)

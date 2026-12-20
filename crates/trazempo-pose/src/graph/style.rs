@@ -1,9 +1,9 @@
-use super::{DrawEntry, Graph, GraphError, Node, Object, node_index};
-use serde::{Deserialize, Deserializer, de::value::StrDeserializer};
+use super::{DrawEntry, Graph, GraphError, Node, Object, edits, node_index};
+use serde::{Deserialize, Deserializer, Serialize, de::value::StrDeserializer};
 use std::sync::Arc;
 
 /// A drawing preset, independent of motion and rig data.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ArtStyle {
     #[serde(deserialize_with = "deserialize_keyword")]
@@ -12,7 +12,7 @@ pub struct ArtStyle {
     pub texture: bool,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StylePreset {
     Cartoon,
@@ -124,7 +124,7 @@ impl Node {
         self.paint_role
     }
 
-    /// The style explicitly authored on this node, without inheritance.
+    /// This snapshot's explicit style on the node, without inheritance.
     pub fn style(&self) -> Option<ArtStyle> {
         self.style.as_ref().map(|Object(style)| *style)
     }
@@ -149,10 +149,46 @@ impl Graph {
             GraphError::Invalid(format!("graph edit targets missing node '{id}'"))
         })?;
         let mut snapshot = self.clone();
-        if self.nodes[index].style() != style {
-            Arc::make_mut(&mut snapshot.nodes)[index].style = style.map(Object);
-            snapshot.effective_styles = resolve(&snapshot.nodes, &snapshot.draw_order);
+        if snapshot.set_style_at(index, style) {
+            snapshot.refresh_styles();
         }
         Ok(snapshot)
+    }
+
+    /// Edit the sidecar's explicit style without changing the authored scene.
+    /// `None` clears the node's explicit style so it can inherit. Setting the
+    /// authored value removes the override, leaving other adjustments intact.
+    pub fn with_style_adjustment(
+        &self,
+        id: &str,
+        style: Option<ArtStyle>,
+    ) -> Result<Self, GraphError> {
+        let index = node_index(&self.nodes, id).ok_or_else(|| {
+            GraphError::Invalid(format!("graph edit targets missing node '{id}'"))
+        })?;
+        let current = self.nodes[index].style();
+        let authored = self.style_base.get(&index).copied().unwrap_or(current);
+        let adjustment = (style != authored).then_some(style);
+        if self.edits.get(id).and_then(|edit| edit.style) == adjustment {
+            return if current == style {
+                Ok(self.clone())
+            } else {
+                self.with_adjustments(self.adjustment_bytes())
+            };
+        }
+        let bytes = edits::update_style(self.adjustment_bytes(), id, adjustment)?;
+        self.with_adjustments(Some(&bytes))
+    }
+
+    pub(super) fn set_style_at(&mut self, index: usize, style: Option<ArtStyle>) -> bool {
+        if self.nodes[index].style() == style {
+            return false;
+        }
+        Arc::make_mut(&mut self.nodes)[index].style = style.map(Object);
+        true
+    }
+
+    pub(super) fn refresh_styles(&mut self) {
+        self.effective_styles = resolve(&self.nodes, &self.draw_order);
     }
 }

@@ -23,3 +23,15 @@ Cartoon uses rounded ink and continuous warm highlights. Anime uses thinner ink 
 Deforming sleeves retain their modeled fill without weave: they have no single rigid texture frame.
 
 A node takes its nearest explicit preset. At a visual link the source takes precedence over the drawing parent, so a foreground glove follows its character. The graph-aware editor preview, selection probes and exported frames use the same sampled paint. The low-level editor helpers without a graph draw the original artwork.
+
+## Editing an existing shot
+
+The editor stores an instance override in `graph-edits.json`, not in the artwork.
+An omitted `style` keeps the authored value. A `null` style removes the local
+preset and allows inheritance; this is not necessarily an unstyled result.
+An explicit object such as `{"preset":"anime"}` replaces the complete local
+treatment, including the texture choice. Reapplying the authored style removes
+the redundant override without dropping motion keys or facing edits.
+
+Native callers should use `Graph::with_style_adjustment` for these edits.
+`Graph::with_style` instead changes the authored in-memory snapshot.

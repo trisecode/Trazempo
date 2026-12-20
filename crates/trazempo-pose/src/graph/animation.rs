@@ -71,6 +71,12 @@ pub(super) fn validate(node: &Node) -> Result<(), GraphError> {
 }
 
 impl NodeMotion {
+    pub(super) fn is_empty(&self) -> bool {
+        [&self.x, &self.y, &self.rotation, &self.scale, &self.opacity]
+            .into_iter()
+            .all(Option::is_none)
+    }
+
     pub(super) fn invalid_channel(&self, is_delta: bool) -> Option<&'static str> {
         for (field, channel, min, max) in [
             ("x", &self.x, -PIXELS, PIXELS),

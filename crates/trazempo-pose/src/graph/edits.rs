@@ -1,5 +1,5 @@
 use super::{
-    Facing, Graph, GraphError, MAX_FILE_BYTES, MAX_NODES, NodeMotion, Object, VERSION,
+    ArtStyle, Facing, Graph, GraphError, MAX_FILE_BYTES, MAX_NODES, NodeMotion, Object, VERSION,
     keys::Change, valid_id,
 };
 use crate::timeline::Channel;
@@ -31,20 +31,29 @@ struct EditNode<I, D> {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "facing_field"
+        deserialize_with = "override_field"
     )]
     facing: Option<Option<Facing>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "override_field"
+    )]
+    style: Option<Option<ArtStyle>>,
 }
 
-// Omitted means inherit from graph.json; JSON null explicitly selects implicit right.
-fn facing_field<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<Facing>>, D::Error> {
-    Option::<Object<Facing>>::deserialize(d).map(|facing| Some(facing.map(|Object(value)| value)))
+// Omitted keeps the field from graph.json; JSON null clears it on this node.
+fn override_field<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    Option::<Object<T>>::deserialize(d).map(|field| Some(field.map(|Object(value)| value)))
 }
 
 #[derive(Debug)]
 pub(super) struct Edit {
     pub(super) deltas: NodeMotion,
     pub(super) facing: Option<Option<Facing>>,
+    pub(super) style: Option<Option<ArtStyle>>,
 }
 
 pub(super) fn read(dir: &Path) -> Result<Option<Vec<u8>>, GraphError> {
@@ -89,6 +98,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<BTreeMap<String, Edit>, GraphError> 
         id,
         deltas: Object(deltas),
         facing,
+        style,
     }) in nodes
     {
         if !valid_id(&id) {
@@ -106,7 +116,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<BTreeMap<String, Edit>, GraphError> 
                 "duplicate graph edit node id '{id}'"
             )));
         }
-        edits.insert(id, Edit { deltas, facing });
+        edits.insert(id, Edit { deltas, facing, style });
     }
     Ok(edits)
 }
@@ -123,6 +133,7 @@ pub(super) fn update(
             id,
             deltas: BTreeMap::from([(property, channel.ok_or_else(invalid_span)?)]),
             facing: None,
+            style: None,
         })
     };
     let Some(bytes) = bytes else {
@@ -156,7 +167,8 @@ pub(super) fn update(
                 }
             }
             (None, Some(channel)) => deltas.append(encode_field(property, channel)?),
-            (Some(_), None) if deltas.items.len() == 1 && fields.field("facing").is_none() => {
+            // Drop a row only when it has no overrides besides these deltas.
+            (Some(_), None) if deltas.items.len() == 1 && fields.items.len() == 2 => {
                 (nodes.remove(index), Vec::new())
             }
             (Some(track), None) => (deltas.remove(track), Vec::new()),
@@ -173,27 +185,54 @@ pub(super) fn update_facing(
     id: &str,
     facing: Option<Option<Facing>>,
 ) -> Result<Vec<u8>, GraphError> {
-    let new_node = |facing| EditNode {
+    let row = EditNode {
         id,
-        deltas: BTreeMap::<&str, ()>::new(),
+        deltas: BTreeMap::new(),
         facing,
+        style: None,
     };
+    update_override(bytes, &row, "facing", row.facing.as_ref())
+}
+
+pub(super) fn update_style(
+    bytes: Option<&[u8]>,
+    id: &str,
+    style: Option<Option<ArtStyle>>,
+) -> Result<Vec<u8>, GraphError> {
+    let row = EditNode {
+        id,
+        deltas: BTreeMap::new(),
+        facing: None,
+        style,
+    };
+    update_override(bytes, &row, "style", row.style.as_ref())
+}
+
+fn update_override(
+    bytes: Option<&[u8]>,
+    row: &EditNode<&str, BTreeMap<&str, ()>>,
+    name: &str,
+    value: Option<&impl Serialize>,
+) -> Result<Vec<u8>, GraphError> {
     let Some(bytes) = bytes else {
-        return encode_file(new_node(facing));
+        return encode_file(row);
     };
     let nodes = node_entries(bytes)?;
-    let (span, replacement) = if let Some((index, fields)) = find_row(bytes, &nodes, id)? {
-        match (fields.field("facing"), facing) {
-            (Some(field), Some(facing)) => (fields.items[field].value.clone(), encode(&facing)?),
-            (None, Some(facing)) => fields.append(encode_field("facing", &facing)?),
-            (Some(_), None) if deltas_entries(bytes, &fields)?.items.is_empty() => {
+    let (span, replacement) = if let Some((index, fields)) = find_row(bytes, &nodes, row.id)? {
+        match (fields.field(name), value) {
+            (Some(field), Some(value)) => (fields.items[field].value.clone(), encode(value)?),
+            (None, Some(value)) => fields.append(encode_field(name, value)?),
+            // Drop the row only if this is its sole override and it has no deltas.
+            (Some(_), None)
+                if fields.items.len() == 3 && deltas_entries(bytes, &fields)?.items.is_empty() =>
+            {
                 (nodes.remove(index), Vec::new())
             }
             (Some(field), None) => (fields.remove(field), Vec::new()),
             (None, None) => return Err(invalid_span()),
         }
     } else {
-        nodes.append(encode(&new_node(facing))?)
+        nodes.append(encode(row)?)
     };
     splice(bytes, span, &replacement)
 }
