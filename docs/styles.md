@@ -35,3 +35,28 @@ the redundant override without dropping motion keys or facing edits.
 
 Native callers should use `Graph::with_style_adjustment` for these edits.
 `Graph::with_style` instead changes the authored in-memory snapshot.
+
+## Styling the six-shot short
+
+Start from a copy of the corrected Vela performance, not the earlier door take.
+Keep the sequence, shot folders, contact files, prepared audio and dialogue together.
+Use the repository root on `PYTHONPATH` alongside `sdk/python`:
+
+```python
+from examples.style_world import paint_shot
+
+# The second shot contains Pip and Vela. The input graph is not modified.
+painted = paint_shot(graph, 'anime', actors={'pip': 'cartoon', 'vela': 'minimal'})
+```
+
+`paint_shot` applies set paint separately from the cast. Automatic Cartoon costumes
+use rigid cloth texture; explicit actor choices use the plain preset. Linked sleeves
+stay with their source actor. Open the individual shot in the editor for **Style**;
+open the parent project for the montage. Saving a standalone shot copy does not
+redirect the montage to it.
+
+For local review, `exports/trazempo-v013/comparison/normal.mp4` shows Cartoon,
+Anime and Minimal from left to right. `turn.mp4` and `wave.mp4` stack the same
+order vertically at half speed without sound. Each style directory includes its
+own editable `project/` and the corresponding film. The media are local artifacts,
+not tracked source files.
