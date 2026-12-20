@@ -56,3 +56,13 @@ The original walk starts at x=325 in instance space. To run the score in the opp
 For a detached copy of a fitted production scene, call `examples.facing_contacts.orient_interaction(scene, actor_id)` before camera wrapping. This static retake reflects the actor while fitting the wrist and elbow in the new shoulder frame. Flat ankle targets stay on their original marks. It does not animate a turn or retime a prop. Do not combine it with head-only reflection.
 
 Run `PYTHONPATH=sdk/python:. python3 -B -m unittest examples.test_facing_contacts` to compare both versions against the same door and parcel handle geometry. The native check uses solved hand sockets, not just requested wrist targets.
+
+## Editor overrides
+
+The editor stores the override in the character root's entry in `graph-edits.json`. The authored `graph.json` remains unchanged. The sidecar distinguishes three states:
+
+- Omit `facing` to inherit the authored profile and turns.
+- Set `facing` to the complete object above to replace them together.
+- Set `facing` to `null` to mask the entire authored track with implicit right and no turns. This reset is valid only in the sidecar, not the source graph.
+
+Other entries and manual key deltas remain independent. Original comparison shows the authored track. Save Copy and export use committed edits, not the comparison view or unconfirmed form values.

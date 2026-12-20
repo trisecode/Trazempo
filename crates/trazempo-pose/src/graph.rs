@@ -196,7 +196,9 @@ pub struct Graph {
     fps: u32,
     nodes: Arc<[Node]>, // Sorted by stable ID, independently of drawing order.
     draw_order: Arc<[DrawEntry]>,
-    edits: Arc<BTreeMap<String, NodeMotion>>,
+    edits: Arc<BTreeMap<String, edits::Edit>>,
+    // Only the original facing on overridden nodes, not their other fields.
+    facing_base: Arc<BTreeMap<usize, Option<Arc<Facing>>>>,
     adjustment_bytes: Option<Arc<[u8]>>,
     wrist_contacts: Arc<[WristContact]>,
 }
@@ -293,6 +295,7 @@ impl Graph {
             nodes: nodes.into(),
             draw_order: draw_order.into(),
             edits: Arc::default(),
+            facing_base: Arc::default(),
             adjustment_bytes: None,
             wrist_contacts: Arc::default(),
         })

@@ -90,33 +90,46 @@ impl Facing {
     }
 }
 
-pub(super) fn validate(
+fn invalid(node: &Node, message: &str) -> GraphError {
+    GraphError::Invalid(format!("node '{}' facing {message}", node.id()))
+}
+
+pub(super) fn validate(node: &Node, facing: Option<&Facing>, duration: f64) -> Result<(), GraphError> {
+    match facing {
+        Some(facing) => validate_override(node, Some(facing), duration),
+        None => Ok(()),
+    }
+}
+
+pub(super) fn validate_override(
     node: &Node,
     facing: Option<&Facing>,
     duration: f64,
 ) -> Result<(), GraphError> {
-    let Some(facing) = facing else {
-        return Ok(());
-    };
-    let invalid = |message| GraphError::Invalid(format!("node '{}' facing {message}", node.id()));
     if node.shape().is_some()
         || node.arm().is_some()
         || node.socket().is_some()
         || node.visual_link().is_some()
     {
-        return Err(invalid("requires a regular group"));
+        return Err(invalid(node, "requires a regular group"));
     }
+    let Some(facing) = facing else {
+        return Ok(());
+    };
     if facing.turns.len() > MAX_TURNS {
-        return Err(invalid("supports at most 256 turns"));
+        return Err(invalid(node, "supports at most 256 turns"));
     }
     let mut previous_end = 0.;
     for turn in &facing.turns {
         let end = turn.start + turn.duration;
         if !(0. <= turn.start && turn.start < end && end <= duration) {
-            return Err(invalid("turn must have positive duration and fit in the scene"));
+            return Err(invalid(
+                node,
+                "turn must have positive duration and fit in the scene",
+            ));
         }
         if turn.start < previous_end {
-            return Err(invalid("turns must be ordered and cannot overlap"));
+            return Err(invalid(node, "turns must be ordered and cannot overlap"));
         }
         previous_end = end;
     }
@@ -133,10 +146,36 @@ impl Graph {
         let node = &self.nodes[index];
         validate(node, facing.as_ref(), self.duration)?;
         let mut snapshot = self.clone();
-        if node.facing() != facing.as_ref() {
-            Arc::make_mut(&mut snapshot.nodes)[index].facing =
-                facing.map(|value| Object(Arc::new(value)));
-        }
+        snapshot.set_facing_at(index, facing.map(Arc::new));
         Ok(snapshot)
+    }
+
+    /// Write a facing override into a new adjustment snapshot without touching the scene.
+    /// `None` selects implicit right, even if the source group has an authored facing.
+    pub fn with_facing_adjustment(
+        &self,
+        id: &str,
+        facing: Option<Facing>,
+    ) -> Result<Self, GraphError> {
+        let index = node_index(&self.nodes, id)
+            .ok_or_else(|| GraphError::Invalid(format!("missing node '{id}'")))?;
+        let node = &self.nodes[index];
+        validate_override(node, facing.as_ref(), self.duration)?;
+        if node.facing() == facing.as_ref() {
+            return Ok(self.clone());
+        }
+        let source = self
+            .facing_base
+            .get(&index)
+            .map_or_else(|| node.facing(), Option::as_deref);
+        let adjustment = (facing.as_ref() != source).then_some(facing);
+        let bytes = super::edits::update_facing(self.adjustment_bytes(), id, adjustment)?;
+        self.with_adjustments(Some(&bytes))
+    }
+
+    pub(super) fn set_facing_at(&mut self, index: usize, facing: Option<Arc<Facing>>) {
+        if self.nodes[index].facing() != facing.as_deref() {
+            Arc::make_mut(&mut self.nodes)[index].facing = facing.map(Object);
+        }
     }
 }

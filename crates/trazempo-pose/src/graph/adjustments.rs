@@ -1,10 +1,10 @@
 use super::{
-    arm, edits,
+    Graph, GraphError, Object, arm, edits, facing,
     keys::{Change, KeyEdit},
-    visual_link, Graph, GraphError,
+    node_index, visual_link,
 };
 use crate::timeline::Channel;
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 /// A property with an additive manual adjustment track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,19 +26,40 @@ impl Graph {
     /// The receiver and the filesystem are unchanged.
     pub fn with_adjustments(&self, bytes: Option<&[u8]>) -> Result<Self, GraphError> {
         let edits = bytes.map(edits::parse).transpose()?.unwrap_or_default();
-        for (id, motion) in &edits {
-            if let Some(node) = self.node(id) {
-                visual_link::validate_adjustment(node)?;
-                if node.arm().is_some() {
-                    arm::validate_motion(id, motion)?;
+        let mut unclaimed = (*self.facing_base).clone();
+        let mut facing_base = BTreeMap::new();
+        let mut snapshot = self.clone();
+        for (id, edit) in &edits {
+            let Some(index) = node_index(&self.nodes, id) else {
+                continue;
+            };
+            let node = &self.nodes[index];
+            visual_link::validate_adjustment(node)?;
+            if node.arm().is_some() {
+                arm::validate_motion(id, &edit.deltas)?;
+            }
+            if let Some(facing) = &edit.facing {
+                facing::validate_override(node, facing.as_ref(), self.duration)?;
+                let original = unclaimed.remove(&index).unwrap_or_else(|| {
+                    node.facing.as_ref().map(|Object(facing)| Arc::clone(facing))
+                });
+                if original.as_deref() != facing.as_ref() {
+                    facing_base.insert(index, original);
+                }
+                if node.facing() != facing.as_ref() {
+                    snapshot.set_facing_at(index, facing.clone().map(Arc::new));
                 }
             }
         }
-        Ok(Self {
-            edits: Arc::new(edits),
-            adjustment_bytes: bytes.map(Arc::from),
-            ..self.clone()
-        })
+        // Restore only facing on nodes no longer overridden: a runtime bake may
+        // have independently changed their or their descendants' motion tracks.
+        for (index, original) in unclaimed {
+            snapshot.set_facing_at(index, original);
+        }
+        snapshot.facing_base = Arc::new(facing_base);
+        snapshot.adjustment_bytes = bytes.map(Arc::from);
+        snapshot.edits = Arc::new(edits);
+        Ok(snapshot)
     }
 
     /// Insert or replace one additive delta key on an existing node.

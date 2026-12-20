@@ -1,9 +1,9 @@
 use super::{
-    Graph, GraphError, MAX_FILE_BYTES, MAX_NODES, NodeMotion, Object, VERSION, keys::Change,
-    valid_id,
+    Facing, Graph, GraphError, MAX_FILE_BYTES, MAX_NODES, NodeMotion, Object, VERSION,
+    keys::Change, valid_id,
 };
 use crate::timeline::Channel;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -28,6 +28,23 @@ struct EditFile<N> {
 struct EditNode<I, D> {
     id: I,
     deltas: D,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "facing_field"
+    )]
+    facing: Option<Option<Facing>>,
+}
+
+// Omitted means inherit from graph.json; JSON null explicitly selects implicit right.
+fn facing_field<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<Facing>>, D::Error> {
+    Option::<Object<Facing>>::deserialize(d).map(|facing| Some(facing.map(|Object(value)| value)))
+}
+
+#[derive(Debug)]
+pub(super) struct Edit {
+    pub(super) deltas: NodeMotion,
+    pub(super) facing: Option<Option<Facing>>,
 }
 
 pub(super) fn read(dir: &Path) -> Result<Option<Vec<u8>>, GraphError> {
@@ -50,7 +67,7 @@ pub(super) fn read(dir: &Path) -> Result<Option<Vec<u8>>, GraphError> {
     Ok(Some(bytes))
 }
 
-pub(super) fn parse(bytes: &[u8]) -> Result<BTreeMap<String, NodeMotion>, GraphError> {
+pub(super) fn parse(bytes: &[u8]) -> Result<BTreeMap<String, Edit>, GraphError> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(GraphError::Invalid("graph-edits.json exceeds 1 MiB".into()));
     }
@@ -71,6 +88,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<BTreeMap<String, NodeMotion>, GraphE
     for Object(EditNode {
         id,
         deltas: Object(deltas),
+        facing,
     }) in nodes
     {
         if !valid_id(&id) {
@@ -88,7 +106,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<BTreeMap<String, NodeMotion>, GraphE
                 "duplicate graph edit node id '{id}'"
             )));
         }
-        edits.insert(id, deltas);
+        edits.insert(id, Edit { deltas, facing });
     }
     Ok(edits)
 }
@@ -104,27 +122,15 @@ pub(super) fn update(
         Ok(EditNode {
             id,
             deltas: BTreeMap::from([(property, channel.ok_or_else(invalid_span)?)]),
+            facing: None,
         })
     };
     let Some(bytes) = bytes else {
-        return encode(&EditFile {
-            version: VERSION,
-            nodes: vec![new_node()?],
-        });
+        return encode_file(new_node()?);
     };
-    let root = Entries::read(bytes, 0, b'{')?;
-    let nodes_field = root.field("nodes").ok_or_else(invalid_span)?;
-    let nodes = Entries::read(bytes, root.items[nodes_field].value.start, b'[')?;
-    for (index, row) in nodes.items.iter().enumerate() {
-        let fields = Entries::read(bytes, row.value.start, b'{')?;
-        let id_field = fields.field("id").ok_or_else(invalid_span)?;
-        let row_id: String = serde_json::from_slice(&bytes[fields.items[id_field].value.clone()])
-            .map_err(GraphError::EditsJson)?;
-        if row_id != id {
-            continue;
-        }
-        let deltas_field = fields.field("deltas").ok_or_else(invalid_span)?;
-        let deltas = Entries::read(bytes, fields.items[deltas_field].value.start, b'{')?;
+    let nodes = node_entries(bytes)?;
+    if let Some((index, fields)) = find_row(bytes, &nodes, id)? {
+        let deltas = deltas_entries(bytes, &fields)?;
         let (span, replacement) = match (deltas.field(property), channel) {
             (Some(track), Some(channel)) => {
                 let span = deltas.items[track].value.clone();
@@ -149,13 +155,10 @@ pub(super) fn update(
                     (span, encode(channel)?)
                 }
             }
-            (None, Some(channel)) => {
-                let mut entry = encode(&property)?;
-                entry.push(b':');
-                entry.extend(encode(channel)?);
-                deltas.append(entry)
+            (None, Some(channel)) => deltas.append(encode_field(property, channel)?),
+            (Some(_), None) if deltas.items.len() == 1 && fields.field("facing").is_none() => {
+                (nodes.remove(index), Vec::new())
             }
-            (Some(_), None) if deltas.items.len() == 1 => (nodes.remove(index), Vec::new()),
             (Some(track), None) => (deltas.remove(track), Vec::new()),
             (None, None) => return Err(invalid_span()),
         };
@@ -163,6 +166,74 @@ pub(super) fn update(
     }
     let (span, replacement) = nodes.append(encode(&new_node()?)?);
     splice(bytes, span, &replacement)
+}
+
+pub(super) fn update_facing(
+    bytes: Option<&[u8]>,
+    id: &str,
+    facing: Option<Option<Facing>>,
+) -> Result<Vec<u8>, GraphError> {
+    let new_node = |facing| EditNode {
+        id,
+        deltas: BTreeMap::<&str, ()>::new(),
+        facing,
+    };
+    let Some(bytes) = bytes else {
+        return encode_file(new_node(facing));
+    };
+    let nodes = node_entries(bytes)?;
+    let (span, replacement) = if let Some((index, fields)) = find_row(bytes, &nodes, id)? {
+        match (fields.field("facing"), facing) {
+            (Some(field), Some(facing)) => (fields.items[field].value.clone(), encode(&facing)?),
+            (None, Some(facing)) => fields.append(encode_field("facing", &facing)?),
+            (Some(_), None) if deltas_entries(bytes, &fields)?.items.is_empty() => {
+                (nodes.remove(index), Vec::new())
+            }
+            (Some(field), None) => (fields.remove(field), Vec::new()),
+            (None, None) => return Err(invalid_span()),
+        }
+    } else {
+        nodes.append(encode(&new_node(facing))?)
+    };
+    splice(bytes, span, &replacement)
+}
+
+fn node_entries(bytes: &[u8]) -> Result<Entries, GraphError> {
+    let root = Entries::read(bytes, 0, b'{')?;
+    let field = root.field("nodes").ok_or_else(invalid_span)?;
+    Entries::read(bytes, root.items[field].value.start, b'[')
+}
+
+fn deltas_entries(bytes: &[u8], fields: &Entries) -> Result<Entries, GraphError> {
+    let field = fields.field("deltas").ok_or_else(invalid_span)?;
+    Entries::read(bytes, fields.items[field].value.start, b'{')
+}
+
+fn find_row(bytes: &[u8], nodes: &Entries, id: &str) -> Result<Option<(usize, Entries)>, GraphError> {
+    for (index, row) in nodes.items.iter().enumerate() {
+        let fields = Entries::read(bytes, row.value.start, b'{')?;
+        let field = fields.field("id").ok_or_else(invalid_span)?;
+        let row_id: String = serde_json::from_slice(&bytes[fields.items[field].value.clone()])
+            .map_err(GraphError::EditsJson)?;
+        if row_id == id {
+            return Ok(Some((index, fields)));
+        }
+    }
+    Ok(None)
+}
+
+fn encode_file(value: impl Serialize) -> Result<Vec<u8>, GraphError> {
+    encode(&EditFile {
+        version: VERSION,
+        nodes: vec![value],
+    })
+}
+
+fn encode_field(name: &str, value: &impl Serialize) -> Result<Vec<u8>, GraphError> {
+    let mut entry = encode(&name)?;
+    entry.push(b':');
+    entry.extend(encode(value)?);
+    Ok(entry)
 }
 
 fn encode(value: &impl Serialize) -> Result<Vec<u8>, GraphError> {
@@ -194,7 +265,7 @@ fn splice(bytes: &[u8], span: Range<usize>, replacement: &[u8]) -> Result<Vec<u8
 impl Graph {
     /// Read-only, validated adjustment channels for this graph.
     pub fn edit_motion(&self, id: &str) -> Option<&NodeMotion> {
-        self.edits.get(id)
+        self.edits.get(id).map(|edit| &edit.deltas)
     }
 
     /// One diagnostic per sidecar ID absent from the scene, in ascending ID order.
