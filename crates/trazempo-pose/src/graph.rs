@@ -11,6 +11,7 @@ mod facing;
 mod font;
 mod keys;
 mod shapes;
+mod style;
 mod turn;
 mod turn_art;
 mod visual_link;
@@ -22,6 +23,7 @@ pub use contacts::WristContact;
 pub use dialogue::DialogueClip;
 pub use facing::{Direction, Facing, Support, Turn};
 pub use shapes::{Geometry, PathCommand, Shape, Stroke, TextAlign};
+pub use style::{ArtStyle, PaintRole, StylePreset};
 
 use crate::Point;
 use serde::{
@@ -111,6 +113,10 @@ pub struct Node {
     visual_link: Option<String>,
     #[serde(default, deserialize_with = "shared_object")]
     facing: Option<Object<Arc<Facing>>>,
+    #[serde(default, deserialize_with = "style::deserialize_paint_role")]
+    paint_role: Option<PaintRole>,
+    #[serde(default, deserialize_with = "animation::present")]
+    style: Option<Object<ArtStyle>>,
 }
 
 // Validation rejects non-finite numbers; Node exposes no mutation.
@@ -196,6 +202,7 @@ pub struct Graph {
     fps: u32,
     nodes: Arc<[Node]>, // Sorted by stable ID, independently of drawing order.
     draw_order: Arc<[DrawEntry]>,
+    effective_styles: Arc<[Option<ArtStyle>]>, // ID order; empty on unstyled graphs.
     edits: Arc<BTreeMap<String, edits::Edit>>,
     // Only the original facing on overridden nodes, not their other fields.
     facing_base: Arc<BTreeMap<usize, Option<Arc<Facing>>>>,
@@ -287,13 +294,16 @@ impl Graph {
             arm::validate(node, &nodes)?;
             deform::validate(node, &nodes)?;
             facing::validate(node, node.facing(), duration)?;
+            style::validate(node)?;
         }
+        let effective_styles = style::resolve(&nodes, &draw_order);
         Ok(Self {
             canvas,
             duration,
             fps,
             nodes: nodes.into(),
             draw_order: draw_order.into(),
+            effective_styles,
             edits: Arc::default(),
             facing_base: Arc::default(),
             adjustment_bytes: None,
@@ -347,7 +357,9 @@ fn graph_json_error(error: serde_json::Error) -> GraphError {
         if let Some((message, position)) = message.rsplit_once(" at line ") {
             if let Some(field) = message
                 .strip_prefix("unknown field `")
-                .and_then(|message| message.strip_suffix(", `visual_link`, `facing`"))
+                .and_then(|message| {
+                    message.strip_suffix(", `visual_link`, `facing`, `paint_role`, `style`")
+                })
                 .and_then(|message| message.strip_suffix(LEGACY_EXPECTATION))
             {
                 return GraphError::Json(serde::de::Error::custom(format_args!(
