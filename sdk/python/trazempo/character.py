@@ -123,3 +123,54 @@ class CharacterInstance:
                  pose: Mapping[str, float] | None = None) -> None:
         """Replace only the requested values on this placed character."""
         _apply(self._scene, self._definition._changes(garment, colors, pose), self._ids)
+
+    @property
+    def facing(self) -> str:
+        """Initial body profile. Reading it never adds keys to legacy scenes."""
+        root = self._scene._nodes[self.root_id]
+        return root.get('facing', {}).get('initial', 'right')
+
+    def face(self, direction: str) -> None:
+        """Place a profile before scheduling turns. Do not reinterpret existing cues."""
+        if direction not in ('left', 'right'):
+            raise ValueError("direction must be left or right")
+        if direction == self.facing:
+            return
+        root = self._scene._nodes[self.root_id]
+        if root.get('facing', {}).get('turns'):
+            raise ValueError("choose initial facing before adding turns")
+        if direction == 'right':
+            root.pop('facing', None)
+        else:
+            root['facing'] = {'initial': direction, 'turns': []}
+
+    def facing_at(self, seconds: float) -> str:
+        """Dominant profile; at the frontal midpoint ownership passes to the destination."""
+        if type(seconds) not in (float, int) or not 0 <= seconds <= self._scene.duration:
+            raise ValueError("time outside scene")
+        turns = self._scene._nodes[self.root_id].get('facing', {}).get('turns', ())
+        left = self.facing == 'left'
+        for cue in turns:
+            if seconds < cue['start'] + cue['duration'] / 2:
+                break
+            left = not left
+        return 'left' if left else 'right'
+
+    def turn_to(self, direction: str, *, duration: float, start: float = 0,
+                support: str = 'near') -> None:
+        """Append a half turn, in scene seconds; support names the starting foot."""
+        if direction not in ('left', 'right') or support not in ('near', 'far'):
+            raise ValueError("expected left/right direction and near/far support")
+        if (type(start) not in (int, float) or type(duration) not in (int, float)
+                or not 0 <= start < start + duration <= self._scene.duration < float('inf')):
+            raise ValueError("turn must have positive duration and fit in the scene")
+        root = self._scene._nodes[self.root_id]
+        turns = root.get('facing', {}).get('turns', [])
+        if len(turns) >= 256:
+            raise ValueError("at most 256 turns per character")
+        if turns and start < turns[-1]['start'] + turns[-1]['duration']:
+            raise ValueError("turns must be ordered and cannot overlap")
+        if direction == self.facing_at(start):
+            raise ValueError("a half turn must change the body profile")
+        cue = {'start': start, 'duration': duration, 'support': support}
+        root['facing'] = {'initial': self.facing, 'turns': [*turns, cue]}
