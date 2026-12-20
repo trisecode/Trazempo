@@ -101,7 +101,10 @@ Play at the last frame restarts the sequence. A seek or edit stops playback.
 The player uses the 48 kHz mix clock, not a timer that advances one picture
 per event. Rendered frames are prepared ahead in a bounded queue. The
 renderer keeps at most two source graphs, including both sides of a blend.
-At 1080p the queue holds six pictures (47.5 MiB of RGBA), not a full film.
+At 1080p a single shot queues up to six pictures (47.5 MiB of RGBA).
+Multi-shot playback prepares up to twelve (95 MiB, half a second at 24 fps)
+so the renderer can open the next shot before the cut. Larger canvases reduce
+the count to fit 96 MiB, with a minimum of one picture.
 This bound is for queued pictures, not total memory: the mixer also retains
 referenced audio and the native player prepares the full stereo WAV (about
 11 MiB per minute).

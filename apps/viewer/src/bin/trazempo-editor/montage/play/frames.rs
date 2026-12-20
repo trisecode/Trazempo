@@ -14,13 +14,20 @@ use trazempo_viewer::RenderResult;
 use super::super::preview::Renderer;
 use super::Picture;
 
-const MAX_PICTURES: usize = 6; // 250 ms at 24 fps; tolerate a 140 ms cold cut.
+const MAX_PICTURES: usize = 6;
 const MAX_BYTES: usize = 50 * 1024 * 1024;
 
 fn picture_limit(width: u32, height: u32) -> usize {
     let bytes = width as usize * height as usize * 4;
     // Even when a single picture exceeds the budget, retain at most one.
     (MAX_BYTES / bytes).clamp(1, MAX_PICTURES)
+}
+
+// Opening the next corrected graph can exceed six frame periods at 24 fps.
+// Keep the extra runway bounded even for large canvases.
+fn cut_limit(width: u32, height: u32) -> usize {
+    let bytes = width as usize * height as usize * 4;
+    (96 * 1024 * 1024 / bytes).clamp(1, 12)
 }
 
 type Ready = (u64, Result<Vec<u8>, String>);
@@ -40,8 +47,13 @@ pub(super) struct Frames {
 impl Frames {
     pub(super) fn spawn(sequence: &Sequence, first: u64, end: u64) -> RenderResult<Self> {
         let canvas = sequence.canvas();
+        let limit = if sequence.shots().len() > 1 {
+            cut_limit(canvas.width, canvas.height)
+        } else {
+            picture_limit(canvas.width, canvas.height)
+        };
         let sequence = sequence.clone();
-        Self::with_renderer(first, end, picture_limit(canvas.width, canvas.height), move || {
+        Self::with_renderer(first, end, limit, move || {
             let mut renderer = Renderer::new();
             move |frame| renderer.render(&sequence, frame)
         })
@@ -153,6 +165,32 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    fn cuts_have_half_a_second_of_runway_at_1080p24() {
+        let limit = cut_limit(1920, 1080);
+        assert_eq!(limit, 12);
+        assert_eq!(cut_limit(3840, 2160), 3);
+        assert_eq!(cut_limit(8192, 8192), 1);
+        let (sent, received) = mpsc::channel();
+        let mut queue = Frames::with_renderer(660, 680, limit, move || {
+            move |frame| {
+                sent.send(frame)?;
+                Ok(vec![])
+            }
+        })
+        .unwrap();
+        queue.prime().unwrap();
+        assert_eq!(queue.take(660).unwrap(), Some((660, vec![])));
+        for frame in 660..=672 {
+            assert_eq!(
+                received.recv_timeout(Duration::from_secs(3)).unwrap(),
+                frame
+            );
+        }
+        drop(queue);
+        assert_eq!(received.try_recv(), Err(TryRecvError::Disconnected));
+    }
+
+    #[test]
     fn six_1080p_frames_are_prepared_and_drop_unblocks_a_full_queue() {
         let limit = picture_limit(1920, 1080);
         assert_eq!(limit, 6);
@@ -166,7 +204,10 @@ mod tests {
         .unwrap();
         frames.prime().unwrap();
         for index in 1..=6 {
-            assert_eq!(observed.recv_timeout(Duration::from_secs(3)).unwrap(), index);
+            assert_eq!(
+                observed.recv_timeout(Duration::from_secs(3)).unwrap(),
+                index
+            );
         }
         assert_eq!(frames.take(1).unwrap(), Some((1, vec![1])));
         assert_eq!(observed.recv_timeout(Duration::from_secs(3)).unwrap(), 7);
