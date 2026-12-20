@@ -2,6 +2,19 @@
 
 Use `exports/trazempo-a4.TNFSr4w9/` locally, not the historical movie. `baseline/sources.json` maps the copies; run `(cd exports/trazempo-a4.TNFSr4w9/baseline && shasum -a 256 -c A4.sha256)` before reuse. Work outside that directory. `a3` is the approved door performance, `a3-edited` the optional bounded correction, and `shot02`–`shot04` the v0.13 controls per style. Anime comes from `contrast/`, not the initial A3 review.
 
+## Drawing the exchange
+
+Use local frame 96, inside the shared grip. In `construction/anchors.json`, subtract (522,60) from the stage coordinates to obtain a 1280 × 960 study window. Both soles meet y=920. The handles are (590,428) and (690,428). These points are not the anatomical wrists. The red and teal lines in `construction/Structure.png` distinguish the near and far chains; the separate A2 Vela profile is a scale reference, not another participant in the handoff.
+
+- **Pip:** keep a compact forward lean, swept crest, freckles, lateral pouch and flexible shoe. The right-facing profile should carry the eye toward the box.
+- **Oro:** keep a broader rib cage, short beard, light hair streak, larger hands and reinforced toes. Allow space for the forearm across the front of the torso without moving the shoulder to the chest.
+
+Compare the isolated v0.13 poses against the same floor and grip guides. A simplified outline is useful for distinguishing masses, but cannot establish correct finger order; review each palm, handle and finger stack separately. The study box is a common measuring reference, not approval of a final prop.
+
+## Static decision · review 02
+
+The owner approved the six designs including the revised minimal Oro. Use `revision-02/studies/{pip,oro}/{cartoon,anime,minimal}.svg`. Verify `Studies-02.sha256` inside `revision-02/`. The first study remains untouched. `plates/Oro.png` inside the revision compares anime, the earlier minimal study and the selected drawing. Only the vest changed; the more horizontal shoulder and straighter back preserve the grip and both boot contacts. The six studies keep the palm behind the handle and the fingers in front. This approves static art only. Do not count an artist's choice as a V1 observer response.
+
 ## What supports the parcel?
 
 Frames are local, 24 fps, end excluded. Add 192, 432 or 672 for film frames in shots 02, 03 or 04. Compare the contact ID, not record order. `controls/timing.json` lists exact intervals and heel/toe ranges. The nine CSVs sample the Rust evaluator every displayed frame: depth-first draw index, stage coordinates with camera removed, opacity. These are node origins except the worktop's surface point; a handle origin is **not** its grip centre. Use the separate 96 Hz audit for grip error.
