@@ -1,4 +1,8 @@
-# Trazempo greeting wave
+# Trazempo Studio
+
+**Continuing development?** Start with the [studio handoff](docs/studio/README.md) for the v0.13 baseline, proposed roadmap, research and acceptance tests. For current graph editing and export see the [viewer guide](apps/viewer/README.md). The greeting workflow below describes the earlier CLI and Python examples, not the full studio.
+
+## Trazempo greeting wave
 
 Save the built-in robot wave, edit its timing or wrist correction independently, and reopen it as an animated SVG.
 

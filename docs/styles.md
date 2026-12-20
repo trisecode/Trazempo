@@ -1,6 +1,6 @@
 # Character paint presets
 
-Keep one motion score. A preset changes drawing, not pose, timing or IK.
+Keep one motion score. A v0.13 preset changes paint, not authored shape geometry, pose, timing or IK. [Structural reinterpretation](studio/engine.md) is proposed, not a preset available today.
 
 ```python
 # The template exposes a fillable shape through the coat control.
