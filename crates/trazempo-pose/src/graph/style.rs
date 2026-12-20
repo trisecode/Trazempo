@@ -114,6 +114,11 @@ pub(super) fn resolve(nodes: &[Node], draw_order: &[DrawEntry]) -> Arc<[Option<A
 }
 
 impl Node {
+    /// A skinned outline has no single rigid local material frame.
+    pub fn has_deformation(&self) -> bool {
+        self.deform.is_some()
+    }
+
     /// The shape's explicit paint role; roles are not inherited.
     pub fn paint_role(&self) -> Option<PaintRole> {
         self.paint_role

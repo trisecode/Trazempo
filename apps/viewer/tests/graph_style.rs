@@ -186,3 +186,50 @@ fn sampled_editor_matches_exported_style() {
         assert!(expected == editor, "editor differs at {t}");
     }
 }
+
+#[test]
+fn a_deforming_sleeve_does_not_slide_through_a_parent_space_weave() {
+    let doc = r#"{"version":3,"canvas":{"width":64,"height":64},"duration":2,"fps":1,
+      "nodes":[{"id":"arm","parent":null,"order":0,"style":{"preset":"minimal","texture":true},
+      "arm":{"shoulder":[16,16],"lengths":[15,20],"bend":"clockwise"},
+      "motion":{"x":[[0,51,"hold"],[0.5,16,"hold"]],"y":[[0,16,"hold"],[0.5,51,"hold"]]}},
+      {"id":"sleeve","parent":"arm","order":0,"paint_role":"cloth",
+      "shape":{"geometry":{"kind":"path","commands":[{"op":"move_to","to":[0,-5]},
+      {"op":"line_to","to":[0,-5]},{"op":"line_to","to":[0,5]},
+      {"op":"line_to","to":[0,5]},{"op":"close"}]},"fill":[92,52,140,255]},
+      "deform":{"anchors":["upper","wrist","wrist","upper"]}}]}"#;
+    // Wrist offsets are in the hand frame, not the forearm frame. Check
+    // the moving wrist shape against its own untextured silhouette first.
+    let wrist = Graph::parse(doc.as_bytes()).unwrap();
+    let plain = Graph::parse(doc.replace("true", "false").as_bytes()).unwrap();
+    for t in [0., 1.] {
+        assert!(
+            GraphStage::new(&wrist).unwrap().render(t).unwrap()
+                == GraphStage::new(&plain).unwrap().render(t).unwrap()
+        );
+    }
+    // Attach both distal vertices to the rotating bone for a rigid 90° comparison.
+    let rigid = doc
+        .replace(r#""wrist""#, r#""forearm""#)
+        .replace(
+            r#""op":"line_to","to":[0,-5]"#,
+            r#""op":"line_to","to":[20,-5]"#,
+        )
+        .replacen(
+            r#""op":"line_to","to":[0,5]"#,
+            r#""op":"line_to","to":[20,5]"#,
+            1,
+        );
+    let g = Graph::parse(rigid.as_bytes()).unwrap();
+    let mut stage = GraphStage::new(&g).unwrap();
+    let horizontal = stage.render(0.).unwrap().to_vec();
+    let vertical = stage.render(1.).unwrap();
+    for x in 18..49 {
+        for y in 13..19 {
+            let i = 4 * (64 * y + x);
+            let j = 4 * (64 * x + 31 - y);
+            assert_eq!(horizontal[i + 3], 255);
+            assert_eq!(&horizontal[i..i + 4], &vertical[j..j + 4]);
+        }
+    }
+}

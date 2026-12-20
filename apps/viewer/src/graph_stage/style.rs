@@ -39,7 +39,9 @@ impl StylePaint {
         Some(Self {
             preset: style.preset,
             role,
-            texture: style.texture,
+            // A weave needs a rigid fabric frame. On skinned paths it would
+            // stay in the arm parent while the painted sleeve bends past it.
+            texture: style.texture && !node.has_deformation(),
         })
     }
 

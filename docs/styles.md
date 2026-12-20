@@ -18,6 +18,8 @@ In graph v3 a styled root has `"style":{"preset":"anime"}`. `texture` defaults t
 
 ## What each preset changes
 
-Cartoon uses rounded ink and continuous warm highlights. Anime uses thinner ink and two hard-edged light levels. Minimal reduces color levels and blends the narrow outline toward the fill. Ink does not extend beyond the authored stroke width. `texture=True` adds a repeating diagonal weave to opaque cloth in local coordinates, not to skin, lettering or sole contact marks.
+Cartoon uses rounded ink and continuous warm highlights. Anime uses thinner ink and two hard-edged light levels. Minimal reduces color levels and blends the narrow outline toward the fill. Ink does not extend beyond the authored stroke width. `texture=True` adds a repeating diagonal weave to opaque, rigid cloth in local coordinates, not to skin, lettering or sole contact marks.
+
+Deforming sleeves retain their modeled fill without weave: they have no single rigid texture frame.
 
 A node takes its nearest explicit preset. At a visual link the source takes precedence over the drawing parent, so a foreground glove follows its character. The graph-aware editor preview, selection probes and exported frames use the same sampled paint. The low-level editor helpers without a graph draw the original artwork.
