@@ -1,0 +1,34 @@
+# Vela: compare contact against the corrected take
+
+Use **0.031196 px** as the measured door control, not the `0.007012` in the v0.13 movie metadata. Neither value is a new tolerance. An accurate wrist can still hide a bad drawing.
+
+## Reproduction, 2026-12-20
+
+Keep the project, target table and audit binary together. The archived audit opens the editor display graph. For each active contact it projects the hand origin and the rectangle center through their respective world transforms. Sample every 1/96 second, including the start and excluding the end. Record the maximum Euclidean distance per pair **before** taking the maximum across the shot.
+
+| Shot | Pair with largest error | Earlier project | Corrected / v0.13 | Pair samples | All samples |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 02 | Vela near hand → door handle | 0.007012 px | 0.031196 px | 164 | 2,084 |
+| 04 | Oro near hand → right box handle | 0.166045 px | 0.166026 px | 320 | 872 |
+
+Each packaged `metrics.json` contains the same shot records as `target/v012/take.ukvMM6/shots.json`. Replaying the two earlier projects reproduces those numbers. Replaying the six packaged style/shot pairs reproduces the archived check logs. The corrected entrance independently matches all three shot 02 contact rows. All nine runs used one binary and matching target tables. The difference is the input take, not the distinction between a pair and an aggregate.
+
+For `shot02`, compare `vela--near_hand` at `(0, 0)` against `front-door-door-handle` at `(218, -448)` in their respective local coordinates. The interval is `[39, 80)` in local frames at 24 fps. Check the release and neighboring poses separately. Do not pin the free wave to its historical wrist position.
+
+## Local evidence
+
+The untracked packet is `exports/trazempo-a3.6Zd4e94w/`. From the repository root:
+
+```sh
+packet=exports/trazempo-a3.6Zd4e94w
+(cd "$packet/baseline" && shasum -a 256 -c FROZEN.sha256)
+apps/viewer/target/release/audit "$packet/baseline/corrected/shot02" "$packet/measure/corrected-2.tsv"
+```
+
+The archive and binary are not supplied by a fresh checkout. Check `measure/reconciliation.json` for binary and graph digests, and `baseline/frames.json` for local and global frame indices. Do not use the prototype's contact paint as evidence of an accurate grip. Compare against the real handle and inspect the fingers and both sleeves.
+
+## v3 fit and edit window
+
+The isolated cartoon probe fits v3: 468,903 bytes, 402 nodes, at most 20 path commands and 241 keys per channel. No format migration is needed for this action. A native Save Copy and reopen retained all 3,216 node samples across eight times. This is not evidence that all views fit one graph.
+
+A solitary X delta of −3 at local frame 116 extends into the grip: 4.327150 px, outside tolerance. In a separate copy, use zero deltas at 100 and 136 around the same correction. The reopened audit then matches the baseline exactly. Keep this as a regression case for the local editing workflow; the editor does not automatically insert those keys. See `probe/guarded.log` and `probe/guarded-audit.log` in the local packet.
