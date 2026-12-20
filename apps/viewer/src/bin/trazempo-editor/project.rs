@@ -426,7 +426,7 @@ fn validate_export_audio(
     Ok(committed)
 }
 
-pub(super) fn publish_sibling(staged: &Path, source: &Path, suffix: &str) -> RenderResult<PathBuf> {
+pub(crate) fn publish_sibling(staged: &Path, source: &Path, suffix: &str) -> RenderResult<PathBuf> {
     let name = source.file_name().ok_or("Source has no directory name")?;
     let from = c_path(staged)?;
     for version in 1..=999 {
@@ -462,10 +462,10 @@ unsafe extern "C" {
     fn mkdtemp(template: *mut c_char) -> *mut c_char;
 }
 
-pub(super) struct Stage(pub(super) PathBuf);
+pub(crate) struct Stage(pub(crate) PathBuf);
 
 impl Stage {
-    pub(super) fn new(source: &Path, purpose: &str) -> RenderResult<Self> {
+    pub(crate) fn new(source: &Path, purpose: &str) -> RenderResult<Self> {
         let parent = source.parent().ok_or("Source has no sibling directory")?;
         let mut path =
             c_path(&parent.join(format!(".trazempo-{purpose}-XXXXXX")))?.into_bytes_with_nul();
