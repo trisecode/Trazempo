@@ -2,9 +2,9 @@
 
 use super::paint;
 use skia_safe::{
-    Color, Color4f, Paint, Rect, TileMode,
     gradient::{self, Colors, Gradient, Interpolation},
     paint::{Cap, Join},
+    Color, Color4f, Paint, Rect, TileMode,
 };
 use trazempo_pose::graph::{Geometry, Graph, Node, PaintRole, Shape, StylePreset};
 
@@ -12,6 +12,7 @@ use trazempo_pose::graph::{Geometry, Graph, Node, PaintRole, Shape, StylePreset}
 pub(super) struct StylePaint {
     preset: StylePreset,
     role: PaintRole,
+    texture: bool,
 }
 
 impl StylePaint {
@@ -24,8 +25,7 @@ impl StylePaint {
         {
             return None;
         }
-        // Texture is opt-in at the wire level, but the texture pass is T4.
-        let preset = graph.effective_style(node.id())?.preset;
+        let style = graph.effective_style(node.id())?;
         let role = node
             .paint_role()
             .or_else(|| graph.node(node.visual_link()?)?.paint_role())
@@ -36,10 +36,22 @@ impl StylePaint {
         ) {
             return None;
         }
-        Some(Self { preset, role })
+        Some(Self {
+            preset: style.preset,
+            role,
+            texture: style.texture,
+        })
     }
 
     pub(super) fn fill(self, [r, g, b, a]: [u8; 4], bounds: Rect) -> Paint {
+        let mut base = self.material([r, g, b, a], bounds);
+        if self.texture && a == 255 && self.role == PaintRole::Cloth {
+            weave(&mut base);
+        }
+        base
+    }
+
+    fn material(self, [r, g, b, a]: [u8; 4], bounds: Rect) -> Paint {
         let rgb = [r, g, b];
         match self.preset {
             StylePreset::Cartoon => {
@@ -151,4 +163,27 @@ fn directional<const N: usize>(
         fill.set_shader(shader);
     }
     fill
+}
+
+// A soft diagonal thread in shape coordinates. No screen-space seed,
+// accumulating frame state, extra silhouette pass or offscreen buffer.
+fn weave(base: &mut Paint) {
+    use skia_safe::{shaders, BlendMode};
+    let colors: [Color4f; 3] = [
+        Color::from_argb(17, 255, 244, 235),
+        Color::from_argb(9, 25, 21, 41),
+        Color::from_argb(17, 255, 244, 235),
+    ]
+    .map(Into::into);
+    let gradient = Gradient::new(
+        Colors::new(&colors, None, TileMode::Repeat, None),
+        Interpolation::default(),
+    );
+    if let Some(thread) = gradient::shaders::linear_gradient(((0., 0.), (4., 3.)), &gradient, None)
+    {
+        let under = base
+            .shader()
+            .unwrap_or_else(|| shaders::color(base.color()));
+        base.set_shader(shaders::blend(BlendMode::SrcOver, under, thread));
+    }
 }

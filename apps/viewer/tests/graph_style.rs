@@ -36,7 +36,9 @@ fn render(preset: Option<&str>, link_fields: &str, seconds: f64) -> Vec<u8> {
     let style = preset.map_or_else(String::new, |name| {
         format!(r#", "style":{{"preset":"{name}"}}"#)
     });
-    let scene = SCENE.replace("$STYLE", &style).replace("$LINK", link_fields);
+    let scene = SCENE
+        .replace("$STYLE", &style)
+        .replace("$LINK", link_fields);
     let graph = Graph::parse(scene.as_bytes()).unwrap();
     GraphStage::new(&graph)
         .unwrap()
@@ -121,12 +123,10 @@ fn paint_tracks_geometry_and_preserves_alpha_features_and_contact() {
         assert_eq!(pixel(&turned, 30, 23), pixel(&styled, 24, 20));
         assert_eq!(pixel(&turned, 20, 23), pixel(&styled, 24, 30));
         assert_eq!(&styled[46 * WIDTH * 4..], &legacy[46 * WIDTH * 4..]);
-        assert!(
-            styled
-                .chunks_exact(4)
-                .zip(legacy.chunks_exact(4))
-                .all(|(new, old)| old[3] != 0 || new[3] == 0)
-        );
+        assert!(styled
+            .chunks_exact(4)
+            .zip(legacy.chunks_exact(4))
+            .all(|(new, old)| old[3] != 0 || new[3] == 0));
     }
 }
 
@@ -142,5 +142,47 @@ fn visual_link_inherits_source_paint_unless_overridden() {
         assert_eq!(pixel(&anime, 80, y), pixel(&anime, 24, y));
         assert_eq!(pixel(&minimal_link, 80, y), pixel(&minimal, 24, y));
         assert_eq!(pixel(&detail_link, 80, y), pixel(&legacy, 80, y));
+    }
+}
+
+#[test]
+fn cloth_texture_moves_with_the_character_without_touching_ground() {
+    for preset in ["cartoon", "anime", "minimal"] {
+        let source = SCENE.replace("$LINK", "").replace(
+            "$STYLE",
+            &format!(r#", "style":{{"preset":"{preset}","texture":true}}"#),
+        );
+        let g = Graph::parse(source.as_bytes()).unwrap();
+        let mut stage = GraphStage::new(&g).unwrap();
+        let first = stage.render(0.).unwrap().to_vec();
+        let flat = render(Some(preset), "", 0.);
+        assert!((12..36).any(|x| pixel(&first, x, 24) != pixel(&flat, x, 24)));
+        assert_eq!(first[45 * WIDTH * 4..], flat[45 * WIDTH * 4..]);
+        let moved = stage.render(1.).unwrap();
+        for x in 12..36 {
+            assert_eq!(pixel(&first, x, 24), pixel(moved, x + 4, 24));
+        }
+        assert_eq!(first, stage.render(0.).unwrap());
+    }
+}
+
+#[test]
+fn sampled_editor_matches_exported_style() {
+    let doc = SCENE
+        .replace("$LINK", "")
+        .replace("$STYLE", r#", "style":{"preset":"anime","texture":true}"#);
+    let graph = Graph::parse(doc.as_bytes()).unwrap();
+    let mut stage = GraphStage::new(&graph).unwrap();
+    for t in [0., 1., 1.5] {
+        let expected = stage.render(t).unwrap();
+        let mut editor = vec![0; expected.len()];
+        trazempo_viewer::graph_stage::editor::render_at(
+            &graph,
+            t,
+            &mut editor,
+            graph.sample(t).unwrap().into_iter().map(|n| (n, true)),
+        )
+        .unwrap();
+        assert!(expected == editor, "editor differs at {t}");
     }
 }

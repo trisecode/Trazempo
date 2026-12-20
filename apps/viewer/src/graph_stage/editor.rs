@@ -225,7 +225,14 @@ fn draw_sampled<'a>(
             canvas.concat(&Matrix::new_all(
                 xx as f32, xy as f32, tx as f32, yx as f32, yy as f32, ty as f32, 0., 0., 1.,
             ));
-            draw_shape(canvas, &shape);
+            match shapes {
+                ShapeSource::Authored => draw_shape(canvas, &shape),
+                ShapeSource::Sampled(graph, _) => super::draw_painted_shape(
+                    canvas,
+                    &shape,
+                    super::StylePaint::for_node(graph, entry.node),
+                ),
+            }
         }
     }
     canvas.restore_to_count(1);
