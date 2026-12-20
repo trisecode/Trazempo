@@ -1,5 +1,5 @@
 use super::{
-    Sequence, SequenceError, Shot, Transition, resolve_root, validate_transition,
+    Sequence, SequenceError, Shot, Transition, copy, resolve_root, validate_transition,
     validate_trim,
 };
 use std::{
@@ -93,6 +93,15 @@ impl SequenceEditor {
 
     pub fn redo(&mut self) -> bool {
         restore(&mut self.sequence, &mut self.redo, &mut self.undo)
+    }
+
+    /// Validate a staged copy of the current montage and its source files,
+    /// then publish it to an unused sibling (`-edited`, `-edited-2`, etc.).
+    /// Keep the source tree and its parent stable while saving. Project files
+    /// are read at save time; only in-memory sequence edits are snapshotted.
+    /// Publication requires a filesystem and platform with an exclusive rename.
+    pub fn save_copy(&self) -> Result<PathBuf, SequenceError> {
+        copy::save(&self.root, &self.sequence)
     }
 
     fn shot(&self, index: usize) -> Result<&Shot, SequenceError> {

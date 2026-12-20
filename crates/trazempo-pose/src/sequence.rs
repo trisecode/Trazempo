@@ -3,6 +3,24 @@
 mod audio;
 mod clock;
 mod continuity;
+#[cfg(any(
+    target_os = "macos",
+    all(target_os = "linux", target_env = "gnu", any(target_arch = "x86_64", target_arch = "aarch64"))
+))]
+mod copy;
+#[cfg(not(any(
+    target_os = "macos",
+    all(target_os = "linux", target_env = "gnu", any(target_arch = "x86_64", target_arch = "aarch64"))
+)))]
+mod copy {
+    use super::{Path, PathBuf, Sequence, SequenceError};
+
+    pub(super) fn save(_: &Path, _: &Sequence) -> Result<PathBuf, SequenceError> {
+        Err(SequenceError::Invalid(
+            "exclusive sequence Save Copy is not supported on this platform".into(),
+        ))
+    }
+}
 mod edit;
 mod transition;
 pub use audio::{AudioOwnership, SequenceMix};
