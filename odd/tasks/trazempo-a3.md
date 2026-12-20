@@ -12,8 +12,8 @@ S6 · «Probar una corrección local en el editor» · «E1: verificar proyectos
 S7 · «V3: validar el agarre y el saludo en los tres estilos» · «Comparar resultados y decidir el cierre de A3».
 
 ## Tasks
-T1 S1–S2 · inline · active · controls and v3 fit, commit pending
-T2 S3–S4 · inline · pending · pilot and review, commit pending
+T1 S1–S2 · inline · done · controls and v3 fit, 5f50846
+T2 S3–S4 · inline · active · pilot and review, commit pending
 T3 S5 · inline · pending · styles and turn, commit pending
 T4 S6 · inline · pending · editing and compatibility, commit pending
 T5 S7 · inline · pending · acceptance, commit pending

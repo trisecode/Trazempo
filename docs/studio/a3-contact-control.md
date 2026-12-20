@@ -15,6 +15,12 @@ Each packaged `metrics.json` contains the same shot records as `target/v012/take
 
 For `shot02`, compare `vela--near_hand` at `(0, 0)` against `front-door-door-handle` at `(218, -448)` in their respective local coordinates. The interval is `[39, 80)` in local frames at 24 fps. Check the release and neighboring poses separately. Do not pin the free wave to its historical wrist position.
 
+## Cartoon pilot
+
+`examples.vela_cartoon.cartoon_take(graph, contacts, catalog_dir)` returns a detached v3 document. Pass the v0.13 cartoon shot 02 graph, the `contacts` list from its `contacts.json`, and the approved A2 directory containing `Catalog.json`. Only the exported A2 hand tile subset is supported; this is not an SVG importer. Save into a fresh copy, retain sidecars and validate with `validate_graph` before opening. Run `python3 -B -m unittest examples.test_vela_cartoon` from the repository root.
+
+The five drawings replace the near glove and cuff, not the entire character. A short sleeve variant makes room for the grip. During contact the rear palm follows the door behind the real handle; fingers follow the wrist in front. At frame 80 the rear palm disappears and the released hand follows the free wrist. No contact proxy from the initial feasibility study is used. The original hand trajectory remains the control. `pilot/Compare.mp4` shows frames 20–151 at 24 fps without audio. The comparison is not approval to extend the pilot to the cast.
+
 ## Local evidence
 
 The untracked packet is `exports/trazempo-a3.6Zd4e94w/`. From the repository root:
