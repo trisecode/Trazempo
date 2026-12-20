@@ -23,6 +23,7 @@ _EDITS = "graph-edits.json"
 _MAX_BYTES = 1024 * 1024
 _MAX_SHOTS = 4096
 _SHOT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_SHOT_FIELDS = ("id", "project", "in_frame", "out_frame")
 
 
 def _integer(value: Any, name: str, maximum: int) -> int:
@@ -35,6 +36,24 @@ def _fields(value: Any, name: str, *keys: str) -> dict[str, Any]:
     if not isinstance(value, dict) or value.keys() != set(keys):
         raise ValueError(f"{name} must be an object with exactly these fields: {', '.join(keys)}")
     return value
+
+
+def _parse_transition(value: Any) -> dict[str, Any]:
+    fields = _fields(value, "transition", "kind", "frames")
+    kind, frames = fields["kind"], fields["frames"]
+    if type(kind) is not str or kind not in ("dissolve", "fade_black"):
+        raise ValueError("transition kind must be 'dissolve' or 'fade_black'")
+    if type(frames) is not int or frames < 3:
+        raise ValueError("transition frames must be an integer >= 3")
+    if kind == "fade_black" and frames % 2 == 0:
+        raise ValueError("fade_black transition frames must be odd")
+    return {"kind": kind, "frames": frames}
+
+
+def _frames_after_incoming(shot: dict[str, Any]) -> int:
+    transition = shot.get("transition")
+    incoming = 0 if transition is None else transition["frames"]
+    return shot["out_frame"] - shot["in_frame"] - incoming
 
 
 def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -144,8 +163,17 @@ class Sequence:
         self._fps = _integer(fps, "fps", 240)
         self._shots: dict[str, dict[str, Any]] = {}
 
-    def add_shot(self, id: str, project: str, in_frame: int, out_frame: int) -> None:
-        """Append a shot; source existence and frame count are checked on save and open."""
+    @property
+    def frame_count(self) -> int:
+        """Return total montage frames, counting each overlap once."""
+        return sum(_frames_after_incoming(shot) for shot in self._shots.values())
+
+    def add_shot(self, id: str, project: str, in_frame: int, out_frame: int, *,
+                 transition: Optional[dict[str, Any]] = None) -> None:
+        """Append a shot with an optional incoming transition; None means a hard cut.
+
+        Source existence and frame count are checked on save and open.
+        """
         if not isinstance(id, str) or not _SHOT_ID.fullmatch(id):
             raise ValueError("shot id must match [A-Za-z0-9_-]{1,64}")
         if id in self._shots:
@@ -155,12 +183,28 @@ class Sequence:
         _check_project(project)
         if type(in_frame) is not int or type(out_frame) is not int or not 0 <= in_frame < out_frame:
             raise ValueError("shot frames must be integers with 0 <= in_frame < out_frame")
-        self._shots[id] = {"id": id, "project": project, "in_frame": in_frame, "out_frame": out_frame}
+        shot = {"id": id, "project": project, "in_frame": in_frame, "out_frame": out_frame}
+        if transition is not None:
+            incoming = _parse_transition(transition)
+            previous = next(reversed(self._shots.values()), None)
+            if previous is None:
+                raise ValueError("first shot cannot have a transition")
+            if incoming["frames"] > _frames_after_incoming(previous):
+                raise ValueError(f"transition overlaps exceed the trimmed length of shot {previous['id']!r}")
+            if incoming["frames"] > out_frame - in_frame:
+                raise ValueError(f"transition overlap exceeds the trimmed length of shot {id!r}")
+            shot["transition"] = incoming
+        self._shots[id] = shot
 
     def snapshot(self) -> dict[str, Any]:
         """Return a detached manifest object in shot order, without reading files."""
-        return {"version": 1, "canvas": self._canvas.copy(), "fps": self._fps,
-                "shots": [shot.copy() for shot in self._shots.values()]}
+        shots = []
+        for shot in self._shots.values():
+            detached = shot.copy()
+            if "transition" in detached:
+                detached["transition"] = detached["transition"].copy()
+            shots.append(detached)
+        return {"version": 1, "canvas": self._canvas.copy(), "fps": self._fps, "shots": shots}
 
     def save(self, root: _Path, *, validator: _Path) -> Path:
         """Validate references, then create sequence.json exclusively in an existing root."""
@@ -195,6 +239,11 @@ class Sequence:
             if not isinstance(shots, list) or not 1 <= len(shots) <= _MAX_SHOTS:
                 raise ValueError(f"shots must be an array of 1–{_MAX_SHOTS} shots")
             for shot in shots:
-                sequence.add_shot(**_fields(shot, "shot", "id", "project", "in_frame", "out_frame"))
+                has_transition = isinstance(shot, dict) and "transition" in shot
+                keys = (*_SHOT_FIELDS, "transition") if has_transition else _SHOT_FIELDS
+                fields = _fields(shot, "shot", *keys)
+                if has_transition and fields["transition"] is None:
+                    raise ValueError("omit transition for a hard cut; null is not allowed")
+                sequence.add_shot(**fields)
             _validate_sources(directory, document, Path(validator).absolute())
         return sequence

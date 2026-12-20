@@ -13,6 +13,7 @@ validator = "target/debug/examples/validate_graph"
 sequence = Sequence(1920, 1080, 24)
 sequence.add_shot("arrival", "shots/arrival", 0, 72)
 sequence.add_shot("door", "shots/door", 0, 72)
+assert sequence.frame_count == 144
 sequence.save("montage", validator=validator)
 
 reopened = Sequence.open("montage", validator=validator)
@@ -20,6 +21,19 @@ assert reopened.snapshot() == sequence.snapshot()
 ```
 
 `add_shot` appends in playback order. Different shot IDs may reuse the same source. `snapshot()` returns a detached manifest object without accessing the filesystem. `save` returns the root as a `Path` and fails if `sequence.json` already exists; `open` is read-only. These operations use symlink-safe directory-relative I/O on macOS/Linux.
+
+## Transitions
+
+Omit the keyword-only `transition` argument or pass `None` for a hard cut. To dissolve into the second shot, replace its `add_shot` call above with:
+
+```python
+sequence.add_shot("door", "shots/door", 0, 72, transition={"kind": "dissolve", "frames": 12})
+assert sequence.frame_count == 132
+```
+
+The transition overlaps the last `N` trimmed frames of the previous shot with the first `N` trimmed frames of the incoming shot. Both endpoints count toward `N`: the first frame shows only the previous shot, and the last shows only the incoming shot. A `dissolve` blends the two shots; `fade_black` requires an odd `N` so the middle frame is exactly black.
+
+The first shot cannot have a transition. For each shot, the sum of its incoming overlap and the next shot’s incoming overlap cannot exceed its trimmed length. Equality is allowed and leaves no frames outside the overlaps. Invalid `add_shot` calls leave the sequence unchanged. The read-only `frame_count` property is the sum of all trimmed lengths minus each overlap once (zero for an empty sequence).
 
 ## `sequence.json` v1
 
@@ -44,8 +58,9 @@ assert reopened.snapshot() == sequence.snapshot()
 | `id` | Unique, case-sensitive ASCII string matching `[A-Za-z0-9_-]{1,64}`. |
 | `project` | Nonempty UTF-8 path relative to the sequence root, using `/` between directory names. No empty, `.` or `..` components, backslashes, colons, control characters, or symlinks. The directory must contain a regular `graph.json` file. |
 | `in_frame`, `out_frame` | Source-local integer frame indices satisfying `0 <= in_frame < out_frame <= source frame count`. The first is included; the last is excluded. |
+| `transition` | Optional incoming transition object on a shot, with exactly `kind` (`"dissolve"` or `"fade_black"`) and `frames` (an integer ≥ 3; odd for `"fade_black"`). Omit the field for a hard cut; JSON `null` is invalid. |
 
-Every field shown is required. Unknown or duplicate fields are rejected at every level. The UTF-8 manifest is capped at 1 MiB (1,048,576 bytes), including whitespace.
+All fields except `transition` are required. Hard-cut shots still save in the original v1 shape. Unknown or duplicate fields are rejected at every level. The UTF-8 manifest is capped at 1 MiB (1,048,576 bytes), including whitespace.
 
 A source frame at index `i` samples at `i / fps` and must be strictly before the source duration. The native viewer starts with `ceil(duration * fps)` and corrects floating-point boundary errors on the sample grid. For example, 1.1 seconds at 100 fps has 110 frames, not 111.
 
@@ -56,6 +71,6 @@ Both operations validate bounded reads of each referenced v3 `graph.json` and an
 Open the sequence with `Sequence::open(root)` and keep `let clock = sequence.clock();`
 while the montage is unchanged. `clock.resolve(global)` returns the shot index and
 absolute local frame, even when two shots reuse a source. For two 72-frame shots
-starting at source frame zero, 71 resolves to `(0, 71)`, 72 to `(1, 0)`, and
+with a hard cut and starting at source frame zero, 71 resolves to `(0, 71)`, 72 to `(1, 0)`, and
 144 to `None`. No seek depends on the previous frame. The index takes O(shots)
 space and lookup takes O(log shots) time.
