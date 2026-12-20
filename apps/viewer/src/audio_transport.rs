@@ -4,7 +4,10 @@
 mod macos;
 
 use std::fmt;
-use trazempo_pose::audio_mix::{MixError, Mixer, SAMPLE_RATE};
+use trazempo_pose::{
+    audio_mix::{Frame, MixError, Mixer, SAMPLE_RATE},
+    sequence::SequenceMix,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum State {
@@ -89,7 +92,22 @@ impl AudioTransport {
     /// finish its play transition before the first sample. No padding is mixed.
     #[cfg(target_os = "macos")]
     pub fn for_contact_preview(mixer: &Mixer, frames: u64) -> Result<Self, AudioError> {
-        Self::with_output(mixer, frames, |wav| macos::Player::create(wav, true))
+        Self::with_output(mixer, frames, macos::Player::for_contact_preview)
+    }
+
+    /// Use the same AVAudioPlayer transport for the exported sequence mix.
+    /// Schedule a cold-device lead at any seek point without padding the mix.
+    #[cfg(target_os = "macos")]
+    pub fn for_sequence(mix: &SequenceMix) -> Result<Self, AudioError> {
+        Self::with_sequence_output(mix, macos::Player::for_sequence)
+    }
+
+    /// Same sequence mix and duration, with a controllable output clock.
+    pub fn with_sequence_output(
+        mix: &SequenceMix,
+        output: impl FnOnce(&[u8]) -> Result<Box<dyn Output>, AudioError>,
+    ) -> Result<Self, AudioError> {
+        Self::with_mix(mix.duration_frames(), |start, out| mix.render_block(start, out), output)
     }
 
     /// Build the same transport with another output, e.g. a deterministic clock.
@@ -97,6 +115,14 @@ impl AudioTransport {
     pub fn with_output(
         mixer: &Mixer,
         duration_frames: u64,
+        output: impl FnOnce(&[u8]) -> Result<Box<dyn Output>, AudioError>,
+    ) -> Result<Self, AudioError> {
+        Self::with_mix(duration_frames, |start, out| mixer.render_block(start, out), output)
+    }
+
+    fn with_mix(
+        duration_frames: u64,
+        render: impl FnMut(u64, &mut [Frame]) -> Result<(), MixError>,
         output: impl FnOnce(&[u8]) -> Result<Box<dyn Output>, AudioError>,
     ) -> Result<Self, AudioError> {
         let mut transport = Self {
@@ -109,7 +135,7 @@ impl AudioTransport {
             },
         };
         if duration_frames > 0 {
-            transport.output = Some(output(&render_wav(mixer, duration_frames)?)?);
+            transport.output = Some(output(&render_wav(duration_frames, render)?)?);
         } else {
             transport.position.state = State::Completed;
         }
@@ -217,7 +243,10 @@ impl Drop for AudioTransport {
     }
 }
 
-fn render_wav(mixer: &Mixer, frames: u64) -> Result<Vec<u8>, AudioError> {
+fn render_wav(
+    frames: u64,
+    mut render: impl FnMut(u64, &mut [Frame]) -> Result<(), MixError>,
+) -> Result<Vec<u8>, AudioError> {
     const FRAME_BYTES: u32 = 4;
     if frames > u64::from((u32::MAX - 36) / FRAME_BYTES) {
         return Err(AudioError::TooLong);
@@ -243,7 +272,7 @@ fn render_wav(mixer: &Mixer, frames: u64) -> Result<Vec<u8>, AudioError> {
     let mut frame = 0;
     while frame < frames {
         let block = &mut pcm[..((frames - frame) as usize).min(4096)];
-        mixer.render_block(frame, block).map_err(AudioError::Mix)?;
+        render(frame, block).map_err(AudioError::Mix)?;
         for &[left, right] in block.iter() {
             wav.extend(left.to_le_bytes());
             wav.extend(right.to_le_bytes());
