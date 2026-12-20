@@ -12,6 +12,16 @@ from .graph import SceneGraph, Template
 __all__ = ["CharacterDefinition", "CharacterInstance"]
 
 
+def _style(preset, texture):
+    if type(texture) is not bool or (texture and preset is None):
+        raise ValueError("texture requires a preset and a boolean flag")
+    if preset is None:
+        return None
+    if not isinstance(preset, str) or preset not in ("cartoon", "anime", "minimal"):
+        raise ValueError("style must be cartoon, anime, minimal or None")
+    return {"preset": preset, **({"texture": True} if texture else {})}
+
+
 def _lookup(bindings, name, kind):
     if not isinstance(name, str) or name not in bindings:
         raise ValueError(f"unknown {kind}: {name!r}")
@@ -99,10 +109,33 @@ class CharacterDefinition:
         object.__setattr__(variant, "_template", art)
         return variant
 
+    def styled(self, preset: str, *, texture: bool = False,
+               roles: Mapping[str, str] | None = None) -> CharacterDefinition:
+        """Return detached artwork defaults. Roles map shape controls to paint semantics."""
+        style = _style(preset, texture)
+        if style is None:
+            raise ValueError("a styled definition requires a preset")
+        if roles is not None and not isinstance(roles, Mapping):
+            raise ValueError("roles must map shape controls to paint roles")
+        art = deepcopy(self._template)
+        for control, role in (roles or {}).items():
+            node = art._nodes[_lookup(self._controls, control, "control")]
+            if "shape" not in node or not isinstance(role, str) or role not in ("skin", "hair", "cloth", "metal", "detail", "ground", "prop", "background"):
+                raise ValueError(f"invalid paint role for {control!r}")
+            node["paint_role"] = role
+        result = copy(self)
+        object.__setattr__(result, "_template", art)
+        object.__setattr__(result, "_style_default", style)
+        return result
+
+    _style_default = None
+
     def instantiate(self, scene: SceneGraph, namespace: str, *, parent: str | None = None,
                     order: int = 0) -> CharacterInstance:
         """Copy this definition into a SceneGraph and return its local handle."""
         ids = scene.instantiate(self._template, namespace, parent=parent, order=order)
+        if self._style_default is not None:
+            scene._nodes[namespace]["style"] = dict(self._style_default)
         return CharacterInstance(namespace, scene, self, MappingProxyType(ids))
 
 
@@ -123,6 +156,15 @@ class CharacterInstance:
                  pose: Mapping[str, float] | None = None) -> None:
         """Replace only the requested values on this placed character."""
         _apply(self._scene, self._definition._changes(garment, colors, pose), self._ids)
+
+    def set_style(self, preset: str | None, *, texture: bool = False) -> None:
+        """Select a local paint preset, or remove it without changing the artwork."""
+        style = _style(preset, texture)
+        root = self._scene._nodes[self.root_id]
+        if style is None:
+            root.pop("style", None)
+        else:
+            root["style"] = style
 
     @property
     def facing(self) -> str:
