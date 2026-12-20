@@ -1,0 +1,31 @@
+# Trazempo A4 · Cast, props and sets
+feat/trazempo-pose · local evidence exports/trazempo-a4.TNFSr4w9/ · preserve A3; no publication.
+Delivery: ask-on-risk, forecast >400 authored lines; slice by task. Visual assets: render and inspect; behavior: test first.
+
+## Specs
+S1 · «Fijar los controles de A3 y de la entrega del paquete». «Verificar los originales y trabajar sobre copias. Registrar los tiempos, apoyos, manos y capas de los planos 02, 03 y 04. Usar la última versión de anime aprobada.»
+S2 · «Definir qué distingue a Pip y a Oro». «Comparar sus siluetas con Vela a la misma escala. Marcar proporciones, rasgos asimétricos, hombros, codos, muñecas, cadera y apoyos antes de dibujar la ropa.»
+S3 · «Dibujar a Pip y a Oro en los tres estilos». «Preparar seis estudios originales en cartoon, anime y minimalista. Comparar silueta, línea, gris y color con v0.13. La forma debe distinguirse incluso sin pintura.»
+S4 · «Revisar con vos los seis diseños antes de animar». «Mostrar a los tres personajes juntos y un detalle de cada agarre. Esperar tu aprobación o corregir solo las variantes que no funcionen.»
+S5 · «V1: comprobar identidad, estilo y acción por separado». «Preparar láminas sin etiquetas y comparar con el control repintado. Resolver con vos la prueba con observadores. La omisión de A1 no se hereda: sin respuestas, V1 queda sin evaluar.»
+S6 · «Preparar vistas, manos y mangas intercambiables». «Construir ambos perfiles, frente, tres cuartos y espalda de Pip y Oro. Dibujar manos para sostener, recibir y soltar. Verificar pivotes, puños y asimetrías; registrar vistas faltantes.»
+S7 · «Adaptar el paquete, sus agarres y la puerta». «Dibujar los objetos en los tres estilos. Conservar identificadores y puntos de contacto. Separar las superficies que quedan por delante y por detrás de los dedos.»
+S8 · «Adaptar los escenarios sin cambiar a los actores». «Probar la entrada, el pasillo y el taller. Comparar fondos en gris y color a tamaño chico. Comprobar que manos, caras y paquete se lean sin retocar la actuación.»
+S9 · «Probar las nueve combinaciones en ambos perfiles». «Aplicar una misma secuencia de acciones a tres personajes × tres estilos × dos perfiles. Ajustar el alcance a cada anatomía, no copiar coordenadas de muñeca. Mantener los eventos y señalar poses imposibles.»
+S10 · «V2: revisar giros, apoyos y profundidad». «Inspeccionar ambos sentidos cuadro a cuadro, descontando la cámara. Seguir el pie físico, la cadera, los brazos y los rasgos asimétricos. Revisar la espalda por separado.»
+S11 · «V3: comprobar el agarre, la liberación y el saludo». «Comparar con Vela en A3. Medir cada contacto por separado sin relajar la tolerancia. Revisar ambos brazos y la continuidad de la manga; dejar libre la muñeca después de soltar.»
+S12 · «V4: animar la entrega de Pip a Oro en el plano 04». «Comparar paquete liviano y pesado en el mismo instante de entrega y repetir en sentido inverso de pantalla. Confirmar que siempre haya sostén, que no salte la caja y que los dedos rodeen el lado correcto.»
+S13 · «Probar una escena con estilos mezclados». «Cambiar el estilo de un actor y después el del escenario por separado. Deshacer, rehacer, guardar copia, reabrir y exportar sin audio. Comprobar que no cambien el otro actor, sus ajustes ni los contactos.»
+S14 · «Comparar resultados y decidir el cierre de A4». «Entregar láminas antes/después, clips silenciosos a velocidad normal, copias editables y resultados V1–V4 por combinación. Señalar lo no evaluado. Esperar tu decisión sin iniciar A5.»
+
+## Tasks
+T1 S1 · inline · active · freeze and audit, commit pending
+T2 S2–S4 · art and review · pending · identity and six studies, commit pending
+T3 S5–S6 · art and review · pending · recognition and library, commit pending
+T4 S7–S8 · art · pending · props and sets, commit pending
+T5 S9–S12 · integration · pending · retarget and verify, commit pending
+T6 S13–S14 · editor and review · pending · mixed scene and acceptance, commit pending
+
+## Log
+L1 · «haz me el plan para la sigueinte fase»
+L2 · trazempo-a4 v2: {"op":"run","mode":"all","item":"controls"}. Review at S4 before animation.
