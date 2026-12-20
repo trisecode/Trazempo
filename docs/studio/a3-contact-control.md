@@ -2,6 +2,10 @@
 
 Use **0.031196 px** as the measured door control, not the `0.007012` in the v0.13 movie metadata. Neither value is a new tolerance. An accurate wrist can still hide a bad drawing.
 
+## A3 decision, 2026-12-20
+
+Approved the door-to-wave action in cartoon, anime and minimal, including the revised anime contrast. In the local packet, play `contrast/Styles.mp4` for the final comparison. Open `editor/cartoon-edited/`, `contrast/anime-edited/` or `editor/minimal-edited/` to inspect the separate wrist correction. The clips show the authored performance, not the optional correction. Check `Review.sha256` and `Contrast.sha256` from the packet root. The decision covers this action only, not full-body replacement, other actors, audience testing or A4.
+
 ## Reproduction, 2026-12-20
 
 Keep the project, target table and audit binary together. The archived audit opens the editor display graph. For each active contact it projects the hand origin and the rectangle center through their respective world transforms. Sample every 1/96 second, including the start and excluding the end. Record the maximum Euclidean distance per pair **before** taking the maximum across the shot.
