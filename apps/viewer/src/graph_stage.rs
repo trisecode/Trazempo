@@ -13,6 +13,9 @@ use trazempo_pose::{
 };
 
 pub mod editor;
+mod style;
+
+use style::StylePaint;
 
 // Each active opacity layer can cost one full-size RGBA buffer. Limit their
 // total worst-case size to 256 MiB, separate from the base buffer.
@@ -39,6 +42,7 @@ pub struct GraphStage<'a> {
     info: ImageInfo,
     row_bytes: usize,
     rgba: Vec<u8>,
+    styles: Vec<Option<StylePaint>>,
 }
 
 impl<'a> GraphStage<'a> {
@@ -60,6 +64,10 @@ impl<'a> GraphStage<'a> {
             info,
             row_bytes,
             rgba,
+            styles: graph
+                .draw_order()
+                .map(|node| StylePaint::for_node(graph, node))
+                .collect(),
         })
     }
 
@@ -74,7 +82,9 @@ impl<'a> GraphStage<'a> {
         let canvas = surface.canvas();
         canvas.clear(Color::TRANSPARENT);
         let mut layers = Vec::new();
-        for entry in sampled {
+        // Sampling returns the same draw order used to resolve instance paint
+        // once, so animation frames need no style or role lookup.
+        for (index, entry) in sampled.into_iter().enumerate() {
             while layers.last().is_some_and(|&depth| depth >= entry.depth) {
                 canvas.restore();
                 layers.pop();
@@ -107,7 +117,7 @@ impl<'a> GraphStage<'a> {
                 canvas.concat(&Matrix::new_all(
                     xx as f32, xy as f32, tx as f32, yx as f32, yy as f32, ty as f32, 0., 0., 1.,
                 ));
-                draw_shape(canvas, &shape);
+                draw_painted_shape(canvas, &shape, self.styles[index]);
             }
         }
         canvas.restore_to_count(1);
@@ -129,19 +139,32 @@ fn paint([r, g, b, a]: [u8; 4]) -> Paint {
 }
 
 fn draw_shape(canvas: &Canvas, shape: &Shape) {
-    let stroke = shape.stroke().map(|stroke| {
-        let mut paint = paint(stroke.color);
-        paint
-            .set_style(PaintStyle::Stroke)
-            .set_stroke_width(stroke.width as f32)
-            .set_stroke_cap(Cap::Round)
-            .set_stroke_join(Join::Round);
-        paint
-    });
-    let paints = shape.fill().map(paint).into_iter().chain(stroke);
+    draw_painted_shape(canvas, shape, None);
+}
+
+fn draw_painted_shape(canvas: &Canvas, shape: &Shape, style: Option<StylePaint>) {
+    let paints = |bounds| {
+        let fill = shape.fill().map(|color| match style.zip(bounds) {
+            Some((style, bounds)) => style.fill(color, bounds),
+            None => paint(color),
+        });
+        let stroke = shape.stroke().map(|stroke| {
+            let (mut paint, weight, cap, join) = match style {
+                Some(style) => style.ink(shape, stroke.color),
+                None => (paint(stroke.color), 1., Cap::Round, Join::Round),
+            };
+            paint
+                .set_style(PaintStyle::Stroke)
+                .set_stroke_width(stroke.width as f32 * weight)
+                .set_stroke_cap(cap)
+                .set_stroke_join(join);
+            paint
+        });
+        fill.into_iter().chain(stroke)
+    };
     match shape.geometry() {
         Geometry::Line { from, to } => {
-            for paint in paints {
+            for paint in paints(None) {
                 canvas.draw_line(point(*from), point(*to), &paint);
             }
         }
@@ -154,7 +177,7 @@ fn draw_shape(canvas: &Canvas, shape: &Shape) {
             size: Point(w, h),
         } => {
             let rect = Rect::from_xywh(*x as f32, *y as f32, *w as f32, *h as f32);
-            for paint in paints {
+            for paint in paints(Some(rect)) {
                 if matches!(shape.geometry(), Geometry::Ellipse { .. }) {
                     canvas.draw_oval(rect, &paint);
                 } else {
@@ -175,7 +198,7 @@ fn draw_shape(canvas: &Canvas, shape: &Shape) {
                 }
             }
             let path = path.detach();
-            for paint in paints {
+            for paint in paints(None) {
                 canvas.draw_path(&path, &paint);
             }
         }
@@ -195,7 +218,7 @@ fn draw_shape(canvas: &Canvas, shape: &Shape) {
                 };
             }
             let path = path.detach();
-            for paint in paints {
+            for paint in paints(style.map(|_| *path.bounds())) {
                 canvas.draw_path(&path, &paint);
             }
         }
