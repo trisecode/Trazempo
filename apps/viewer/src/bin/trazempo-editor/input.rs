@@ -204,6 +204,10 @@ impl Input {
                 ),
                 EditAction::Undo => (ws.undo(), "Adjustment undone."),
                 EditAction::Redo => (ws.redo(), "Adjustment redone."),
+                EditAction::Facing => (
+                    facing::edit(root, ws).map_err(Into::into),
+                    "Character facing updated.",
+                ),
                 EditAction::Compare => {
                     let result = ws.toggle_comparison().and_then(|()| refresh_edit(root, ws));
                     let (title, hint) = if ws.is_original() {

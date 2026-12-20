@@ -141,6 +141,16 @@ With an arm or foot **target** selected, look below Undo / Redo and the edit mes
 
 Character mode recognizes compatible SDK profile rigs by their published node IDs and hierarchy. Ordinary layers still use **Layer**; a missing or incompatible pose control is reported by name when capturing/applying. The AppKit adapter delegates character changes to the same `Workspace` transactions as the regular inspector. To exercise the production mount on macOS without showing a window, run `python3 -B apps/viewer/src/bin/trazempo-editor/character_ui/proof.py` from the repository root with `target/v07/editor/t7-profile-pair` and `target/v07/editor/t6-profile` available. It uses the locked offline editor build and tests the mounted controls at the default and minimum sizes.
 
+### Edit body facing
+
+Select a profile character or one of its layers, pause in **Edited**, and click **Facing…** at the top of **Layers**. The dialog names the selected character. Choose **Initial direction**, **Add a turn…**, or an existing numbered turn, then click **Continue**.
+
+- Set the initial profile to **Left** or **Right** without changing existing turns. Facing does not change the character’s gaze or path.
+- For a turn, enter **Start (seconds)** and **Duration (seconds)**, then choose the **Supporting foot** (**Near** or **Far**). Each turn reverses the profile. Turns can touch but cannot overlap or run outside the scene.
+- Click **Apply** to commit one change. **Remove Turn** deletes only the selected turn; **Cancel** makes no change. Invalid edits show their reason and leave the existing facing intact.
+
+The paused canvas refreshes on Apply or Remove. Scrub or play through the turns, use **Undo / Redo** to check changes, and compare against the authored profile in **Original** (read-only). **Save Copy** keeps committed facing and history in a new sibling you can reopen; **Export** uses committed edited facing even in Original comparison. Neither changes the source project. See [character profiles and half turns](../../docs/facing.md) for rig and pose requirements.
+
 ### Edit manual keys
 
 With playback paused in **Edited**, select an unlocked layer and click **Manual Keys** at the top of the timeline. The panel shows the object ID as selectable text and labels the current **Playhead** frame. Choose the property in the first menu. **Add at Playhead** inserts a linear manual key with the currently sampled local value; it does not affect the pose at that frame. It may change nearby frames because it splits the manual track. If an overshooting curve produces a delta outside the key bounds, Add reports an error and leaves the pose unchanged. The second menu shows the key targeted by Move, Delete, and Apply Curve, by frame or by its off-grid position. The selected manual marker gets an outline, and selecting it does not seek the playhead. The menu includes keys too close together to distinguish on the ruler. Generated keys are not editable.

@@ -11,6 +11,11 @@ mod character_ui;
 mod editing_ui;
 #[path = "export_ui.rs"]
 mod export_ui;
+#[path = "desktop/facing.rs"]
+mod facing;
+#[cfg(test)]
+#[path = "desktop/facing/layout_tests.rs"]
+mod facing_layout_tests;
 #[path = "input.rs"]
 mod input;
 #[path = "key_controls.rs"]
@@ -72,6 +77,15 @@ const EDGE: u32 = 0x30353b;
 const TEXT: u32 = 0xe5e9ee;
 const MUTED: u32 = 0xadb6c1;
 const MINT: u32 = 0xa0e0c6;
+const LAYERS_HEADER_HEIGHT: f64 = 36.;
+
+fn layers_header_frames([x, y, width, _]: Rect) -> [Rect; 3] {
+    [
+        [x + 16., y + 1., 88., 16.],
+        [x + 16., y + 17., 112., 16.],
+        [x + width - 81., y + 4., 65., 28.],
+    ]
+}
 
 struct Controls {
     canvas: Canvas,
@@ -82,6 +96,7 @@ struct Controls {
     canvas_layer: Option<surface::Layer>,
     guides: Retained<camera_ui::Guides>,
     selection: SelectionUi,
+    layers_header: [Retained<NSTextField>; 2],
     marker_bounds: Cell<Option<Rect>>,
     layer_action: Cell<Option<isize>>,
     handle_anchor: Cell<Option<(Point, bool)>>,
@@ -159,6 +174,7 @@ define_class!(
                     1 => EditAction::Redo,
                     2 => EditAction::Compare,
                     3 => EditAction::SaveCopy,
+                    5 => EditAction::Facing,
                     _ => EditAction::Warnings,
                 }));
             }
@@ -275,9 +291,17 @@ impl EditorView {
         ui.guides.arrange(w, h, &transform);
         ui.selection.marker.setFrame(rect([0., 0., w, h]));
         position_marker(ui, &transform);
-        ui.selection
-            .scroll
-            .setFrame(rect([0., 84., layout.layers[2], (h - 44.).max(0.)]));
+        let [heading, shortcuts, facing] = layers_header_frames(layout.layers);
+        ui.layers_header[0].setFrame(rect(heading));
+        ui.layers_header[1].setFrame(rect(shortcuts));
+        ui.editing.arrange_facing(facing);
+        let [lx, ly, lw, _] = layout.layers;
+        ui.selection.scroll.setFrame(rect([
+            lx,
+            ly + LAYERS_HEADER_HEIGHT,
+            lw,
+            (h - LAYERS_HEADER_HEIGHT - 8.).max(0.),
+        ]));
         let inspector_body = ui.editing.character.arrange(layout.inspector);
         ui.inspector.setFrame(rect(inspector_body));
         ui.export.arrange(layout.inspector);
@@ -861,14 +885,10 @@ fn mount_workspace<P: Probe>(
             [0.; 4],
         )
     });
-    label(&root, "LAYERS", [16., 61., 64., 19.], 11., MINT);
-    label(
-        &root,
-        "H Hide  ·  L Lock",
-        [82., 61., 120., 19.],
-        11.,
-        MUTED,
-    );
+    let layers_header = [
+        label(&root, "LAYERS", [0.; 4], 11., MINT),
+        label(&root, "H Hide  ·  L Lock", [0.; 4], 11., MUTED),
+    ];
     let inspector_body = EditorView::new([0., 0., 206., 484.], mtm);
     let inspector = scroll_view(&root, &inspector_body, false);
     label(
@@ -920,6 +940,7 @@ fn mount_workspace<P: Probe>(
         canvas_layer,
         guides,
         selection,
+        layers_header,
         marker_bounds: Cell::new(None),
         layer_action: Cell::new(None),
         handle_anchor: Cell::new(None),

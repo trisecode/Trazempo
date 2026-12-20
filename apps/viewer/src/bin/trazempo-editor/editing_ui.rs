@@ -17,12 +17,14 @@ pub(super) enum EditAction {
     Compare,
     SaveCopy,
     Warnings,
+    Facing,
 }
 
 pub(super) struct EditingUi {
     fields: [Retained<NSTextField>; 5],
     history: [Retained<NSControl>; 2],
     status: Retained<NSTextField>,
+    facing: Retained<NSControl>,
     target: TargetReadout,
     pub character: character_ui::CharacterUi,
 }
@@ -54,15 +56,28 @@ impl EditingUi {
             // Both ends remain retained by the same inspector for its lifetime.
             unsafe { pair[0].setNextKeyView(Some(&pair[1])) };
         }
+        let facing = button(
+            root,
+            "Facing…",
+            "Edit selected character facing",
+            sel!(performCommand:),
+        );
+        facing.setTag(5);
+        root.addSubview(&facing);
         let ui = Self {
             fields,
             history: history_buttons(root, inspector, 192.),
             status: status_field(inspector, 230., 44.),
+            facing,
             target: TargetReadout::new(inspector),
             character: character_ui::CharacterUi::new(root),
         };
         ui.feedback(None, "Select a layer to edit its pose.");
         ui
+    }
+
+    pub fn arrange_facing(&self, frame: Rect) {
+        self.facing.setFrame(rect(frame));
     }
 
     pub fn sync(&self, ws: &Workspace) {
@@ -76,6 +91,7 @@ impl EditingUi {
             }
         }
         sync_history(&self.history, ws, idle);
+        self.facing.setEnabled(facing::target(ws).is_ok());
         self.target.sync(ws);
         self.character.sync(ws);
     }
