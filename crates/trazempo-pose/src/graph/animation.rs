@@ -337,18 +337,22 @@ impl Graph {
             } else {
                 (local, target)
             };
-            (local, Some(hip), target, Some(plant))
+            let solve_hip = self.turn_solve_hip(node, seconds, hip);
+            (local, Some(solve_hip), target, Some(plant))
         } else {
             let target = self.contact_target(node, seconds, progress, target);
             (target, None, target, None)
         };
         Ok(node
             .sample_arm(target, hip)?
-            .map(|(sample, stretch)| SolvedArm {
-                sample,
-                stretch,
-                local_transform,
-                plant_transform,
+            .map(|(mut sample, stretch)| {
+                self.turn_joint_projection(node, seconds, &mut sample);
+                SolvedArm {
+                    sample,
+                    stretch,
+                    local_transform,
+                    plant_transform,
+                }
             }))
     }
 
@@ -422,23 +426,23 @@ impl Graph {
         Ok(seconds.clamp(0., self.duration) / self.duration)
     }
 
+    pub(super) fn sample_base_motion(&self, node: &Node, progress: f64) -> (Transform, f64) {
+        NodeMotion::sample(node.motion(), self.edit_motion(node.id()), node.pivot(), progress)
+    }
+
     pub(super) fn sample_local_motion(
         &self,
         node: &Node,
         seconds: f64,
         progress: f64,
     ) -> (Transform, f64) {
-        let pivot = node.pivot();
-        let (base, opacity) = NodeMotion::sample(
-            node.motion(),
-            self.edit_motion(node.id()),
-            pivot,
-            progress,
-        );
+        let seconds = seconds.clamp(0., self.duration);
+        let (base, opacity) = self.sample_base_motion(node, progress);
         let local = node
             .facing()
-            .and_then(|facing| facing.profile_transform(seconds.clamp(0., self.duration), pivot))
+            .and_then(|facing| facing.profile_transform(seconds, node.pivot()))
             .map_or(base, |profile| base.compose(profile));
-        (local, opacity)
+        let local = self.turn_body(node, seconds, progress, local);
+        self.turn_art(node, seconds, local, opacity)
     }
 }
