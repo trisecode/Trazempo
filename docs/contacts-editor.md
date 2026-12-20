@@ -80,6 +80,12 @@ requested by the native clock can be displayed. An unavailable frame,
 changed graph or changed layer visibility falls back to synchronous drawing.
 This is a preview optimization; export does not read this buffer queue.
 
+On macOS, the contact project's initial preview transport prepares the
+output and schedules playback from zero 1.5 seconds ahead on the device clock.
+This leaves time to present the first frame. No silence is added to the mix.
+Pausing during this lead cancels the scheduled player. Starts at nonzero
+positions and projects without contacts retain immediate playback.
+
 ## Editing
 
 - **Click** a bar to select the contact and seek the playhead into its

@@ -90,6 +90,10 @@ impl OpenedProject {
         })
     }
 
+    pub(crate) fn has_contacts(&self) -> bool {
+        self.contacts.bytes().is_some()
+    }
+
     pub fn graph(&self) -> &Graph {
         &self.graph
     }

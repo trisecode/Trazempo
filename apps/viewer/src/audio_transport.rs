@@ -85,6 +85,13 @@ impl AudioTransport {
         Self::with_output(mixer, duration_frames, macos::Player::new)
     }
 
+    /// Start contact previews at a scheduled device time so the window can
+    /// finish its play transition before the first sample. No padding is mixed.
+    #[cfg(target_os = "macos")]
+    pub fn for_contact_preview(mixer: &Mixer, frames: u64) -> Result<Self, AudioError> {
+        Self::with_output(mixer, frames, |wav| macos::Player::create(wav, true))
+    }
+
     /// Build the same transport with another output, e.g. a deterministic clock.
     /// The factory receives a complete stereo PCM16 WAV and is skipped for zero frames.
     pub fn with_output(

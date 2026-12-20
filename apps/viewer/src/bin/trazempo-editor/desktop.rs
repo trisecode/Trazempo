@@ -539,10 +539,15 @@ pub(crate) fn run_loop<P: Probe>(
     probe: &mut P,
 ) -> RenderResult<()> {
     let graph = project.graph();
-    let (mut workspace, audio_warning) = if P::ENABLED {
-        (project.workspace_with_audio(AudioTransport::new)?, None)
+    let output = if project.has_contacts() {
+        AudioTransport::for_contact_preview
     } else {
-        open_workspace(project, AudioTransport::new)?
+        AudioTransport::new
+    };
+    let (mut workspace, audio_warning) = if P::ENABLED {
+        (project.workspace_with_audio(output)?, None)
+    } else {
+        open_workspace(project, output)?
     };
     if P::ENABLED {
         probe.startup("workspace")?;
