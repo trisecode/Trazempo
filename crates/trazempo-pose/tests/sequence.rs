@@ -341,3 +341,34 @@ fn bounds_manifest_reads_at_one_mib() {
     bytes.push(b' ');
     root.reject(&bytes, "sequence.json exceeds 1 MiB");
 }
+
+#[test]
+fn global_clock_resolves_every_exposure_in_either_direction() {
+    let root = Project::new();
+    root.source("wide", GRAPH.replace("0.26", "3.0").replace("fps\":10", "fps\":24"));
+    root.source("detail", fs::read(root.0.join("wide/graph.json")).unwrap());
+    let mut data = manifest();
+    data["fps"] = json!(24);
+    data["shots"] = json!([
+        {"id":"a","project":"wide","in_frame":0,"out_frame":72},
+        {"id":"b","project":"detail","in_frame":0,"out_frame":72},
+        {"id":"repeat","project":"wide","in_frame":32,"out_frame":35},
+        {"id":"single","project":"detail","in_frame":71,"out_frame":72}
+    ]);
+    root.manifest(data.to_string());
+    let sequence = Sequence::open(&root.0).unwrap();
+    let clock = sequence.clock();
+    assert_eq!(clock.frame_count(), 148);
+    assert_eq!(clock.resolve(148), None);
+    assert_eq!(clock.resolve(u64::MAX), None);
+    for frame in (0..148).chain((0..148).rev()) {
+        let expected = match frame {
+            0..=71 => (0, frame),
+            72..=143 => (1, frame - 72),
+            144..=146 => (2, frame - 144 + 32),
+            _ => (3, 71),
+        };
+        let hit = clock.resolve(frame).unwrap();
+        assert_eq!((hit.shot_index, u64::from(hit.local_frame)), expected);
+    }
+}

@@ -1,5 +1,8 @@
 //! Read-only sequence v1 manifests referencing existing native graph projects.
 
+mod clock;
+pub use clock::{Exposure, SequenceClock};
+
 use crate::graph::{Canvas, Graph, GraphError};
 use serde::{
     Deserialize, Deserializer,

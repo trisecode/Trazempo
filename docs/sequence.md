@@ -50,3 +50,12 @@ Every field shown is required. Unknown or duplicate fields are rejected at every
 A source frame at index `i` samples at `i / fps` and must be strictly before the source duration. The native viewer starts with `ceil(duration * fps)` and corrects floating-point boundary errors on the sample grid. For example, 1.1 seconds at 100 fps has 110 frames, not 111.
 
 Both operations validate bounded reads of each referenced v3 `graph.json` and any `graph-edits.json` with the native validator, using temporary copies of the exact bytes read. The sequence root, manifest, source directories and those graph files must not be symlinks. Existing v3 projects are used as-is; legacy `scene.json` files are neither opened nor converted. Manifest and range errors raise `ValueError`, native graph rejections raise `trazempo.graph.GraphError`, and filesystem or validator launch failures raise `OSError`.
+
+## Native exposure lookup
+
+Open the sequence with `Sequence::open(root)` and keep `let clock = sequence.clock();`
+while the montage is unchanged. `clock.resolve(global)` returns the shot index and
+absolute local frame, even when two shots reuse a source. For two 72-frame shots
+starting at source frame zero, 71 resolves to `(0, 71)`, 72 to `(1, 0)`, and
+144 to `None`. No seek depends on the previous frame. The index takes O(shots)
+space and lookup takes O(log shots) time.
