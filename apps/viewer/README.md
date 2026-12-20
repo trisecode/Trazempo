@@ -90,6 +90,8 @@ cargo build --locked --manifest-path apps/viewer/Cargo.toml --bin trazempo-edito
 apps/viewer/target/debug/trazempo-editor /path/to/graph-project
 ```
 
+`trazempo-editor PROJECT` also opens a [sequence](../../docs/sequence.md) when the directory contains `sequence.json` instead of `graph.json`. The editor resolves its global frame to the trimmed source exposures and shows saved shot corrections, including both sides of a transition. A single graph takes precedence if both files exist.
+
 Pass a project directory containing `graph.json` and, optionally, `graph-edits.json`. The editor opens at frame 0 with the layer hierarchy, project properties, and a frame ruler. Use **−**, **+**, and **Fit** above the canvas to inspect the scene. The canvas stays centered as you resize; zoomed content clips at the canvas pane. The zoom percentage is display points per native pixel.
 
 Click a painted object to select the frontmost visible, unlocked layer at that pixel. Click empty canvas space to clear it. The Layers pane scrolls to the selected row, the Inspector shows its exact ID, and the canvas outlines its painted bounds. Click a layer or group name directly, or click **Select Parent** in the Inspector to move from a detail (such as the owl’s wing feathers) to its group.

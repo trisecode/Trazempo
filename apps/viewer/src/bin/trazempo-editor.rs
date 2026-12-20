@@ -3,6 +3,8 @@ use workspace::project::OpenedProject;
 
 #[path = "trazempo-editor/desktop.rs"]
 mod desktop;
+#[path = "trazempo-editor/montage.rs"]
+mod montage;
 #[path = "trazempo-editor/workspace.rs"]
 mod workspace;
 
@@ -22,12 +24,16 @@ fn main() -> ExitCode {
         ),
         [project] if !project.as_encoded_bytes().starts_with(b"-") => {
             let path = Path::new(project);
-            let result = OpenedProject::open(path).and_then(|project| {
-                for warning in project.graph().warnings() {
-                    eprintln!("warning: {warning}");
-                }
-                desktop::run(&project, path)
-            });
+            let result = if path.join("sequence.json").symlink_metadata().is_ok()
+                && path
+                    .join("graph.json")
+                    .symlink_metadata()
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+            {
+                montage::run(path)
+            } else {
+                open_graph(path)
+            };
             if let Err(error) = result {
                 eprintln!("error: {error}");
                 return ExitCode::FAILURE;
@@ -39,4 +45,13 @@ fn main() -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+fn open_graph(path: &Path) -> trazempo_viewer::RenderResult<()> {
+    OpenedProject::open(path).and_then(|project| {
+        for warning in project.graph().warnings() {
+            eprintln!("warning: {warning}");
+        }
+        desktop::run(&project, path)
+    })
 }

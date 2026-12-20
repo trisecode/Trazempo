@@ -74,3 +74,22 @@ absolute local frame, even when two shots reuse a source. For two 72-frame shots
 with a hard cut and starting at source frame zero, 71 resolves to `(0, 71)`, 72 to `(1, 0)`, and
 144 to `None`. No seek depends on the previous frame. The index takes O(shots)
 space and lookup takes O(log shots) time.
+
+## Edit a montage on macOS
+
+Run `trazempo-editor PROJECT` with the folder containing `sequence.json`.
+Use the ruler or enter a zero-based global frame and press Return. The
+caption shows the source frame and shot ID for each visible exposure. During
+an overlap both source positions are shown. Select a shot block to edit it.
+
+- **Move Left / Move Right** moves the selected shot one position.
+- **Apply Trim** sets inclusive In and exclusive Out in source frames.
+- **Apply Transition** changes the selected shot’s incoming overlap. The
+  first shot must start without a transition.
+- **Undo / Redo** (`⌘Z` / `⇧⌘Z`) steps through montage edits.
+- **Save Copy** (`⌘S`) creates an editable sibling without replacing the
+  original. Apply pending field changes before saving. Open the saved path
+  to continue working from that copy.
+
+The preview uses source-project corrections. To change a character pose,
+open the individual graph project rather than changing the montage trim.
