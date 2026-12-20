@@ -490,7 +490,13 @@ fn refresh_pose(root: &EditorView, ws: &Workspace) -> RenderResult<()> {
 }
 
 fn refresh_raster(ui: &Controls, ws: &mut Workspace) -> RenderResult<()> {
-    copy_frame_to_bitmap(&ui.bitmap, ws)?;
+    refresh_prepared(ui, ws, None)
+}
+
+fn refresh_prepared(
+    ui: &Controls, ws: &mut Workspace, prepared: Option<&mut crate::workspace::prefetch::Frames>,
+) -> RenderResult<()> {
+    copy_frame_to_bitmap(&ui.bitmap, ws, prepared)?;
     if let Some(image) = ui.image.image() {
         image.recache();
     }
@@ -498,7 +504,10 @@ fn refresh_raster(ui: &Controls, ws: &mut Workspace) -> RenderResult<()> {
     Ok(())
 }
 
-fn copy_frame_to_bitmap(rep: &NSBitmapImageRep, ws: &mut Workspace) -> RenderResult<()> {
+fn copy_frame_to_bitmap(
+    rep: &NSBitmapImageRep, ws: &mut Workspace,
+    prepared: Option<&mut crate::workspace::prefetch::Frames>,
+) -> RenderResult<()> {
     let canvas = ws.canvas();
     let len = (canvas.width * canvas.height * 4) as usize;
     let dest = rep.bitmapData();
@@ -507,6 +516,7 @@ fn copy_frame_to_bitmap(rep: &NSBitmapImageRep, ws: &mut Workspace) -> RenderRes
     }
     // AppKit owns this packed bitmap; drawing and writes are main-thread only.
     let rgba = unsafe { std::slice::from_raw_parts_mut(dest, len) };
+    if prepared.is_some_and(|frames| frames.copy_ready(ws, rgba)) { return Ok(()); }
     ws.copy_frame(rgba)
 }
 
@@ -793,7 +803,7 @@ fn mount_workspace<P: Probe>(
     if P::ENABLED {
         probe.startup("initial_raster_begin")?;
     }
-    copy_frame_to_bitmap(&bitmap, workspace)?;
+    copy_frame_to_bitmap(&bitmap, workspace, None)?;
     if P::ENABLED {
         probe.startup("initial_raster_end")?;
     }

@@ -122,6 +122,31 @@ fn preview(ws: &mut Workspace<'_>, frame: u32) -> Vec<u8> {
 }
 
 #[test]
+fn prepared_pictures_match_the_cursor_and_reject_changed_contacts() {
+    let fixture = rig_fixture();
+    let opened = OpenedProject::open(&fixture.source).unwrap();
+    let mut ws = opened.workspace().unwrap();
+    let mut ahead = workspace::prefetch::Frames::start(&ws).unwrap();
+    let mut pixels = vec![0; preview(&mut ws, 0).len()];
+    // A slow consumer can skip a picture, but must never receive stale pixels.
+    for frame in [1, 3, 4] {
+        let expected = preview(&mut ws, frame);
+        let limit = std::time::Instant::now() + Duration::from_secs(2);
+        while !ahead.copy_ready(&ws, &mut pixels) {
+            assert!(std::time::Instant::now() < limit);
+            std::thread::yield_now();
+        }
+        assert_eq!(pixels, expected);
+    }
+    ws.edit_contacts(Edit::Offset {id: "door", offset: [4., 2.]}).unwrap();
+    ws.seek_frame(5);
+    let before = pixels.clone();
+    assert!(!ahead.matches(&ws));
+    assert!(!ahead.copy_ready(&ws, &mut pixels));
+    assert_eq!(pixels, before);
+}
+
+#[test]
 fn off_grid_grip_keeps_full_offset_on_every_included_exposure() {
     let fixture = rig_fixture();
     let opened = OpenedProject::open(&fixture.source).unwrap();

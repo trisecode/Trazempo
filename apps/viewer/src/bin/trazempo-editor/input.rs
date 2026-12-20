@@ -6,6 +6,7 @@ use std::time::Duration;
 #[derive(Default)]
 pub(super) struct Input {
     scrubbing: bool,
+    prepared: Option<crate::workspace::prefetch::Frames>,
 }
 
 impl Input {
@@ -22,13 +23,17 @@ impl Input {
             cancel_drag(root, ws);
         }
         let (frame, playing) = (ws.preview.frame(), ws.preview.playing());
+        if !playing || self.prepared.as_ref().is_some_and(|frames| !frames.matches(ws)) {
+            self.prepared = None;
+        }
         if frame != shown.0 {
             let started = playback_probe::raster_start::<P>();
-            let raster = refresh_raster(ui, ws);
+            let raster = refresh_prepared(ui, ws, self.prepared.as_mut());
             if P::ENABLED {
                 stamps.as_mut().unwrap().raster_cost = started.unwrap().elapsed();
             }
             if let Err(error) = raster {
+                self.prepared = None;
                 ws.seek_frame(shown.0);
                 report(ui, refresh_pose(root, ws));
                 ui.editing
@@ -153,6 +158,11 @@ impl Input {
             if ws.dragging() {
                 cancel_drag(root, ws);
             }
+            self.prepared = if matches!(action, Transport::Toggle) && !ws.preview.playing()
+                && ws.contacts().is_some() && ws.audio_document().is_some()
+            {
+                crate::workspace::prefetch::Frames::start(ws)
+            } else { None };
             ws.transport(action, now);
             ui.editing.context(ws);
         }

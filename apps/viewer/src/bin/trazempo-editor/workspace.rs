@@ -9,6 +9,8 @@ use trazempo_viewer::{
 
 #[path = "workspace/audio.rs"]
 mod audio;
+#[path = "workspace/prefetch.rs"]
+pub(crate) mod prefetch;
 #[path = "workspace/characters.rs"]
 pub mod characters;
 #[path = "workspace/contacts.rs"]

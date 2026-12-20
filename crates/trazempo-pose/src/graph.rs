@@ -290,6 +290,17 @@ impl Graph {
     pub fn canvas(&self) -> Canvas {
         self.canvas
     }
+    /// True only for snapshots sharing all immutable sampling inputs. A false
+    /// result is a cache miss, not an assertion that pixels differ.
+    pub fn shares_sampling_state(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.nodes, &other.nodes)
+            && Arc::ptr_eq(&self.draw_order, &other.draw_order)
+            && Arc::ptr_eq(&self.edits, &other.edits)
+            && Arc::ptr_eq(&self.wrist_contacts, &other.wrist_contacts)
+            && self.duration == other.duration
+            && self.fps == other.fps
+    }
+
     /// Scene duration in seconds.
     pub fn duration(&self) -> f64 {
         self.duration

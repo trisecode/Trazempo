@@ -70,7 +70,15 @@ fields, and a status banner. Below it, every contact draws as a bar: gold
 for manual contacts, mint for generated ones, salmon when the current
 offset is unreachable. The bar carries the grip label.
 
+During playback the bars remain visible but read-only. The contact lane no
+longer requests a full timeline repaint when playback starts.
 During the Original comparison the lane hides and ignores the pointer.
+
+When a contact project has audio, the editor can render ahead into three
+recycled full-resolution buffers (32 MiB combined limit). Only the frame
+requested by the native clock can be displayed. An unavailable frame,
+changed graph or changed layer visibility falls back to synchronous drawing.
+This is a preview optimization; export does not read this buffer queue.
 
 ## Editing
 

@@ -13,6 +13,10 @@ const ORIGINAL: &str = "Original · switch to Edited";
 const PLAYING: &str = "Pause to edit contacts";
 const UNREACHED: u32 = 0xe09090;
 
+fn bars_visible(mode: Option<&str>) -> bool {
+    mode != Some(ORIGINAL)
+}
+
 #[derive(Clone)]
 pub(in crate::desktop) enum Command {
     Undo,
@@ -173,13 +177,16 @@ impl ContactsUi {
         } else {
             None
         };
-        if self.mode.replace(mode) == mode {
+        let previous = self.mode.replace(mode);
+        if previous == mode {
             return false;
         }
         self.drag.borrow_mut().take();
         if mode.is_none() { self.refresh_reach(ws); }
         self.details(ruler);
-        true
+        // Native controls invalidate themselves. Starting playback does not
+        // change any bar, so don't repaint the waveform on the audio deadline.
+        mode.is_none() || bars_visible(previous) != bars_visible(mode)
     }
 
     fn details(&self, ruler: Ruler) {
@@ -395,7 +402,9 @@ impl ContactsUi {
     }
 
     pub fn paint(&self, view: &TimelineView, ruler: Ruler) {
-        if self.mode.get().is_some() {
+        if !bars_visible(self.mode.get()) || !view.needsToDrawRect(rect([
+            0., self.top, view.bounds().size.width, HEIGHT,
+        ])) {
             return;
         }
         let left = ruler.x(0.);
@@ -478,6 +487,13 @@ mod contact_gestures {
         assert_eq!(pick(Some("near"), false), Some("far"));
         assert_eq!(pick(Some("far"), true), Some("far"));
         assert_eq!(pick(Some("far"), false), Some("near"));
+    }
+
+    #[test]
+    fn play_keeps_the_same_bars_and_only_comparison_hides_them() {
+        assert!(bars_visible(None));
+        assert!(bars_visible(Some(PLAYING)));
+        assert!(!bars_visible(Some(ORIGINAL)));
     }
 
     #[test]
