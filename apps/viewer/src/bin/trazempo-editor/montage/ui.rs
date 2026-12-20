@@ -7,6 +7,8 @@ mod native;
 mod navigation;
 #[path = "ui/timeline.rs"]
 mod timeline;
+#[path = "ui/transport.rs"]
+mod transport;
 
 use controller::{Controller, Edit};
 use native::*;
@@ -20,9 +22,7 @@ use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSControl, NSEventMask,
     NSEventModifierFlags, NSMenu, NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
-use objc2_foundation::{
-    NSDate, NSDefaultRunLoopMode, NSNotification, NSRect, NSSize, NSString, ns_string,
-};
+use objc2_foundation::{NSDefaultRunLoopMode, NSNotification, NSRect, NSSize, NSString, ns_string};
 use std::{
     cell::{Cell, OnceCell},
     path::Path,
@@ -43,6 +43,8 @@ const RIGHT: isize = 8;
 const UNDO: isize = 9;
 const REDO: isize = 10;
 const SAVE: isize = 11;
+const PLAY: isize = 12;
+const MOVIE: isize = 13;
 const SELECT_SHOT: isize = 100;
 const TRANSITIONS: [&str; 3] = ["Cut", "Fade to Black", "Dissolve"];
 
@@ -50,6 +52,8 @@ struct Controls {
     title: Retained<NSTextField>,
     project: Retained<NSTextField>,
     saved: Retained<NSTextField>,
+    play: Retained<NSControl>,
+    movie: Retained<NSControl>,
     undo: Retained<NSControl>,
     redo: Retained<NSControl>,
     save: Retained<NSControl>,
@@ -181,15 +185,15 @@ impl SequenceView {
         let x = w - 318.;
         let timeline_y = h - 158.;
         ui.title.setFrame(rect(18., 11., 270., 23.));
-        ui.project.setFrame(rect(19., 34., w - 298., 18.));
+        ui.project.setFrame(rect(19., 34., w - 541., 18.));
         ui.saved.setFrame(rect(19., 55., w - 38., 18.));
+        ui.play.setFrame(rect(w - 505., 14., 104., 30.));
+        ui.movie.setFrame(rect(w - 397., 14., 129., 30.));
         ui.undo.setFrame(rect(w - 264., 14., 65., 30.));
         ui.redo.setFrame(rect(w - 195., 14., 65., 30.));
         ui.save.setFrame(rect(w - 124., 14., 108., 30.));
 
-        ui.preview
-            .view
-            .setFrame(rect(16., 89., x - 48., timeline_y - 122.));
+        ui.preview.fit(x - 48., timeline_y - 122.);
         ui.preview_error.setFrame(rect(26., 107., x - 68., 22.));
         ui.exposure
             .setFrame(rect(18., timeline_y - 26., x - 42., 20.));
@@ -296,6 +300,22 @@ impl SequenceView {
             }
             ui.ruler.setEnabled(last != 0);
         }
+        self.position(session);
+        match super::render(sequence, session.global).and_then(|rgba| ui.preview.present(&rgba)) {
+            Ok(()) => ui.preview_error.setHidden(true),
+            Err(error) => {
+                ui.preview.view.setHidden(true);
+                text(&ui.preview_error, &format!("Preview unavailable: {error}"));
+                ui.preview_error.setHidden(false);
+            }
+        }
+    }
+
+    fn position(&self, session: &Controller) {
+        let ui = self.ui();
+        let sequence = session.sequence();
+        let clock = sequence.clock();
+        let last = clock.frame_count() - 1;
         ui.back.setEnabled(session.global > 0);
         ui.next.setEnabled(session.global < last);
         ui.ruler.setDoubleValue(session.global as f64);
@@ -325,14 +345,6 @@ impl SequenceView {
                 sequence.fps()
             ),
         );
-        match super::render(sequence, session.global).and_then(|rgba| ui.preview.present(&rgba)) {
-            Ok(()) => ui.preview_error.setHidden(true),
-            Err(error) => {
-                ui.preview.view.setHidden(true);
-                text(&ui.preview_error, &format!("Preview unavailable: {error}"));
-                ui.preview_error.setHidden(false);
-            }
-        }
     }
 
     fn command(
@@ -456,6 +468,14 @@ impl Controls {
             title: label(root, "Sequence Editor", 17., TEXT),
             project: label(root, &name, 12., MUTED),
             saved,
+            play: button(root, root, "Play", "Play or pause the montage", PLAY),
+            movie: button(
+                root,
+                root,
+                "Export MP4",
+                "Export or cancel the montage movie",
+                MOVIE,
+            ),
             undo: button(root, root, "Undo", "Undo sequence edit", UNDO),
             redo: button(root, root, "Redo", "Redo sequence edit", REDO),
             save: button(
@@ -632,10 +652,12 @@ pub(super) fn run(root: &Path) -> RenderResult<()> {
         }
         window.makeKeyAndOrderFront(None);
         app.activate();
-        let until = NSDate::distantFuture();
+        let mut transport = transport::Transport::default();
         while !view.ivars().closed.get() {
             autoreleasepool(|_| {
+                transport.update(&view, &mut session);
                 app.updateWindows();
+                let until = transport.deadline();
                 if let Some(event) = app.nextEventMatchingMask_untilDate_inMode_dequeue(
                     NSEventMask::Any,
                     Some(&until),
@@ -647,8 +669,8 @@ pub(super) fn run(root: &Path) -> RenderResult<()> {
                 if !view.ivars().closed.get()
                     && let Some(command) = view.ivars().command.take()
                 {
-                    if let Err(error) = view.command(&window, &mut session, command) {
-                        view.ui().feedback(&error, true);
+                    if let Err(error) = transport.command(&view, &window, &mut session, command) {
+                        view.ui().feedback(&error.to_string(), true);
                     }
                 }
             });

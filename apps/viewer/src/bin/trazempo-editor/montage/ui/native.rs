@@ -2,8 +2,8 @@
 use super::SequenceView;
 use objc2::{AnyThread, MainThreadOnly, class, msg_send, rc::Retained, runtime::AnyObject, sel};
 use objc2_app_kit::{
-    NSBitmapImageRep, NSColor, NSControl, NSDeviceRGBColorSpace, NSImage, NSImageScaling,
-    NSImageView, NSRectFill, NSTextField, NSView,
+    NSBitmapImageRep, NSColor, NSControl, NSDeviceRGBColorSpace, NSImageScaling, NSImageView,
+    NSRectFill, NSTextField, NSView,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString, ns_string};
 use std::ptr;
@@ -124,7 +124,7 @@ pub(super) fn slider(root: &SequenceView, tag: isize) -> Retained<NSControl> {
 pub(super) struct Preview {
     pub(super) view: Retained<NSImageView>,
     bitmap: Retained<NSBitmapImageRep>,
-    image: Retained<NSImage>,
+    layer: crate::desktop::surface::Layer,
     bytes: usize,
 }
 
@@ -146,11 +146,11 @@ impl Preview {
         if bitmap.bytesPerRow() != row || bitmap.bitmapData().is_null() {
             return Err("invalid sequence preview bitmap storage".into());
         }
-        let image = NSImage::initWithSize(NSImage::alloc(), NSSize::new(w as f64, h as f64));
-        image.addRepresentation(&bitmap);
         let view = NSImageView::initWithFrame(NSImageView::alloc(parent.mtm()), NSRect::ZERO);
         view.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
-        view.setImage(Some(&image));
+        // Layer::mount reads its first surface immediately, before the first seek.
+        unsafe { ptr::write_bytes(bitmap.bitmapData(), 0, bytes) };
+        let layer = crate::desktop::surface::Layer::mount(&view, &bitmap)?;
         unsafe {
             let _: () =
                 msg_send![&view, setAccessibilityLabel: ns_string!("Sequence canvas preview")];
@@ -159,9 +159,21 @@ impl Preview {
         Ok(Self {
             view,
             bitmap,
-            image,
+            layer,
             bytes,
         })
+    }
+
+    pub(super) fn fit(&self, width: f64, height: f64) {
+        let w = self.bitmap.pixelsWide() as f64;
+        let h = self.bitmap.pixelsHigh() as f64;
+        let scale = (width / w).min(height / h);
+        self.view.setFrame(rect(
+            16. + (width - w * scale) / 2.,
+            89. + (height - h * scale) / 2.,
+            w * scale,
+            h * scale,
+        ));
     }
 
     pub(super) fn present(&self, rgba: &[u8]) -> RenderResult<()> {
@@ -170,8 +182,7 @@ impl Preview {
         }
         // AppKit owns the validated destination and all accesses are on the main thread.
         unsafe { ptr::copy_nonoverlapping(rgba.as_ptr(), self.bitmap.bitmapData(), self.bytes) };
-        self.image.recache();
-        NSView::setNeedsDisplay(&self.view, true);
+        self.layer.present(&self.bitmap)?;
         self.view.setHidden(false);
         Ok(())
     }

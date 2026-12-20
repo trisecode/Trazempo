@@ -1,4 +1,8 @@
 //! Entry point for an ordered montage, distinct from a single graph workspace.
+#[path = "montage/movie.rs"]
+mod movie;
+#[path = "montage/play.rs"]
+mod play;
 #[path = "montage/preview.rs"]
 mod preview;
 #[path = "montage/ui.rs"]

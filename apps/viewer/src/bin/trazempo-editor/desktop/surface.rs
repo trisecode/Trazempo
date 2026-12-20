@@ -84,9 +84,9 @@ impl Buffer {
     }
 }
 
-pub(super) struct Layer(Retained<AnyObject>);
+pub(crate) struct Layer(Retained<AnyObject>);
 impl Layer {
-    pub(super) fn mount(view: &NSImageView, bitmap: &NSBitmapImageRep) -> RenderResult<Self> {
+    pub(crate) fn mount(view: &NSImageView, bitmap: &NSBitmapImageRep) -> RenderResult<Self> {
         let layer = Self(unsafe { msg_send![class!(CALayer), layer] });
         view.setImage(None);
         // Setting the layer before wantsLayer makes this a layer-hosting view.
@@ -97,7 +97,7 @@ impl Layer {
         layer.present(bitmap)?;
         Ok(layer)
     }
-    pub(super) fn present(&self, bitmap: &NSBitmapImageRep) -> RenderResult<()> {
+    pub(crate) fn present(&self, bitmap: &NSBitmapImageRep) -> RenderResult<()> {
         let w = bitmap.pixelsWide() as usize;
         let h = bitmap.pixelsHigh() as usize;
         let len = w

@@ -93,3 +93,28 @@ an overlap both source positions are shown. Select a shot block to edit it.
 
 The preview uses source-project corrections. To change a character pose,
 open the individual graph project rather than changing the montage trim.
+
+## Play and export
+
+**Play** starts at the displayed frame. **Pause** holds that frame; pressing
+Play at the last frame restarts the sequence. A seek or edit stops playback.
+The player uses the 48 kHz mix clock, not a timer that advances one picture
+per event. Rendered frames are prepared ahead in a bounded queue. The
+renderer keeps at most two source graphs, including both sides of a blend.
+At 1080p the queue holds six pictures (47.5 MiB of RGBA), not a full film.
+This bound is for queued pictures, not total memory: the mixer also retains
+referenced audio and the native player prepares the full stereo WAV (about
+11 MiB per minute).
+
+**Export MP4** renders the full montage, not just the selected shot or the
+range after the playhead. The export uses the shot order, trims and transitions
+at the time you start it. Leave source folders and audio files unchanged while
+playing or exporting. **Cancel Export** stops a pending export. After a missing
+resource error, restore the referenced file before starting a new export.
+Find `sequence.mp4` inside the new `PROJECT-export` sibling shown in the
+status bar. Existing destinations are skipped, never replaced.
+
+Playback and export check all shot projects before starting, including shots
+outside the read-ahead queue. An unrecognized `dialogue.json` blocks movie
+export. Preserve that draft and resolve it in a separate project copy before
+exporting. These checks assume files remain stable during each operation.

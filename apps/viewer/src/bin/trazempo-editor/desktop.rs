@@ -491,7 +491,7 @@ fn refresh_pose(root: &EditorView, ws: &Workspace) -> RenderResult<()> {
 }
 
 #[path = "desktop/surface.rs"]
-mod surface;
+pub(crate) mod surface;
 
 fn refresh_raster(ui: &Controls, ws: &mut Workspace) -> RenderResult<()> {
     refresh_prepared(ui, ws, None)
