@@ -27,6 +27,12 @@ The example selects hand geometry using Vela’s authored preset. All fifteen se
 
 Shot 03 is an unchanged turning control. With camera projection removed, the supporting sole stays at y=980 during frames 1–15. Track the handoff near frame 8, not the difference between two depth labels. The supporting heel moves up to 2.46 px horizontally, the ankle 11.22 px and the projected toe 31.07 px as the boot turns. Neither this measurement nor the 42 px difference between A2 stills proves zero slip or measures sliding of a new A2 boot. See `turn/checks.json` and `turn/Controls.png`.
 
+## Editor checks
+
+`editor/{cartoon,anime,minimal}-edited` contain the guarded adjustment. Reopen the directory, not just `graph.json`: the adjustment lives in `graph-edits.json`. Compare contact records by ID. Save Copy sorts the records, but retains all three IDs and their complete values. Graph bytes, audio metadata and assets match the originals. A separate missing-cuff test preserved the orphaned adjustment and reported its missing target. Changing paint in the editor does **not** reselect an A2 drawing; select the authored preset when building the take.
+
+E1 compared the two unstyled shots with the pre-style renderer and checked the three paint-only controls against 721 sampled times each. See `e1/` for the RGBA digests, parser boundary pairs and native tests. The real shot 02 has no dialogue sidecar or authored turn. To exercise those together with a manual wrist key, linked sleeve, style history and silent export while viewing Original, run `cargo test --manifest-path apps/viewer/Cargo.toml --test editor_style linked_sleeve_survives` on macOS with FFmpeg. The eight-frame fixture is a persistence test, not a second performance. The separate real cartoon export contains 240 silent frames. The decoded PNG stream matched the reopened edit and differed from the unedited source (`e2/rgba.log`, in that order).
+
 ## Local evidence
 
 The untracked packet is `exports/trazempo-a3.6Zd4e94w/`. From the repository root:

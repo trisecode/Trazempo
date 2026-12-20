@@ -14,8 +14,8 @@ S7 · «V3: validar el agarre y el saludo en los tres estilos» · «Comparar re
 ## Tasks
 T1 S1–S2 · inline · done · controls and v3 fit, 5f50846
 T2 S3–S4 · inline · done · pilot and review, 0ed9315
-T3 S5 · inline · active · styles and turn, commit pending
-T4 S6 · inline · pending · editing and compatibility, commit pending
+T3 S5 · inline · done · styles and turn, d3d90b1
+T4 S6 · inline · active · editing and compatibility, commit pending
 T5 S7 · inline · pending · acceptance, commit pending
 
 ## Log

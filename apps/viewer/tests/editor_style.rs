@@ -365,3 +365,78 @@ fn save_reopen_and_silent_export_keep_committed_style_keys_contacts_and_dialogue
     assert_eq!(ws.character_style("courier"), Some(MINIMAL));
     fixture.assert_source_unchanged();
 }
+
+// A single short scene exercises edits that the door and turn shots keep separate.
+#[test]
+fn linked_sleeve_survives_wrist_turn_and_dialogue_edits_in_original_view() {
+    use trazempo_pose::graph::{Direction, Facing, Support, Turn};
+
+    let mut fixture = ProjectFixture::new();
+    let (nodes, _) = fixture.scene.rsplit_once("]}").unwrap();
+    fixture.scene = format!(r#"{nodes},
+        {{"id":"sleeve","parent":"courier--near_elbow","order":0,"paint_role":"cloth",
+         "shape":{{"geometry":{{"kind":"rect","origin":[-1,-1],"size":[5,2]}},"fill":[20,90,160,255]}}}},
+        {{"id":"front-sleeve","parent":"courier--near_elbow","order":1,"visual_link":"sleeve"}}]}}"#);
+    fs::write(fixture.source.join("graph.json"), &fixture.scene).unwrap();
+    let source = OpenedProject::open(&fixture.source).unwrap();
+    let mut ws = source.workspace().unwrap();
+    ws.seek_frame(4);
+    fixture::select(&mut ws, "courier--near_arm");
+    assert!(ws.edit_value(Property::X, "7").unwrap());
+    let keys = ws.manual_keys(Property::X).to_vec();
+    assert_eq!(keys.len(), 1);
+    let facing = Facing {
+        initial: Direction::Right,
+        turns: vec![Turn { start: 1.25, duration: 0.5, support: Support::Near }],
+    };
+    assert!(ws.set_character_facing("courier", Some(facing.clone())).unwrap());
+    assert!(ws.edit_dialogue("line", dialogue::Edit::Change {
+        id: "beat", viseme: dialogue::Viseme::F,
+    }).unwrap());
+    fixture::select(&mut ws, "front-sleeve");
+    assert_eq!(ws.style_target().unwrap(), "courier");
+    assert!(ws.set_character_style("courier", Some(MINIMAL)).unwrap());
+    assert!(ws.undo().unwrap());
+    assert_eq!(ws.character_style("courier"), Some(ANIME));
+    assert!(ws.redo().unwrap());
+    let expected = (0..8).map(|frame| {
+        ws.seek_frame(frame);
+        fixture::pixels(&mut ws)
+    }).collect::<Vec<_>>();
+    ws.toggle_comparison().unwrap();
+    assert_ne!(fixture::pixels(&mut ws), expected[7]);
+    let copy = source.save_copy(&ws).unwrap();
+    let mut job = source.start_silent_export(&ws).unwrap();
+    let start = Instant::now();
+    let media = loop {
+        if let Some(result) = job.poll() { break result.unwrap(); }
+        assert!(start.elapsed() < Duration::from_secs(20), "silent export timed out");
+        thread::sleep(Duration::from_millis(5));
+    };
+    let rgba = command(Command::new("ffmpeg").current_dir(&media)
+        .args(["-nostdin", "-v", "error", "-start_number", "0", "-i", "frames/%03d.png",
+               "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"]));
+    let reopened = OpenedProject::open(&copy).unwrap();
+    let mut restored = reopened.workspace().unwrap();
+    assert_eq!(restored.character_facing("courier"), Some(facing));
+    assert_eq!(restored.character_style("courier"), Some(MINIMAL));
+    assert_eq!(restored.current_graph().node("front-sleeve").unwrap().visual_link(), Some("sleeve"));
+    assert_eq!(restored.dialogue().unwrap().select("line", "beat").unwrap().mark.viseme, dialogue::Viseme::F);
+    assert_eq!(restored.contacts().unwrap().select("grip").unwrap().contact.offset, [0., 0.]);
+    restored.seek_frame(4);
+    fixture::select(&mut restored, "courier--near_arm");
+    assert_eq!(restored.manual_keys(Property::X), keys);
+    assert_eq!(restored.local_values().unwrap()[0], 7.);
+    let size = fixture::WIDTH * fixture::HEIGHT * 4;
+    assert_eq!(rgba.len(), size * expected.len());
+    for (i, (png, frame)) in rgba.chunks_exact(size).zip(expected).enumerate() {
+        restored.seek_frame(i as u32);
+        assert!(fixture::pixels(&mut restored) == frame, "reopened frame {i}");
+        let premul = png.chunks_exact(4).flat_map(|p| {
+            let channel = |j: usize| ((u16::from(p[j]) * u16::from(p[3]) + 127) / 255) as u8;
+            [channel(0), channel(1), channel(2), p[3]]
+        });
+        assert!(premul.eq(frame), "exported frame {i}");
+    }
+    fixture.assert_source_unchanged();
+}
