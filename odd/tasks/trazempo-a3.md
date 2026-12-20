@@ -13,8 +13,8 @@ S7 · «V3: validar el agarre y el saludo en los tres estilos» · «Comparar re
 
 ## Tasks
 T1 S1–S2 · inline · done · controls and v3 fit, 5f50846
-T2 S3–S4 · inline · active · pilot and review, commit pending
-T3 S5 · inline · pending · styles and turn, commit pending
+T2 S3–S4 · inline · done · pilot and review, 0ed9315
+T3 S5 · inline · active · styles and turn, commit pending
 T4 S6 · inline · pending · editing and compatibility, commit pending
 T5 S7 · inline · pending · acceptance, commit pending
 
@@ -22,3 +22,4 @@ T5 S7 · inline · pending · acceptance, commit pending
 L1 · «haz me el plan para la sigueinte fase»
 L2 · 2026-12-20 · trazempo-a3 v2: {"op":"run","mode":"all","item":"baseline"}. No format migration or feature beyond the approved plan.
 L3 · 458 frozen files. Identical contact tables and 96 Hz audit on nine copies reproduced old vs corrected scene metrics: 02 = 0.007012 vs 0.031196 px; 04 = 0.166045 vs 0.166026 px. See measure/reconciliation.json. Vela contact [39,80) at 24 fps, hand origin vs handle center (218,-448).
+L4 · «Aprobar el piloto y continuar». pilot/cartoon-01, Compare.mp4, 224 SDK + 2 example tests passed. Contact unchanged after bounded correction (100/116/136); a lone key breaks grip.

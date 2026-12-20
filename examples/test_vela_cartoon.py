@@ -69,6 +69,26 @@ class CartoonTake(unittest.TestCase):
         self.assertTrue(all(n['parent'] == 'vela--near_hand' for n in drawings if n != palm))
         self.assertEqual(len(drawings[0]['shape']['geometry']['commands']), 4)
 
+    def test_entrance_picks_the_drawn_hand_for_each_preset(self):
+        control = self.take()
+        for preset, tip in [('anime', 102), ('minimal', 118)]:
+            for entry in self.entries[:5]:
+                svg = self.root / entry['path']
+                replacement = svg.read_text().replace('126 111', f'{tip} 111').encode()
+                variant = self.root / (preset + '-' + svg.name)
+                variant.write_bytes(replacement)
+                self.entries.append(dict(entry, style=preset, path=variant.name,
+                                         sha256=hashlib.sha256(replacement).hexdigest()))
+            self.graph['nodes'][0]['style'] = {'preset': preset}
+            result = self.take()
+            for old, new in zip(control['nodes'], result['nodes']):
+                self.assertEqual(old['id'], new['id'])
+                self.assertEqual(old.get('motion'), new.get('motion'))
+                if old['id'].startswith('a3-hand-'):
+                    self.assertNotEqual(old['shape']['geometry'], new['shape']['geometry'])
+        self.graph['nodes'][0]['style'] = {'preset': 'cartoon'}
+        self.assertEqual(control['nodes'][1:], self.take()['nodes'][1:])
+
     def test_missing_or_mismatched_palm_is_not_a_fist(self):
         for key, value in [('actor','Pip'), ('style','anime'), ('side','right'), ('view','profile'), ('state','rest')]:
             with self.subTest(key=key):

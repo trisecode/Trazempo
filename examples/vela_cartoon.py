@@ -23,13 +23,13 @@ HAND = 'vela--near_hand'
 SCALE = 0.4
 
 
-def _drawing(root, entries, state):
+def _drawing(root, entries, style, state):
     projection, _ = VIEWS[state]
-    selector = dict(actor='Vela', kind='hand', style='cartoon', side='left',
+    selector = dict(actor='Vela', kind='hand', style=style, side='left',
                     view=projection + ' / left-facing', state=state)
     matches = [e for e in entries if all(e.get(k) == v for k, v in selector.items())]
     if len(matches) != 1:
-        raise ValueError(f'Expected one Vela cartoon left hand: {state}')
+        raise ValueError(f'Expected one Vela {style} left hand: {state}')
     entry, = matches
     path = (root / entry['path']).resolve()
     if not path.is_relative_to(root.resolve()) or path.suffix != '.svg' or not path.is_file():
@@ -45,7 +45,7 @@ def _drawing(root, entries, state):
     return entry, svg
 
 
-def _commands(data, origin, degrees, scale):
+def _commands(data, origin, degrees, scale, *, door_space=False):
     # A2 hand tiles use whitespace-separated absolute paths with implicit repeats.
     tags = {'M': ('move_to', 'to'), 'L': ('line_to', 'to'),
             'Q': ('quad_to', 'control', 'to'), 'C': ('cubic_to', 'control1', 'control2', 'to'),
@@ -66,7 +66,9 @@ def _commands(data, origin, degrees, scale):
         op, *fields = tags[tag]
         command = {'op': op}
         for field in fields:
-            x = (origin[0] - float(tokens.pop())) * scale
+            x = (float(tokens.pop()) - origin[0]) * scale
+            if not door_space:  # Vela faces left; the door does not inherit her reflection.
+                x = -x
             y = (float(tokens.pop()) - origin[1]) * scale
             command[field] = [round(x*cos - y*sin, 4), round(x*sin + y*cos, 4)]
         yield command
@@ -126,7 +128,8 @@ def cartoon_take(graph, contacts, catalog_dir):
         return [[frame/240, int(state == key), 'hold'] for frame, state in schedule]
 
     entries = json.loads((catalog_dir / 'Catalog.json').read_text())['entries']
-    drawings = {k: _drawing(catalog_dir, entries, k) for k in VIEWS}
+    style = (nodes['vela'].get('style') or {}).get('preset', 'cartoon')
+    drawings = {k: _drawing(catalog_dir, entries, style, k) for k in VIEWS}
     grip = drawings['grip'][0]
     guide = grip['guide_contact']
     wrist = grip['pivots']['wrist']
@@ -151,16 +154,12 @@ def cartoon_take(graph, contacts, catalog_dir):
                     # During locked contact the rear palm travels with the door.
                     # The real handle stays in its original subtree, above this palm.
                     parent, depth = handle['parent'], handle['order'] - 1
-                    origin, scale = guide, -SCALE * nodes['vela']['motion']['scale'][0][1]
+                    origin, scale = guide, SCALE * nodes['vela']['motion']['scale'][0][1]
                     motion = {'opacity': visibility(state), 'x': [[0, center[0], 'hold']],
                               'y': [[0, center[1], 'hold']]}
-                commands = list(_commands(path.get('d'), origin, angle, scale))
-                if name == 'palm-behind':
-                    for command in commands:
-                        for point in command.values():
-                            if isinstance(point, list):
-                                point[1] *= -1
-                shape = {'geometry': {'kind': 'path', 'commands': commands}, **_paint(path, abs(scale))}
+                commands = list(_commands(path.get('d'), origin, angle, scale,
+                                          door_space=name == 'palm-behind'))
+                shape = {'geometry': {'kind': 'path', 'commands': commands}, **_paint(path, scale)}
                 result['nodes'].append(dict(id=f'a3-hand-{state}-{name}-{order}', parent=parent,
                                             order=depth, shape=shape, motion=motion))
                 order += 1

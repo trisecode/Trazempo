@@ -17,9 +17,15 @@ For `shot02`, compare `vela--near_hand` at `(0, 0)` against `front-door-door-han
 
 ## Cartoon pilot
 
-`examples.vela_cartoon.cartoon_take(graph, contacts, catalog_dir)` returns a detached v3 document. Pass the v0.13 cartoon shot 02 graph, the `contacts` list from its `contacts.json`, and the approved A2 directory containing `Catalog.json`. Only the exported A2 hand tile subset is supported; this is not an SVG importer. Save into a fresh copy, retain sidecars and validate with `validate_graph` before opening. Run `python3 -B -m unittest examples.test_vela_cartoon` from the repository root.
+`examples.vela_cartoon.cartoon_take(graph, contacts, catalog_dir)` returns a detached v3 document. Pass a v0.13 cartoon, anime or minimal shot 02 graph, the `contacts` list from its `contacts.json`, and the approved A2 directory containing `Catalog.json`. Only the exported A2 hand tile subset is supported; this is not an SVG importer. Save into a fresh copy, retain sidecars and validate with `validate_graph` before opening. Run `python3 -B -m unittest examples.test_vela_cartoon` from the repository root.
 
 The five drawings replace the near glove and cuff, not the entire character. A short sleeve variant makes room for the grip. During contact the rear palm follows the door behind the real handle; fingers follow the wrist in front. At frame 80 the rear palm disappears and the released hand follows the free wrist. No contact proxy from the initial feasibility study is used. The original hand trajectory remains the control. `pilot/Compare.mp4` shows frames 20–151 at 24 fps without audio. The comparison is not approval to extend the pilot to the cast.
+
+## Variants and turn control
+
+The example selects hand geometry using Vela’s authored preset. All fifteen sets of hand paths differ before painting. The three takes retain the rest of the v0.13 characters, including their original heads, braids and boots. This is not full-body integration of the A2 model sheets.
+
+Shot 03 is an unchanged turning control. With camera projection removed, the supporting sole stays at y=980 during frames 1–15. Track the handoff near frame 8, not the difference between two depth labels. The supporting heel moves up to 2.46 px horizontally, the ankle 11.22 px and the projected toe 31.07 px as the boot turns. Neither this measurement nor the 42 px difference between A2 stills proves zero slip or measures sliding of a new A2 boot. See `turn/checks.json` and `turn/Controls.png`.
 
 ## Local evidence
 
