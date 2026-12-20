@@ -18,6 +18,7 @@ pub(super) enum EditAction {
     SaveCopy,
     Warnings,
     Facing,
+    Style,
 }
 
 pub(super) struct EditingUi {
@@ -25,6 +26,7 @@ pub(super) struct EditingUi {
     history: [Retained<NSControl>; 2],
     status: Retained<NSTextField>,
     facing: Retained<NSControl>,
+    style: Retained<NSControl>,
     target: TargetReadout,
     pub character: character_ui::CharacterUi,
 }
@@ -64,11 +66,20 @@ impl EditingUi {
         );
         facing.setTag(5);
         root.addSubview(&facing);
+        let style = button(
+            root,
+            "Style…",
+            "Edit selected character style",
+            sel!(performCommand:),
+        );
+        style.setTag(6);
+        root.addSubview(&style);
         let ui = Self {
             fields,
             history: history_buttons(root, inspector, 192.),
             status: status_field(inspector, 230., 44.),
             facing,
+            style,
             target: TargetReadout::new(inspector),
             character: character_ui::CharacterUi::new(root),
         };
@@ -76,8 +87,9 @@ impl EditingUi {
         ui
     }
 
-    pub fn arrange_facing(&self, frame: Rect) {
-        self.facing.setFrame(rect(frame));
+    pub fn arrange_layers_actions(&self, facing: Rect, style: Rect) {
+        self.facing.setFrame(rect(facing));
+        self.style.setFrame(rect(style));
     }
 
     pub fn sync(&self, ws: &Workspace) {
@@ -92,6 +104,7 @@ impl EditingUi {
         }
         sync_history(&self.history, ws, idle);
         self.facing.setEnabled(facing::target(ws).is_ok());
+        self.style.setEnabled(ws.style_target().is_ok());
         self.target.sync(ws);
         self.character.sync(ws);
     }

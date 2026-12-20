@@ -208,6 +208,10 @@ impl Input {
                     facing::edit(root, ws).map_err(Into::into),
                     "Character facing updated.",
                 ),
+                EditAction::Style => (
+                    style::edit(root, ws).map_err(Into::into),
+                    "Character style updated.",
+                ),
                 EditAction::Compare => {
                     let result = ws.toggle_comparison().and_then(|()| refresh_edit(root, ws));
                     let (title, hint) = if ws.is_original() {

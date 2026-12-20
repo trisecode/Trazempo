@@ -16,6 +16,11 @@ mod facing;
 #[cfg(test)]
 #[path = "desktop/facing/layout_tests.rs"]
 mod facing_layout_tests;
+#[path = "desktop/style.rs"]
+mod style;
+#[cfg(test)]
+#[path = "desktop/style/layout_tests.rs"]
+mod style_layout_tests;
 #[path = "input.rs"]
 mod input;
 #[path = "key_controls.rs"]
@@ -77,14 +82,18 @@ const EDGE: u32 = 0x30353b;
 const TEXT: u32 = 0xe5e9ee;
 const MUTED: u32 = 0xadb6c1;
 const MINT: u32 = 0xa0e0c6;
-const LAYERS_HEADER_HEIGHT: f64 = 36.;
+const LAYERS_HEADER_HEIGHT: f64 = 68.;
 
-fn layers_header_frames([x, y, width, _]: Rect) -> [Rect; 3] {
+fn layers_header_frames([x, y, _, _]: Rect) -> [Rect; 3] {
     [
         [x + 16., y + 1., 88., 16.],
         [x + 16., y + 17., 112., 16.],
-        [x + width - 81., y + 4., 65., 28.],
+        [x + 16., y + 36., 86., 28.],
     ]
+}
+
+fn layers_list_frame([x, y, w, h]: Rect) -> Rect {
+    [x, y + LAYERS_HEADER_HEIGHT, w, (h - LAYERS_HEADER_HEIGHT - 8.).max(0.)]
 }
 
 struct Controls {
@@ -175,6 +184,7 @@ define_class!(
                     2 => EditAction::Compare,
                     3 => EditAction::SaveCopy,
                     5 => EditAction::Facing,
+                    6 => EditAction::Style,
                     _ => EditAction::Warnings,
                 }));
             }
@@ -294,14 +304,8 @@ impl EditorView {
         let [heading, shortcuts, facing] = layers_header_frames(layout.layers);
         ui.layers_header[0].setFrame(rect(heading));
         ui.layers_header[1].setFrame(rect(shortcuts));
-        ui.editing.arrange_facing(facing);
-        let [lx, ly, lw, _] = layout.layers;
-        ui.selection.scroll.setFrame(rect([
-            lx,
-            ly + LAYERS_HEADER_HEIGHT,
-            lw,
-            (h - LAYERS_HEADER_HEIGHT - 8.).max(0.),
-        ]));
+        ui.editing.arrange_layers_actions(facing, style::button_frame(facing));
+        ui.selection.scroll.setFrame(rect(layers_list_frame(layout.layers)));
         let inspector_body = ui.editing.character.arrange(layout.inspector);
         ui.inspector.setFrame(rect(inspector_body));
         ui.export.arrange(layout.inspector);

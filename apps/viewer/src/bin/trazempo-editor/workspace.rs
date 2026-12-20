@@ -29,6 +29,8 @@ mod history;
 pub mod project;
 #[path = "properties.rs"]
 pub mod properties;
+#[path = "workspace/style.rs"]
+mod style;
 #[path = "timeline.rs"]
 pub mod timeline;
 

@@ -151,6 +151,14 @@ Select a profile character or one of its layers, pause in **Edited**, and click 
 
 The paused canvas refreshes on Apply or Remove. Scrub or play through the turns, use **Undo / Redo** to check changes, and compare against the authored profile in **Original** (read-only). **Save Copy** keeps committed facing and history in a new sibling you can reopen; **Export** uses committed edited facing even in Original comparison. Neither changes the source project. See [character profiles and half turns](../../docs/facing.md) for rig and pose requirements.
 
+### Preview a character style
+
+Select a character or one of its layers, pause in **Edited**, and click **Style…** next to **Facing…** at the top of **Layers**. Choose **Modern Cartoon**, **Flat-Shaded Anime**, or **Minimalist Vector**, with or without texture. **Inherit** removes the explicit style from that instance: it uses the enclosing style, or keeps the unstyled paint if there is none. Style affects the whole clip, not just the playhead. Selecting linked foreground artwork edits the character it comes from, even if the artwork draws under another character in Layers.
+
+Click **Apply and Preview** to update the paused canvas; **Cancel** leaves it unchanged. Use **Undo / Redo** to step through style changes and **Compare: Edited** to see **Original**, including any style authored in `graph.json`. Style changes do not replace manual pose keys, contacts, or dialogue.
+
+**Save Copy** saves the committed style and history to a new sibling you can reopen. **Export** captures the committed edits when clicked, even in Original comparison. Neither changes the source project.
+
 ### Edit manual keys
 
 With playback paused in **Edited**, select an unlocked layer and click **Manual Keys** at the top of the timeline. The panel shows the object ID as selectable text and labels the current **Playhead** frame. Choose the property in the first menu. **Add at Playhead** inserts a linear manual key with the currently sampled local value; it does not affect the pose at that frame. It may change nearby frames because it splits the manual track. If an overshooting curve produces a delta outside the key bounds, Add reports an error and leaves the pose unchanged. The second menu shows the key targeted by Move, Delete, and Apply Curve, by frame or by its off-grid position. The selected manual marker gets an outline, and selecting it does not seek the playhead. The menu includes keys too close together to distinguish on the ruler. Generated keys are not editable.
