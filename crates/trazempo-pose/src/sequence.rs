@@ -1,7 +1,12 @@
 //! Read-only sequence v1 manifests referencing existing native graph projects.
 
 mod clock;
+mod continuity;
 pub use clock::{Exposure, SequenceClock};
+pub use continuity::{
+    AnchorBinding, CheckScope, ContactBinding, ContactKind, ContactPair, ContinuityCheck,
+    ContinuityError, CutBindings, CutContinuity, CutSide, PointBinding, WorldFrame,
+};
 
 use crate::graph::{Canvas, Graph, GraphError};
 use serde::{
