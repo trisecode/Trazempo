@@ -71,7 +71,7 @@ def retake(source: Path, output: Path) -> Path:
         raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(output))
     if not stat.S_ISDIR(source.lstat().st_mode):
         raise ValueError('source: expected a regular directory')
-    if source.resolve() in output.resolve().parents:
+    if any(source.samefile(parent) for parent in output.resolve().parents):
         raise ValueError('output must be outside the source project')
 
     files = {name: _read(source, name) for name in ('graph.json', 'graph-edits.json', 'contacts.json', 'audio.json')}

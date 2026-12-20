@@ -56,6 +56,20 @@ class FacingObjects(unittest.TestCase):
                                source or self.source, output or self.output],
                               capture_output=True, text=True, timeout=30)
 
+    def test_case_alias_cannot_nest_a_copy_in_the_source(self):
+        import shutil
+        with TemporaryDirectory() as folder:
+            src = Path(folder).resolve() / 'project'
+            shutil.copytree(self.source, src)
+            alias = src.with_name('PROJECT')
+            if not alias.exists() or not alias.samefile(src):
+                self.skipTest('requires case-insensitive filesystem')
+            result = self.run_cli(src, alias / 'nested')
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, '')
+            self.assertIn('output must be outside the source project', result.stderr)
+            self.assertFalse((src / 'nested').exists())
+
     def test_cli_rebases_only_the_two_rigs_and_copies_only_project_files(self):
         (self.source / 'take.mp4').write_bytes(b'not part of a project')
         (self.source / self.asset.parent / ('b' * 64 + '.wav')).symlink_to(self.source / self.asset)
