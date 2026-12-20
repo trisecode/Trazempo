@@ -27,6 +27,12 @@ The example selects hand geometry using Vela’s authored preset. All fifteen se
 
 Shot 03 is an unchanged turning control. With camera projection removed, the supporting sole stays at y=980 during frames 1–15. Track the handoff near frame 8, not the difference between two depth labels. The supporting heel moves up to 2.46 px horizontally, the ankle 11.22 px and the projected toe 31.07 px as the boot turns. Neither this measurement nor the 42 px difference between A2 stills proves zero slip or measures sliding of a new A2 boot. See `turn/checks.json` and `turn/Controls.png`.
 
+## Anime shadow revision
+
+`contrast/Compare.mp4` compares the first anime take (left) with the revised take (right). `contrast/Detail.png` shows frames 79, 80, 83, 86 and 89, before above and after below. Use `contrast/anime` and `contrast/anime-edited` for the revision; keep `styles/anime` and `editor/anime-edited` as controls. The warm rim and lighter glove fill affect only the front grip and opening silhouette. The latter is also used when lowering the hand from frame 142. All path commands, the cuff, handle, crease lines, other poses and event times are unchanged.
+
+For frames 80–89 the mean absolute luma difference from the blue door shadow rose from 16.01 to 25.93 on an 8-bit scale. Compare the same pixels from the original glove footprint against a third render with the glove hidden. Average each frame first, then the ten frame means. See `contrast/metrics.json` for the mask and individual measurements. This measures local separation, not audience recognition. Frame 90 matches the previous render byte for byte.
+
 ## Editor checks
 
 `editor/{cartoon,anime,minimal}-edited` contain the guarded adjustment. Reopen the directory, not just `graph.json`: the adjustment lives in `graph-edits.json`. Compare contact records by ID. Save Copy sorts the records, but retains all three IDs and their complete values. Graph bytes, audio metadata and assets match the originals. A separate missing-cuff test preserved the orphaned adjustment and reported its missing target. Changing paint in the editor does **not** reselect an A2 drawing; select the authored preset when building the take.

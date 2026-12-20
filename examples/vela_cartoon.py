@@ -146,7 +146,7 @@ def cartoon_take(graph, contacts, catalog_dir):
         order = 0
         for group in svg:
             name = group.get('id')
-            for path in group:
+            for layer, path in enumerate(group):
                 motion = {'opacity': visibility(state), 'x': deepcopy(shift)}
                 parent, depth = HAND, 4 + order
                 origin, scale, angle = entry['pivots']['wrist'], SCALE, VIEWS[state][1]
@@ -159,7 +159,14 @@ def cartoon_take(graph, contacts, catalog_dir):
                               'y': [[0, center[1], 'hold']]}
                 commands = list(_commands(path.get('d'), origin, angle, scale,
                                           door_space=name == 'palm-behind'))
-                shape = {'geometry': {'kind': 'path', 'commands': commands}, **_paint(path, scale)}
+                paint = _paint(path, scale)
+                # The first path is the outer silhouette. Reflect the warm door light
+                # on its edge without recoloring the creases, cuff or rear palm.
+                if style == 'anime' and layer == 0 and (state, name) in (
+                        ('grip', 'thumb-and-fingers'), ('release', 'hand')):
+                    paint['fill'] = [135, 81, 106, 255]
+                    paint['stroke'] = {'color': [255, 216, 177, 255], 'width': 1.8}
+                shape = {'geometry': {'kind': 'path', 'commands': commands}, **paint}
                 result['nodes'].append(dict(id=f'a3-hand-{state}-{name}-{order}', parent=parent,
                                             order=depth, shape=shape, motion=motion))
                 order += 1

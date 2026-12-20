@@ -89,6 +89,25 @@ class CartoonTake(unittest.TestCase):
         self.graph['nodes'][0]['style'] = {'preset': 'cartoon'}
         self.assertEqual(control['nodes'][1:], self.take()['nodes'][1:])
 
+    def test_anime_door_light_changes_only_the_front_glove_paint(self):
+        for entry in self.entries:
+            svg = self.root / entry['path']
+            art = svg.read_bytes().replace(b'stroke="none"', b'stroke="#211935" stroke-width="2.3"')
+            svg.write_bytes(art)
+            entry['sha256'] = hashlib.sha256(art).hexdigest()
+        control = self.take()
+        self.graph['nodes'][0]['style'] = {'preset': 'anime'}
+        for entry in self.entries:
+            entry['style'] = 'anime'
+        anime = self.take()
+        expected = deepcopy(control)
+        expected['nodes'][0]['style'] = {'preset': 'anime'}
+        for node in expected['nodes']:
+            if node['id'] in ('a3-hand-grip-thumb-and-fingers-1', 'a3-hand-release-hand-0'):
+                node['shape']['fill'] = [135, 81, 106, 255]
+                node['shape']['stroke'] = {'color': [255, 216, 177, 255], 'width': 1.8}
+        self.assertEqual(anime, expected)
+
     def test_missing_or_mismatched_palm_is_not_a_fist(self):
         for key, value in [('actor','Pip'), ('style','anime'), ('side','right'), ('view','profile'), ('state','rest')]:
             with self.subTest(key=key):

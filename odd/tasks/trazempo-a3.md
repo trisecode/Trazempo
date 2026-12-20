@@ -9,17 +9,20 @@ S3 · «Preparar la actuación desde Python» · «Resolver el movimiento y las 
 S4 · «Revisar con vos la primera toma cartoon». «Mostrar original y propuesta al mismo tamaño, con detalle de ambos brazos antes, durante y después de soltar. Revisar los cuadros vecinos y un fragmento corto sin audio a velocidad normal. Esperar tu aprobación o corregir antes de ampliar a los otros estilos.»
 S5 · «Aplicar la misma acción a anime y minimalista» · «Comprobar el giro y los apoyos en el plano 03».
 S6 · «Probar una corrección local en el editor» · «E1: verificar proyectos anteriores y entradas inválidas» · «E2: deshacer, rehacer, guardar copia y exportar».
-S7 · «V3: validar el agarre y el saludo en los tres estilos» · «Comparar resultados y decidir el cierre de A3».
+S7 · «V3: validar el agarre y el saludo en los tres estilos» · «Comparar resultados y decidir el cierre de A3». «Mejorar el contraste en anime» · «Ajustar solo la lectura de la mano en sombra y volver a comparar, sin cambiar los tiempos ni el agarre.»
 
 ## Tasks
 T1 S1–S2 · inline · done · controls and v3 fit, 5f50846
 T2 S3–S4 · inline · done · pilot and review, 0ed9315
 T3 S5 · inline · done · styles and turn, d3d90b1
-T4 S6 · inline · active · editing and compatibility, commit pending
-T5 S7 · inline · pending · acceptance, commit pending
+T4 S6 · inline · done · editing and compatibility, 8d5c6ed
+T5 S7 · inline · active · acceptance, commit pending
 
 ## Log
 L1 · «haz me el plan para la sigueinte fase»
 L2 · 2026-12-20 · trazempo-a3 v2: {"op":"run","mode":"all","item":"baseline"}. No format migration or feature beyond the approved plan.
 L3 · 458 frozen files. Identical contact tables and 96 Hz audit on nine copies reproduced old vs corrected scene metrics: 02 = 0.007012 vs 0.031196 px; 04 = 0.166045 vs 0.166026 px. See measure/reconciliation.json. Vela contact [39,80) at 24 fps, hand origin vs handle center (218,-448).
 L4 · «Aprobar el piloto y continuar». pilot/cartoon-01, Compare.mp4, 224 SDK + 2 example tests passed. Contact unchanged after bounded correction (100/116/136); a lone key breaks grip.
+L5 · 15 hand geometries; unchanged shot03 support floor y=980, horizontal heel span 2.46 px. E1: 45 graph tests, 12 boundary/invalid probes, matching legacy pixels. E2: 50 viewer tests including combined fixture; 240 PNG frames match reopened edit, not Original. Contacts reordered but equal by ID.
+L6 · V3: 960 samples/style, 7,680 preserved transforms and 164 grip samples/style, max 0.031196 px. Neighbor frames show attached cuffs; anime fingers have lower contrast at release. 224 SDK + 3 example tests passed. Four silent 132-frame comparison clips in review/, 95 files in Review.sha256, 458 frozen files verified. Awaiting human decision; no A4.
+L7 · «Mejorar el contraste en anime». Reopen V3 for the anime glove only. Preserve review/ as the before control.
