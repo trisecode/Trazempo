@@ -20,3 +20,22 @@ The instance group owns one optional `facing` object. An unedited right-facing i
 ```
 
 `initial` is `left` or `right`. Each entry names the supporting foot at the start of the turn (`near` or `far`), a nonnegative start and a positive duration within the scene. The maximum is 256 entries. Authoring errors leave the instance unchanged. This is a local character orientation, not a 180° rotation in the image plane, a change to the camera, or a negative uniform scale.
+
+## Inspect both turns
+
+Run from the repository root with the native validator built:
+
+```sh
+PYTHONPATH=sdk/python:. python3 -B -m examples.turn_study NEW_PROJECT \
+  --validator target/release/examples/validate_graph
+```
+
+Use a new directory name. The four-second study holds the camera still. Pip and Oro start facing right, Vela faces left. Frames 12–36 show a turn with near-foot support; frames 60–84 show the return on the opposite foot. Compare 12, 18, 24, 30 and 36 for profile, three-quarter, front and the opposite views. The pause between turns makes it easier to spot foot drift.
+
+The study starts with the last double-support pose from the shared action score. That score stores travel on the hip and both plant targets. Move all three into the same local frame before placing the actor; recentering the hip alone changes the leg reach.
+
+## Rig requirements
+
+A plain group has two profiles. For intermediate poses the sampler looks for the instance's `--hip`, `--torso` and paired `--near_leg` / `--far_leg` plant-space controllers. The built-in cast also has shoulder, arm, boot, heel and toe controls. `near` and `far` denote visible depth: track opposite roles across frontal to follow the same physical support. When the next landing is occupied, the free foot plants short and completes its step after the original support moves away.
+
+Author the turn during a reachable, double-support pause. The plants are in instance space: moving the root moves them too. Use separate world-space contact checks for interactions. The body solver does not invent a front portrait from profile artwork. Call `examples.turn_art.install_turn_art(scene, actor, body)` once for the study cast. The extra `--head-q` and `--head-f` groups hold the quarter and frontal drawings. They start hidden so removing the turn track restores the original profile.
