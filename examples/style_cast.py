@@ -8,12 +8,16 @@ from trazempo.character import _style
 def _role(part):
     if part.endswith(('-sole', '-welt')):
         return 'ground'
+    if any(mark in part for mark in ('earplug', 'ear-stud', 'brass', 'buckle', 'steel-toe',
+                                     'toe-plate', 'rivet', 'hardware', 'cuirass', 'anvil')):
+        return 'metal'
     if part.startswith('face-') or any(mark in part for mark in (
-            '-iris', '-glint', '-eye', '-brow', '-mouth', '-nose', '-ridge', '-seam', '-outline')):
+            '-iris', '-glint', '-eye', '-brow', '-mouth', '-nose', '-ridge', '-seam', '-outline', '-freckle', '-stitch', '-nick')):
         return 'detail'
-    if any(mark in part for mark in ('plait', 'braided-crown', 'silver-temple')):
+    if any(mark in part for mark in ('plait', 'braided-crown', 'silver-temple', 'quiff',
+                                     'copper-sweep', 'brush-cut', 'beard', 'forelock')):
         return 'hair'
-    if part.endswith(('-profile', '-face', '-neck', '-cheek-plane')) or '-ear' in part:
+    if part.endswith(('-profile', '-face', '-neck', '-cheek-plane', '-cheek', '-jaw-light')) or '-ear' in part:
         return 'skin'
     if any(mark in part for mark in ('gold', 'pin', 'pendant', 'filigree')):
         return 'metal'
