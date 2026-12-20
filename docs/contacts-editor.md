@@ -132,3 +132,9 @@ rejected without touching the document.
   displays the authored take without applying contacts; export always uses
   the committed Edited state. Exports do not stage `contacts.json`; the
   sidecar stays a project file.
+
+On macOS, projects with contacts and audio present the full canvas through
+an IOSurface-backed layer. Each submission copies premultiplied RGBA into a
+fresh BGRA surface, respecting row padding. Core Animation retains that
+surface independently of the next bitmap update. The timeline, controls,
+and selection overlays remain AppKit views. This does not change exports.

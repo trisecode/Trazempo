@@ -79,6 +79,7 @@ struct Controls {
     clip: Retained<NSView>,
     image: Retained<NSImageView>,
     bitmap: Retained<NSBitmapImageRep>,
+    canvas_layer: Option<surface::Layer>,
     guides: Retained<camera_ui::Guides>,
     selection: SelectionUi,
     marker_bounds: Cell<Option<Rect>>,
@@ -489,6 +490,9 @@ fn refresh_pose(root: &EditorView, ws: &Workspace) -> RenderResult<()> {
     bounds.map(|_| ())
 }
 
+#[path = "desktop/surface.rs"]
+mod surface;
+
 fn refresh_raster(ui: &Controls, ws: &mut Workspace) -> RenderResult<()> {
     refresh_prepared(ui, ws, None)
 }
@@ -497,6 +501,9 @@ fn refresh_prepared(
     ui: &Controls, ws: &mut Workspace, prepared: Option<&mut crate::workspace::prefetch::Frames>,
 ) -> RenderResult<()> {
     copy_frame_to_bitmap(&ui.bitmap, ws, prepared)?;
+    if let Some(layer) = &ui.canvas_layer {
+        return layer.present(&ui.bitmap);
+    }
     if let Some(image) = ui.image.image() {
         image.recache();
     }
@@ -816,6 +823,11 @@ fn mount_workspace<P: Probe>(
     clip.setClipsToBounds(true);
     root.addSubview(&clip);
     let image = image_view(canvas, &bitmap, mtm);
+    let canvas_layer = if workspace.contacts().is_some() && workspace.audio_document().is_some() {
+        Some(surface::Layer::mount(&image, &bitmap)?)
+    } else {
+        None
+    };
     clip.addSubview(&image);
     let guides = camera_ui::Guides::new(mtm);
     clip.addSubview(&guides);
@@ -905,6 +917,7 @@ fn mount_workspace<P: Probe>(
         clip,
         image,
         bitmap,
+        canvas_layer,
         guides,
         selection,
         marker_bounds: Cell::new(None),
