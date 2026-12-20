@@ -50,3 +50,9 @@ cargo run --locked --offline -p trazempo-pose --example facing_actions -- "$scra
 ```
 
 The original walk starts at x=325 in instance space. To run the score in the opposite direction, the example places the left-facing root at the canvas width so that local `x` becomes `width - x`. Only the actor and its floor shadow change. The probe checks the stage separately and compares the actual heel, toe, knee and wrist landmarks at 96 Hz and authored boundaries. The punch target is the score's wrist position, not a collision with a prop.
+
+## Keep an existing world-space grip
+
+For a detached copy of a fitted production scene, call `examples.facing_contacts.orient_interaction(scene, actor_id)` before camera wrapping. This static retake reflects the actor while fitting the wrist and elbow in the new shoulder frame. Flat ankle targets stay on their original marks. It does not animate a turn or retime a prop. Do not combine it with head-only reflection.
+
+Run `PYTHONPATH=sdk/python:. python3 -B -m unittest examples.test_facing_contacts` to compare both versions against the same door and parcel handle geometry. The native check uses solved hand sockets, not just requested wrist targets.
