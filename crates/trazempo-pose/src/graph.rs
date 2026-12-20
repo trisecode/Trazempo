@@ -7,6 +7,7 @@ mod contacts;
 mod deform;
 mod dialogue;
 mod edits;
+mod facing;
 mod font;
 mod keys;
 mod shapes;
@@ -17,6 +18,7 @@ pub use animation::{NodeMotion, SampledNode, Transform};
 pub use arm::{Arm, ArmSample, Socket};
 pub use contacts::WristContact;
 pub use dialogue::DialogueClip;
+pub use facing::{Direction, Facing, Support, Turn};
 pub use shapes::{Geometry, PathCommand, Shape, Stroke, TextAlign};
 
 use crate::Point;
@@ -105,6 +107,8 @@ pub struct Node {
     deform: Option<Object<Arc<deform::Deform>>>,
     #[serde(default, deserialize_with = "animation::present")]
     visual_link: Option<String>,
+    #[serde(default, deserialize_with = "shared_object")]
+    facing: Option<Object<Arc<Facing>>>,
 }
 
 // Validation rejects non-finite numbers; Node exposes no mutation.
@@ -125,7 +129,11 @@ impl Node {
     pub fn visual_link(&self) -> Option<&str> {
         self.visual_link.as_deref()
     }
-    /// The point in node-local pixels about which rotation and scale act.
+    /// The group's authored profile and turns, if explicitly present.
+    pub fn facing(&self) -> Option<&Facing> {
+        self.facing.as_ref().map(|Object(facing)| facing.as_ref())
+    }
+    /// The point in node-local pixels about which rotation, scale, and facing act.
     pub fn pivot(&self) -> Point {
         self.pivot.unwrap_or(Point(0., 0.))
     }
@@ -274,6 +282,7 @@ impl Graph {
             animation::validate(node)?;
             arm::validate(node, &nodes)?;
             deform::validate(node, &nodes)?;
+            facing::validate(node, node.facing(), duration)?;
         }
         Ok(Self {
             canvas,
@@ -333,7 +342,7 @@ fn graph_json_error(error: serde_json::Error) -> GraphError {
         if let Some((message, position)) = message.rsplit_once(" at line ") {
             if let Some(field) = message
                 .strip_prefix("unknown field `")
-                .and_then(|message| message.strip_suffix(", `visual_link`"))
+                .and_then(|message| message.strip_suffix(", `visual_link`, `facing`"))
                 .and_then(|message| message.strip_suffix(LEGACY_EXPECTATION))
             {
                 return GraphError::Json(serde::de::Error::custom(format_args!(

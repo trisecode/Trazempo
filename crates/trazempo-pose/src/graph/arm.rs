@@ -134,13 +134,20 @@ impl Node {
         let Some(mut arm) = self.arm().copied() else {
             return Ok(None);
         };
+        let mirrored = hip.is_some_and(Transform::reverses_handedness);
         if let Some(hip) = hip {
             let [x, y] = arm.shoulder;
             let Point(x, y) = hip.map_point(Point(x, y));
             arm.shoulder = [x, y];
         }
-        let target = [target.tx, target.ty];
-        let (joints, stretch) = match self
+        // Solve in the authored handedness, including the solver's +X fallback
+        // when target and shoulder coincide. Reflecting just the bend is not enough.
+        let mut target = [target.tx, target.ty];
+        if mirrored {
+            arm.shoulder[0] = -arm.shoulder[0];
+            target[0] = -target[0];
+        }
+        let (mut joints, stretch) = match self
             .max_stretch()
             .filter(|&cap| cap > 1.)
             .and_then(|cap| arm.extend(target, cap))
@@ -160,6 +167,12 @@ impl Node {
                 1.,
             ),
         };
+        if mirrored {
+            target[0] = -target[0];
+            joints.shoulder[0] = -joints.shoulder[0];
+            joints.elbow[0] = -joints.elbow[0];
+            joints.wrist[0] = -joints.wrist[0];
+        }
         Ok(Some((ArmSample { target, joints }, stretch)))
     }
 }

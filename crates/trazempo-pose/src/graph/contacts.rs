@@ -71,7 +71,7 @@ impl Graph {
         let seconds = seconds.clamp(contact.interval.start, contact.interval.end);
         let progress = self.sample_progress(seconds).ok()?;
         let arm = self.node(&contact.arm)?;
-        let Some(target) = self.grip_in_parent(arm, contact, progress) else {
+        let Some(target) = self.grip_in_parent(arm, contact, seconds, progress) else {
             return Some(true);
         };
         let solved = arm.sample_arm(target, None).ok().flatten();
@@ -105,7 +105,7 @@ impl Graph {
             if weight <= 0. {
                 continue;
             }
-            if let Some(grip) = self.grip_in_parent(node, contact, progress) {
+            if let Some(grip) = self.grip_in_parent(node, contact, seconds, progress) {
                 if weight == 1. {
                     target.tx = grip.tx;
                     target.ty = grip.ty;
@@ -118,10 +118,16 @@ impl Graph {
         target
     }
 
-    fn grip_in_parent(&self, arm: &Node, contact: &WristContact, progress: f64) -> Option<Transform> {
-        let parent = self.rigid_frame(arm.parent(), progress)?;
-        let prop = self.rigid_frame(Some(&contact.prop), progress)?;
-        let grip = self.rigid_frame(Some(&contact.grip), progress)?;
+    fn grip_in_parent(
+        &self,
+        arm: &Node,
+        contact: &WristContact,
+        seconds: f64,
+        progress: f64,
+    ) -> Option<Transform> {
+        let parent = self.rigid_frame(arm.parent(), seconds, progress)?;
+        let prop = self.rigid_frame(Some(&contact.prop), seconds, progress)?;
+        let grip = self.rigid_frame(Some(&contact.grip), seconds, progress)?;
         let Point(x, y) = grip.map_point(contact.center);
         let [dx, dy] = contact.offset;
         let world = Transform {
@@ -144,12 +150,20 @@ impl Graph {
         id.is_none()
     }
 
-    fn rigid_frame<'a>(&'a self, mut id: Option<&'a str>, progress: f64) -> Option<Transform> {
+    fn rigid_frame<'a>(
+        &'a self,
+        mut id: Option<&'a str>,
+        seconds: f64,
+        progress: f64,
+    ) -> Option<Transform> {
         let mut world = Transform::IDENTITY;
         while let Some(key) = id {
             let node = self.node(key)?;
             let source = visual_link::source(node, &self.nodes);
-            world = self.sample_local_motion(source, progress).0.compose(world);
+            world = self
+                .sample_local_motion(source, seconds, progress)
+                .0
+                .compose(world);
             id = node.parent();
         }
         Some(world)

@@ -118,6 +118,11 @@ impl Transform {
         ty: 0.,
     };
 
+    pub(super) const REFLECT_X: Self = Self {
+        xx: -1.,
+        ..Self::IDENTITY
+    };
+
     pub fn map_point(self, Point(x, y): Point) -> Point {
         Point(
             self.xx * x + self.xy * y + self.tx,
@@ -138,23 +143,51 @@ impl Transform {
         }
     }
 
-    // Express a translation in the frame of this uniform scale and rotation.
+    // Express the target origin and the parent-space basis in this frame.
     pub(super) fn relative_translation(self, target: Self) -> Option<Self> {
-        let scale = self.xx.hypot(self.yx);
-        let (cos, sin) = (self.xx / scale, self.yx / scale);
         let (dx, dy) = (target.tx - self.tx, target.ty - self.ty);
-        let local = Self {
-            xx: cos / scale,
-            xy: sin / scale,
-            tx: (cos * dx + sin * dy) / scale,
-            yx: -sin / scale,
-            yy: cos / scale,
-            ty: (-sin * dx + cos * dy) / scale,
+        let local = if self.xx == self.yy && self.xy == -self.yx {
+            // Keep the legacy arithmetic for uniform scale and rotation.
+            let scale = self.xx.hypot(self.yx);
+            let (cos, sin) = (self.xx / scale, self.yx / scale);
+            Self {
+                xx: cos / scale,
+                xy: sin / scale,
+                tx: (cos * dx + sin * dy) / scale,
+                yx: -sin / scale,
+                yy: cos / scale,
+                ty: (-sin * dx + cos * dy) / scale,
+            }
+        } else {
+            let ([a, b, c, d], scale) = self.normalized_basis();
+            let det = a * d - b * c;
+            let (xx, xy, yx, yy) = (d / det, -b / det, -c / det, a / det);
+            Self {
+                xx: xx / scale,
+                xy: xy / scale,
+                tx: (xx * dx + xy * dy) / scale,
+                yx: yx / scale,
+                yy: yy / scale,
+                ty: (yx * dx + yy * dy) / scale,
+            }
         };
-        [local.xx, local.xy, local.tx, local.ty]
+        [local.xx, local.xy, local.tx, local.yx, local.yy, local.ty]
             .into_iter()
             .all(f64::is_finite)
             .then_some(local)
+    }
+
+    pub(super) fn reverses_handedness(self) -> bool {
+        let ([a, b, c, d], _) = self.normalized_basis();
+        a * d - b * c < 0.
+    }
+
+    // Normalize before taking a determinant so a valid reflection cannot round
+    // down to zero handedness when both axes have a very small uniform scale.
+    fn normalized_basis(self) -> ([f64; 4], f64) {
+        let basis = [self.xx, self.xy, self.yx, self.yy];
+        let scale = basis.into_iter().map(f64::abs).fold(0., f64::max);
+        (basis.map(|value| value / scale), scale)
     }
 
     pub(super) fn fits_f32(self) -> bool {
@@ -216,6 +249,22 @@ struct SolvedArm {
     sample: ArmSample,
     stretch: f64,
     local_transform: Transform,
+    plant_transform: Option<Transform>,
+}
+
+impl SolvedArm {
+    fn frame_sample(&self) -> ArmSample {
+        let mut sample = self.sample;
+        if self.plant_transform.is_some_and(Transform::reverses_handedness) {
+            // The public joints are in plant space. Socket offsets and path
+            // anchors must instead use the reflected basis of the arm node.
+            sample.target[0] = -sample.target[0];
+            sample.joints.shoulder[0] = -sample.joints.shoulder[0];
+            sample.joints.elbow[0] = -sample.joints.elbow[0];
+            sample.joints.wrist[0] = -sample.joints.wrist[0];
+        }
+        sample
+    }
 }
 
 impl Graph {
@@ -233,14 +282,14 @@ impl Graph {
             if let Some(Object(deform)) = &node.deform {
                 let parent = self.node(node.parent().unwrap()).expect("validated deform parent");
                 let source = visual_link::source(parent, &self.nodes);
-                let target = self.sample_local_motion(source, progress).0;
+                let target = self.sample_local_motion(source, seconds, progress).0;
                 let arm = self
                     .sample_arm_node(source, seconds, progress, target)?
                     .expect("deform requires an arm parent");
                 let shape = node.shape().expect("deform requires a path shape");
                 return Ok(Some(Cow::Owned(deform.sample(
                     shape,
-                    arm.sample,
+                    arm.frame_sample(),
                     arm.stretch,
                 ))));
             }
@@ -256,7 +305,7 @@ impl Graph {
         let Some(node) = self.node(id).filter(|node| node.arm().is_some()) else {
             return Ok(None);
         };
-        let target = self.sample_local_motion(node, progress).0;
+        let target = self.sample_local_motion(node, seconds, progress).0;
         Ok(self.sample_arm_node(node, seconds, progress, target)?.map(|arm| arm.sample))
     }
 
@@ -267,19 +316,31 @@ impl Graph {
         progress: f64,
         target: Transform,
     ) -> Result<Option<SolvedArm>, GraphError> {
-        let (local_transform, hip, target) = if node.parent_space_target() {
+        let (local_transform, hip, target, plant_transform) = if node.parent_space_target() {
             let hip = self.node(node.parent().unwrap()).expect("validated hip");
-            let hip = self.sample_local_motion(visual_link::source(hip, &self.nodes), progress).0;
+            let hip = self
+                .sample_local_motion(visual_link::source(hip, &self.nodes), seconds, progress)
+                .0;
             let local = hip.relative_translation(target).ok_or_else(|| {
                 GraphError::Invalid(format!(
                     "node '{}' parent_space_target requires a representable inverse hip transform",
                     node.id()
                 ))
             })?;
-            (local, Some(hip), target)
+            let (local, plant) = if hip.reverses_handedness() {
+                // Preserve the planted origin without cancelling the profile of
+                // its attached artwork when bypassing the hip transform.
+                (
+                    local.compose(Transform::REFLECT_X),
+                    target.compose(Transform::REFLECT_X),
+                )
+            } else {
+                (local, target)
+            };
+            (local, Some(hip), target, Some(plant))
         } else {
             let target = self.contact_target(node, seconds, progress, target);
-            (target, None, target)
+            (target, None, target, None)
         };
         Ok(node
             .sample_arm(target, hip)?
@@ -287,6 +348,7 @@ impl Graph {
                 sample,
                 stretch,
                 local_transform,
+                plant_transform,
             }))
     }
 
@@ -300,9 +362,8 @@ impl Graph {
         for entry in self.draw_order.iter() {
             let node = &self.nodes[entry.index];
             let source = visual_link::source(node, &self.nodes);
-            let (target, local_opacity) = self.sample_local_motion(source, progress);
-            let mut local_transform = target;
-            if source.arm().is_some() {
+            let (target, local_opacity) = self.sample_local_motion(source, seconds, progress);
+            let (mut local_transform, plant_transform) = if source.arm().is_some() {
                 // A rear visual branch can draw before its semantic arm. Solve
                 // on first use and share the result by controller ID, not draw order.
                 let arm = match arms.entry(source.id()) {
@@ -311,19 +372,23 @@ impl Graph {
                         self.sample_arm_node(source, seconds, progress, target)?.expect("checked arm"),
                     ),
                 };
-                local_transform = arm.local_transform;
-            }
+                (arm.local_transform, arm.plant_transform)
+            } else {
+                (target, None)
+            };
             let (world_transform, world_opacity) = match entry.parent {
                 Some(index) => {
                     let parent = &sampled[index];
                     if let Some(socket) = source.socket() {
                         let parent_source = visual_link::source(parent.node, &self.nodes);
-                        local_transform = socket.transform(arms[parent_source.id()].sample).compose(local_transform);
+                        local_transform = socket
+                            .transform(arms[parent_source.id()].frame_sample())
+                            .compose(local_transform);
                     }
-                    let world = if node.parent_space_target() {
+                    let world = if let Some(plant_transform) = plant_transform {
                         // Compose directly in plant space, avoiding hip * inverse(hip).
-                        self.draw_order[index].parent.map_or(target, |plant| {
-                            sampled[plant].world_transform.compose(target)
+                        self.draw_order[index].parent.map_or(plant_transform, |plant| {
+                            sampled[plant].world_transform.compose(plant_transform)
                         })
                     } else {
                         parent.world_transform.compose(local_transform)
@@ -357,12 +422,23 @@ impl Graph {
         Ok(seconds.clamp(0., self.duration) / self.duration)
     }
 
-    pub(super) fn sample_local_motion(&self, node: &Node, progress: f64) -> (Transform, f64) {
-        NodeMotion::sample(
+    pub(super) fn sample_local_motion(
+        &self,
+        node: &Node,
+        seconds: f64,
+        progress: f64,
+    ) -> (Transform, f64) {
+        let pivot = node.pivot();
+        let (base, opacity) = NodeMotion::sample(
             node.motion(),
             self.edit_motion(node.id()),
-            node.pivot(),
+            pivot,
             progress,
-        )
+        );
+        let local = node
+            .facing()
+            .and_then(|facing| facing.profile_transform(seconds.clamp(0., self.duration), pivot))
+            .map_or(base, |profile| base.compose(profile));
+        (local, opacity)
     }
 }
