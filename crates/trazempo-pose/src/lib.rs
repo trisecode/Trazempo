@@ -8,6 +8,8 @@ pub mod graph;
 pub mod ik;
 pub mod motion;
 mod pose;
+#[cfg(feature = "persistence")]
+pub mod sequence;
 pub mod timeline;
 
 #[cfg(feature = "persistence")]
