@@ -148,9 +148,10 @@ impl Error for ContinuityError {
 }
 
 impl Sequence {
-    /// Verify the exposures immediately before and at `incoming_global`, the
-    /// first global frame of the incoming shot. Graphs must correspond to the
-    /// outgoing and incoming shots in that order; this checks their metadata,
+    /// Verify the exposures immediately before and at the hard cut at
+    /// `incoming_global`. A transition overlap is not itself a cut.
+    /// Graphs must correspond to the outgoing and incoming shots in that order;
+    /// this checks their metadata,
     /// not their provenance. For persisted corrections, use snapshots from
     /// `Graph::load`; for live edits, pass the adjusted snapshots directly.
     ///
@@ -188,19 +189,10 @@ impl Sequence {
         if !tolerance_px.is_finite() || tolerance_px < 0. {
             return Err(ContinuityError::InvalidTolerance);
         }
-        let clock = self.clock();
-        let cut = ContinuityError::NotCut(incoming_global);
-        let (Some(outgoing), Some(incoming)) = (
-            incoming_global
-                .checked_sub(1)
-                .and_then(|frame| clock.resolve(frame)),
-            clock.resolve(incoming_global),
-        ) else {
-            return Err(cut);
-        };
-        if outgoing.shot_index == incoming.shot_index {
-            return Err(cut);
-        }
+        let (outgoing, incoming) = self
+            .clock()
+            .hard_cut(incoming_global)
+            .ok_or(ContinuityError::NotCut(incoming_global))?;
         if bindings.anchors.is_empty() && bindings.contacts.is_empty() {
             return Err(ContinuityError::Invalid(
                 "cut has no anchor or contact bindings".into(),

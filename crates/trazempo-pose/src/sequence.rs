@@ -2,11 +2,13 @@
 
 mod clock;
 mod continuity;
-pub use clock::{Exposure, SequenceClock};
+mod transition;
+pub use clock::{Composition, Exposure, SequenceClock};
 pub use continuity::{
     AnchorBinding, CheckScope, ContactBinding, ContactKind, ContactPair, ContinuityCheck,
     ContinuityError, CutBindings, CutContinuity, CutSide, PointBinding, WorldFrame,
 };
+pub use transition::{Blend, RgbaError, Transition, TransitionKind};
 
 use crate::graph::{Canvas, Graph, GraphError};
 use serde::{
@@ -75,19 +77,26 @@ pub struct Sequence {
     shots: Vec<Shot>,
 }
 
-/// One cut from a source project, with a half-open local frame range.
+/// One shot from a source project, with a half-open local frame range.
 #[derive(Debug)]
 pub struct Shot {
     id: String,
     project_dir: PathBuf,
     in_frame: u32,
     out_frame: u32,
+    transition: Option<Transition>,
 }
 
 impl Sequence {
     /// Read `sequence.json` and validate each referenced v3 graph, without
     /// modifying the manifest or any source project. A local frame exists only
     /// if its sample time, `frame / fps`, is strictly before the source duration.
+    ///
+    /// A non-first shot may declare `"transition": {"kind": "dissolve", "frames": 5}`
+    /// (or `"kind": "fade_black"`). This overlaps the preceding shot by that
+    /// many frames. Omit the field for a hard cut; `null` is not valid. Both
+    /// kinds need at least three frames, and `fade_black` needs an odd count.
+    /// The total of both overlaps on a shot cannot exceed its trimmed length.
     pub fn open(root: &Path) -> Result<Self, SequenceError> {
         let root: PathBuf = root.components().collect();
         require_dir(&root, "sequence root")?;
@@ -132,6 +141,20 @@ impl Sequence {
             if !ids.insert(id) {
                 return Err(SequenceError::Invalid(format!("duplicate shot ID {id:?}")));
             }
+            if let Some(transition) = shot.transition {
+                let reason = if validated.is_empty() {
+                    Some("first shot cannot have an incoming transition")
+                } else if transition.frames < 3 {
+                    Some("transition requires at least 3 frames")
+                } else if transition.kind == TransitionKind::FadeBlack && transition.frames % 2 == 0 {
+                    Some("fade_black transition requires an odd frame count")
+                } else {
+                    None
+                };
+                if let Some(reason) = reason {
+                    return Err(SequenceError::Invalid(format!("shot {id:?}: {reason}")));
+                }
+            }
             let project_dir = resolve_project(&root, shot)?;
             let graph = Graph::load(&project_dir).map_err(|source| SequenceError::Graph {
                 project: project_dir.clone(),
@@ -156,7 +179,19 @@ impl Sequence {
                 project_dir,
                 in_frame: shot.in_frame,
                 out_frame: shot.out_frame,
+                transition: shot.transition,
             });
+        }
+        for (index, shot) in validated.iter().enumerate() {
+            let incoming = shot.overlap_frames();
+            let outgoing = validated.get(index + 1).map_or(0, Shot::overlap_frames);
+            let length = shot.trimmed_frames();
+            if u64::from(incoming) + u64::from(outgoing) > u64::from(length) {
+                return Err(SequenceError::Invalid(format!(
+                    "shot {:?}: transition overlaps ({incoming} incoming + {outgoing} outgoing) exceed {length} trimmed frames",
+                    shot.id
+                )));
+            }
         }
         Ok(Self {
             canvas,
@@ -196,6 +231,19 @@ impl Shot {
     pub fn out_frame(&self) -> u32 {
         self.out_frame
     }
+
+    /// The incoming overlap, or `None` for a hard cut (or the first shot).
+    pub fn transition(&self) -> Option<Transition> {
+        self.transition
+    }
+
+    fn trimmed_frames(&self) -> u32 {
+        self.out_frame - self.in_frame
+    }
+
+    fn overlap_frames(&self) -> u32 {
+        self.transition.map_or(0, |transition| transition.frames)
+    }
 }
 
 #[derive(Deserialize)]
@@ -214,6 +262,15 @@ struct ShotRecord {
     project: String,
     in_frame: u32,
     out_frame: u32,
+    #[serde(default, deserialize_with = "deserialize_transition")]
+    transition: Option<Transition>,
+}
+
+// Only a missing field defaults to None. A present value must be an object.
+fn deserialize_transition<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Transition>, D::Error> {
+    Object::deserialize(deserializer).map(|Object(transition)| Some(transition))
 }
 
 // Struct derives also accept arrays. Require a map without buffering its fields,
