@@ -228,7 +228,7 @@ impl<'a> Workspace<'a> {
         self.edits.committed().unwrap_or_else(|| self.edited_base())
     }
 
-    fn display_graph(&self) -> Cow<'_, Graph> {
+    pub(crate) fn display_graph(&self) -> Cow<'_, Graph> {
         let graph = self.current_graph();
         if self.is_original() {
             Cow::Borrowed(graph)

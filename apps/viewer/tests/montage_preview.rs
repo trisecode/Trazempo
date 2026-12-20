@@ -34,6 +34,8 @@ fn preview_uses_saved_adjustments_and_both_local_exposures() {
         {"id":"first","project":"a","in_frame":3,"out_frame":8},
         {"id":"next","project":"b","in_frame":0,"out_frame":4,"transition":{"kind":"dissolve","frames":3}}]}"#).unwrap();
     let sequence = Sequence::open(&root).unwrap();
+    preview::preflight(&sequence, false, || Ok(())).unwrap();
+    let mut renderer = preview::Renderer::new();
     for (frame, pixels) in [
         (0, vec![(4, 255)]),
         (1, vec![(6, 255)]),
@@ -45,6 +47,7 @@ fn preview_uses_saved_adjustments_and_both_local_exposures() {
         for (index, alpha) in pixels {
             expected[index * 4..index * 4 + 4].copy_from_slice(&[alpha, 0, 0, alpha]);
         }
+        assert_eq!(renderer.render(&sequence, frame).unwrap(), expected);
         assert_eq!(
             preview::render(&sequence, frame).unwrap(),
             expected,
@@ -52,6 +55,9 @@ fn preview_uses_saved_adjustments_and_both_local_exposures() {
         );
     }
     assert!(preview::render(&sequence, 6).is_err());
+    assert!(renderer.render(&sequence, 6).is_err());
+    fs::remove_file(root.join("b/graph.json")).unwrap();
+    assert!(preview::Renderer::new().render(&sequence, 3).is_err());
     assert_eq!(
         fs::read_to_string(root.join("a/graph-edits.json")).unwrap(),
         edits
