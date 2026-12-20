@@ -76,21 +76,22 @@ const BLOCK: usize = 1024;
 
 struct ActiveClip {
     clip: Clip,
+    start: u64,
     end: u64,
+    // Position within the original clip at `start`, preserving its fade phase.
+    offset: usize,
     gain: f64,
 }
 
-/// Validated mix with a preflighted peak and no playback cursor.
-pub struct Mixer {
+/// Validated audio with track controls resolved, but no output attenuation yet.
+#[derive(Default)]
+pub(crate) struct MixInput {
     clips: Vec<ActiveClip>,
     duration: u64,
-    stats: MixStats,
 }
 
-impl Mixer {
-    /// Validate all tracks and clips (including inaudible ones), then measure the
-    /// audible mix. Rebuild after edits. Equal-start clips sum in input order.
-    pub fn new(tracks: Vec<Track>) -> Result<Self, MixError> {
+impl MixInput {
+    pub(crate) fn new(tracks: Vec<Track>) -> Result<Self, MixError> {
         let any_solo = tracks.iter().any(|track| track.solo);
         let mut clips = Vec::new();
         let mut duration = 0;
@@ -114,20 +115,63 @@ impl Mixer {
                 duration = duration.max(end);
                 if audible {
                     clips.push(ActiveClip {
+                        start: clip.start,
                         clip,
                         end,
+                        offset: 0,
                         gain: track.gain,
                     });
                 }
             }
         }
-        clips.sort_by_key(|active| active.clip.start);
-        let stats = Self::preflight(&clips);
-        Ok(Self {
-            clips,
-            duration,
+        clips.sort_by_key(|active| active.start);
+        Ok(Self { clips, duration })
+    }
+
+    /// Copy the audible intersections of a bounded source window into the
+    /// destination. The sample buffers are shared, and new edges do not fade.
+    #[cfg(feature = "persistence")]
+    pub(crate) fn append_window(&mut self, input: &Self, source: u64, dest: Range<u64>) {
+        let source_end = source + (dest.end - dest.start);
+        for active in input.clips.iter().take_while(|clip| clip.start < source_end) {
+            let start = active.start.max(source);
+            let end = active.end.min(source_end);
+            if start < end {
+                self.clips.push(ActiveClip {
+                    clip: active.clip.clone(),
+                    start: dest.start + (start - source),
+                    end: dest.start + (end - source),
+                    offset: active.offset + (start - active.start) as usize,
+                    gain: active.gain,
+                });
+            }
+        }
+        self.duration = self.duration.max(dest.end);
+    }
+}
+
+/// Validated mix with a preflighted peak and no playback cursor.
+pub struct Mixer {
+    clips: Vec<ActiveClip>,
+    duration: u64,
+    stats: MixStats,
+}
+
+impl Mixer {
+    /// Validate all tracks and clips (including inaudible ones), then measure the
+    /// audible mix. Rebuild after edits. Equal-start clips sum in input order.
+    pub fn new(tracks: Vec<Track>) -> Result<Self, MixError> {
+        Ok(Self::from_input(MixInput::new(tracks)?))
+    }
+
+    pub(crate) fn from_input(mut input: MixInput) -> Self {
+        input.clips.sort_by_key(|active| active.start);
+        let stats = Self::preflight(&input.clips);
+        Self {
+            clips: input.clips,
+            duration: input.duration,
             stats,
-        })
+        }
     }
 
     /// Maximum exclusive clip end (including muted clips), or zero for no clips.
@@ -161,25 +205,28 @@ impl Mixer {
     fn preflight(clips: &[ActiveClip]) -> MixStats {
         let mut scratch = [[0.0; 2]; BLOCK];
         let (mut positive, mut negative) = (0.0_f64, 0.0_f64);
-        let mut remaining = clips;
-        // Scan the union of audible intervals, not potentially huge silent gaps.
-        while let Some(first) = remaining.first() {
-            let (mut start, mut end, mut count) = (first.clip.start, first.end, 1);
-            while let Some(next) = remaining.get(count).filter(|next| next.clip.start <= end) {
-                end = end.max(next.end);
-                count += 1;
+        let end = clips.iter().map(|clip| clip.end).max().unwrap_or(0);
+        let mut next = clips.iter().peekable();
+        let mut active: Vec<&ActiveClip> = Vec::new();
+        let mut start = 0;
+        // A long bed can connect thousands of otherwise separate shot clips.
+        // Visit only the clips intersecting each block, skipping silent gaps.
+        while start < end {
+            if active.is_empty() {
+                start = start.max(next.peek().expect("remaining audible interval").start);
             }
-            while start < end {
-                let size = (end - start).min(BLOCK as u64) as usize;
-                let mixed = &mut scratch[..size];
-                Self::accumulate(&remaining[..count], start, mixed);
-                for &sample in mixed.iter().flatten() {
-                    positive = positive.max(sample);
-                    negative = negative.max(-sample);
-                }
-                start += size as u64;
+            let block_end = end.min(start.saturating_add(BLOCK as u64));
+            while let Some(clip) = next.next_if(|clip| clip.start < block_end) {
+                active.push(clip);
             }
-            remaining = &remaining[count..];
+            let mixed = &mut scratch[..(block_end - start) as usize];
+            Self::accumulate(active.iter().copied(), start, mixed);
+            for &sample in mixed.iter().flatten() {
+                positive = positive.max(sample);
+                negative = negative.max(-sample);
+            }
+            active.retain(|clip| clip.end > block_end);
+            start = block_end;
         }
         MixStats {
             peak: positive.max(negative),
@@ -189,20 +236,20 @@ impl Mixer {
         }
     }
 
-    fn accumulate(clips: &[ActiveClip], start: u64, out: &mut [[f64; 2]]) {
+    fn accumulate<'a>(
+        clips: impl IntoIterator<Item = &'a ActiveClip>,
+        start: u64,
+        out: &mut [[f64; 2]],
+    ) {
         out.fill([0.0; 2]);
         let end = start + out.len() as u64;
-        for ActiveClip {
-            clip,
-            end: clip_end,
-            gain,
-        } in clips
-        {
-            if clip.start >= end {
+        for active in clips {
+            if active.start >= end {
                 break;
             }
-            for timeline in start.max(clip.start)..end.min(*clip_end) {
-                let offset = (timeline - clip.start) as usize;
+            let clip = &active.clip;
+            for timeline in start.max(active.start)..end.min(active.end) {
+                let offset = active.offset + (timeline - active.start) as usize;
                 let tail = clip.source.len() - 1 - offset;
                 let fade = if offset < clip.fade_in {
                     offset as f64 / clip.fade_in as f64
@@ -211,7 +258,7 @@ impl Mixer {
                 } else {
                     1.0
                 };
-                let scale = gain * fade;
+                let scale = active.gain * fade;
                 let [left, right] = clip.samples[clip.source.start + offset];
                 let dest = &mut out[(timeline - start) as usize];
                 dest[0] += f64::from(left) * scale;

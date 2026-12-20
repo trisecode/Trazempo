@@ -6,7 +6,7 @@ pub use edit::{
     WaveformPeak, load_audio_document,
 };
 
-use crate::audio_mix::{Clip, Frame, Mixer, SAMPLE_RATE, Track};
+use crate::audio_mix::{Clip, Frame, MixInput, Mixer, SAMPLE_RATE, Track};
 use serde::{
     Deserialize, Deserializer,
     de::{MapAccess, Visitor, value::MapAccessDeserializer},
@@ -173,21 +173,34 @@ pub fn load_mixer(project_dir: &Path) -> Result<Option<Mixer>> {
     Ok(load_project(project_dir)?.map(|project| project.mixer))
 }
 
-struct LoadedProject {
+/// Use the same validation and decoding as `load_mixer` without attenuating
+/// the source: the sequence measures its own peak after trimming and summing.
+pub(crate) fn load_mix_input(project_dir: &Path) -> Result<Option<MixInput>> {
+    Ok(load_project_with(project_dir, std::convert::identity)?.map(|project| project.mixer))
+}
+
+struct LoadedProject<T = Mixer> {
     bytes: Vec<u8>,
     manifest: Manifest,
     samples: Samples,
-    mixer: Mixer,
+    mixer: T,
 }
 
 fn load_project(project_dir: &Path) -> Result<Option<LoadedProject>> {
+    load_project_with(project_dir, Mixer::from_input)
+}
+
+fn load_project_with<T>(
+    project_dir: &Path,
+    finish: impl FnOnce(MixInput) -> T,
+) -> Result<Option<LoadedProject<T>>> {
     let Some((dir, bytes)) = read_manifest(project_dir)? else {
         return Ok(None);
     };
     let manifest = parse_manifest(&bytes)?;
     let plan = validate_manifest(&manifest)?;
     let samples = load_samples(&dir, &plan.distinct)?;
-    let mixer = plan.build_mixer(&samples)?;
+    let mixer = finish(plan.build_input(&samples)?);
     Ok(Some(LoadedProject {
         bytes,
         manifest,
@@ -425,7 +438,11 @@ fn load_samples(dir: &Path, distinct: &BTreeMap<&str, &Asset>) -> Result<Samples
 }
 
 impl MixPlan<'_> {
-    fn build_mixer(mut self, samples: &Samples) -> Result<Mixer> {
+    fn build_mixer(self, samples: &Samples) -> Result<Mixer> {
+        self.build_input(samples).map(Mixer::from_input)
+    }
+
+    fn build_input(mut self, samples: &Samples) -> Result<MixInput> {
         for (row, index, digest) in self.placements {
             // Validated against the bounded decoded asset length above.
             self.tracks[index].clips.push(Clip {
@@ -436,7 +453,7 @@ impl MixPlan<'_> {
                 fade_out: row.fade_out as usize,
             });
         }
-        Mixer::new(self.tracks)
+        MixInput::new(self.tracks)
             .map_err(|error| AudioProjectError::caused_by("invalid project mix", error))
     }
 }

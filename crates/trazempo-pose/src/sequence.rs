@@ -1,8 +1,10 @@
 //! Read-only sequence v1 manifests referencing existing native graph projects.
 
+mod audio;
 mod clock;
 mod continuity;
 mod transition;
+pub use audio::{AudioOwnership, SequenceMix};
 pub use clock::{Composition, Exposure, SequenceClock};
 pub use continuity::{
     AnchorBinding, CheckScope, ContactBinding, ContactKind, ContactPair, ContinuityCheck,
@@ -10,7 +12,10 @@ pub use continuity::{
 };
 pub use transition::{Blend, RgbaError, Transition, TransitionKind};
 
-use crate::graph::{Canvas, Graph, GraphError};
+use crate::{
+    audio_project::AudioProjectError,
+    graph::{Canvas, Graph, GraphError},
+};
 use serde::{
     Deserialize, Deserializer,
     de::{MapAccess, Visitor, value::MapAccessDeserializer},
@@ -39,6 +44,10 @@ pub enum SequenceError {
         project: PathBuf,
         source: GraphError,
     },
+    Audio {
+        project: PathBuf,
+        source: AudioProjectError,
+    },
 }
 
 impl fmt::Display for SequenceError {
@@ -54,6 +63,9 @@ impl fmt::Display for SequenceError {
                     project.display()
                 )
             }
+            Self::Audio { project, source } => {
+                write!(f, "cannot load audio in {}: {source}", project.display())
+            }
         }
     }
 }
@@ -64,6 +76,7 @@ impl Error for SequenceError {
             Self::Read { source, .. } => Some(source),
             Self::Json(source) => Some(source),
             Self::Graph { source, .. } => Some(source),
+            Self::Audio { source, .. } => Some(source),
             Self::Invalid(_) => None,
         }
     }
@@ -98,9 +111,7 @@ impl Sequence {
     /// kinds need at least three frames, and `fade_black` needs an odd count.
     /// The total of both overlaps on a shot cannot exceed its trimmed length.
     pub fn open(root: &Path) -> Result<Self, SequenceError> {
-        let root: PathBuf = root.components().collect();
-        require_dir(&root, "sequence root")?;
-        let root = root.canonicalize().map_err(|err| read_error(&root, err))?;
+        let root = resolve_root(root)?;
         let path = root.join(MANIFEST);
         require_file(&path, false)?;
         let mut bytes = Vec::new();
@@ -310,6 +321,12 @@ fn source_frame_count(graph: &Graph) -> u32 {
     } else {
         count
     }
+}
+
+fn resolve_root(root: &Path) -> Result<PathBuf, SequenceError> {
+    let root: PathBuf = root.components().collect();
+    require_dir(&root, "sequence root")?;
+    root.canonicalize().map_err(|err| read_error(&root, err))
 }
 
 fn resolve_project(root: &Path, shot: &ShotRecord) -> Result<PathBuf, SequenceError> {
