@@ -20,8 +20,8 @@ S14 · «Comparar resultados y decidir el cierre de A5». «Entregar clips silen
 
 ## Tasks
 T1 S1 · worker · done · controls, cc7cf5f
-T2 S2–S4 · acting pilot and owner review · active · commit pending
-T3 S5–S7 · movement studies · pending · commit pending
+T2 S2–S4 · acting pilot and owner review · done · 1d76498
+T3 S5–S7 · movement studies · active · commit pending
 T4 S8–S10 · gaze, blind trial and dialogue · pending · commit pending
 T5 S11–S12 · secondary and combined motion · pending · commit pending
 T6 S13–S14 · editor and owner review · pending · commit pending
@@ -32,3 +32,4 @@ L2 · trazempo-a5 v2: {"op":"run","mode":"all","item":"controls"}
 L3 · S1 verified A4 448/448, A5 controls 196/196; 58 native graphs. SHA256SUMS 5b465a183317d6f692faa44e74b73afcd0b9d73dca0b29b897ca4916df28d6a8.
 L4 · S2–3 acting/Beats.csv and pilot/M1-Brake-Before-After-24fps.mp4, right cartoon f090–127 twice. Four tests passed, 60 contact windows, max 0.053283 px. Await S4.
 L5 · «Aprobar y continuar». «Extender la actuación a los 206 cuadros, los tres estilos y ambos perfiles.»
+L6 · S5–7: 36 score graphs, 6 silent clips, 6 tests passed. Maximum drift 0.143409 px; weight 12 takes, max 0.169101 px. See docs/studio/a5-acting.md for limits.
