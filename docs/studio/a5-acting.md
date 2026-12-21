@@ -15,3 +15,9 @@ At 24 fps the 206-frame movement score and film shot05 are separate clocks. Brak
 `score/clips/` contains six 206-frame silent comparisons at 24 fps. `score/projects/` pairs shared and acted versions for 18 actor/style/profile cases. `score/charts/comparison.csv` summarizes camera-free motion. Across 1,332 windows (78,732 samples), maximum contact drift was 0.143409 px. The approved cartoon right brake channels matched at 96 Hz. Vela’s anime right boot is shorter than the source art.
 
 `weight/clips/` compares 12 frozen handoffs. At release the heavy parcel is 33 px lower; Oro leans 13° rather than 4°. Maximum contact error was 0.169101 px; sole landmarks stayed fixed. Some fingers still overlap hardware in projection. These are geometric findings, not a perception verdict.
+
+## M2: perception and dialogue are separate checks
+
+`gaze/` isolates iris arrival (50 → 34); both ramps start at the cut. `pilot-12/resultados/Informe.md` records the moderator’s confirmation of individual responses despite repeated wording. Weight met the target (12/12). Surprise was 0/6 in each version and target recognition 2/6 vs 4/6. Neither version passed both criteria. Median reported onset was 1.5 s in each.
+
+`speech/` restores the original voice placements in six local copies without playback. The six mixes matched sample for sample. The mouth closes at frame 96 for Oro (+10 ms) and 169 for Pip (+11.67 ms). A scaled opening tracks amplitude, not phonemes. Without independent syllable marks, lost syllables and intelligibility remain unassessed.
