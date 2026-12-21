@@ -1,5 +1,7 @@
 # A4 · Cast and handoff controls
 
+**Closed with documented limits.** The owner approved the rear turns in `turn-02/`. The initial V1 style threshold was missed and identity was not tested. The mixed scene preserves Oro’s adjustment and contacts across 288 matching lossless frames. Only Pip’s paint has native undo/redo; workshop paint used reversible graph snapshots. Neither operation swaps geometry. See `review/README.md` and `review/Revision.sha256` in the local bundle. A5 was not started.
+
 Use `exports/trazempo-a4.TNFSr4w9/` locally, not the historical movie. `baseline/sources.json` maps the copies; run `(cd exports/trazempo-a4.TNFSr4w9/baseline && shasum -a 256 -c A4.sha256)` before reuse. Work outside that directory. `a3` is the approved door performance, `a3-edited` the optional bounded correction, and `shot02`–`shot04` the v0.13 controls per style. Anime comes from `contrast/`, not the initial A3 review.
 
 ## Drawing the exchange

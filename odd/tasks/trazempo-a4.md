@@ -23,8 +23,8 @@ T1 S1 · inline · done · freeze and audit, 3c729a6 (+44)
 T2 S2–S4 · art and review · done · revision 02, 5ea839f (+19/−3)
 T3 S5–S6 · art and review · done by owner disposition · V1 below target, identity unassessed; 80 library files checked, c86d9fb
 T4 S7–S8 · art · done · props and sets, 7b39bf8
-T5 S9–S12 · integration · reopened S10 only · motion studies, 8e09ad7
-T6 S13–S14 · editor and review · active · mixed scene and acceptance, commit pending
+T5 S9–S12 · integration · done · motion studies, 8e09ad7; rear revision 9baa3f2
+T6 S13–S14 · editor and review · done by owner disposition · S13 partial; S14 accepted with limits, see closing commit
 
 ## Log
 L1 · «haz me el plan para la sigueinte fase»
@@ -43,3 +43,4 @@ L13 · S9–S12: 18 profile studies, 36 turn studies, 18 final door studies, 12 
 L14 · S13 partial: native Pip undo/redo; workshop reversible snapshots only. 288 frames matched, 1,396 contact samples, max 0.169025 px. S14 review/Revision.sha256: 353 entries checked. Await owner decision.
 L15 · «Corregir primero los giros de espalda». «Preparar las vistas intermedias, medir de nuevo los saltos y comparar los clips antes de cerrar.»
 L16 · S10 turn-02/ verified: 8 tests, 18 drawings, common visible maximum 83.295 → 25.020 px, median 3 → 7.071 px. Preserved control and frame 08 transfer.
+L17 · «Ya lo revise y se ve bien». «Cerrar A4 con los límites documentados». Rear revision 02 accepted. 448 entries verified; S5 and S13 remain partial. A5 not started.
