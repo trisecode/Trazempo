@@ -21,8 +21,8 @@ S14 · «Entregar comparativas y decidir el cierre de A6». «Reunir láminas, c
 ## Tasks
 T1 S1–S3 · controls and map · done · 1e68d62
 T2 S4–S5 · stills and owner review · S4 verified (5 tests, 6 graphs), S5 approved · fe91eb3
-T3 S6–S8 · continuity, light and captions · audited, S8 hand overlap flagged · commit pending
-T4 S9–S10 · clips and owner review · pending · commit pending
+T3 S6–S8 · continuity, light and captions · audited, S8 hand overlap flagged · b5ccb17
+T4 S9–S10 · clips and owner review · selected with limits · commit pending
 T5 S11–S12 · audience and export checks · pending · commit pending
 T6 S13–S14 · separate film decision and closure · pending · commit pending
 
@@ -34,3 +34,5 @@ L4 · «05 · Luz (recomendada)». Cartoon stills only. Check light continuity a
 L5 · S6: 15 cut pairs inspected. Cartoon 05 Luz adds −31.78 Y′ at right lamp core and −15.00 by Pip vs original cut. S7 compare matched lighting; reserve motion judgement for S9.
 L6 · S7 verified locally after worker timeouts: 185 hashes, 5 tests, 14 plates. Matched lamp core delta −0.001 Y′; halo +0.011. Candidate only.
 L7 · S8: 21 windows, 63 samples. f1020 lower hand edge occluded in cartoon. Earlier impression superseded. «continua»
+L8 · S9 verified 5 silent clips × 118 frames. Camera hold f980–988, gesture f989, peak f994. 05 Margen recovers an 8 px strip, not 8 px of clearance. S10 pending owner review.
+L9 · «Igualar las lámparas» / «Cámara fija» / «Usar el recorte y verificarlo con la cámara elegida». 05-margen checked over 57 caption frames: residual hand overlap and accent above plate.
