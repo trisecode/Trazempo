@@ -10,7 +10,7 @@ S4 · «Revisar con vos la actuación antes de extenderla». «¿Se distingue qu
 S5 · «M1: completar la secuencia de 206 cuadros». «Caminar, correr, frenar, agacharse, subir, golpear y recuperarse. Dibujar poses intermedias, anticipación, reacción y asentamiento para cada personaje.»
 S6 · «Probar los tres estilos y ambos perfiles». «Revisar 18 combinaciones. Graficar cadera, pies y muñecas sin cámara. Comparar zancada, compresión y recuperación; seguir el pie físico y señalar alcances imposibles.»
 S7 · «Comprobar peso, apoyos y agarres». «Contrastar carga liviana y pesada a igual instante de entrega. Medir cada contacto a 96 Hz con el límite de 1 px. Revisar dedos, mangas y muñecas libres al soltar.»
-S8 · «M2: aislar la mirada y la sorpresa en el plano 05». «Comparar la toma original con otra donde solo cambia cuándo se adelanta la mirada. Ocultar texto y sonido; mantener gesto, cámara y diálogo en sus tiempos originales.»
+S8 · «M2: aislar la mirada y la sorpresa en el plano 05». «Comparar la toma original con otra donde solo cambia cuándo se adelanta la mirada. Ocultar texto y sonido; mantener gesto, cámara y diálogo en sus tiempos originales.» «Corregir la sorpresa y revisar el video». «Preparar una comparación antes/después de Pip sin cambiar los tiempos. No repetir el piloto ni cerrar A5 todavía.»
 S9 · «Acordar y realizar la prueba ciega de peso e intención». «Antes de recoger respuestas, acordar con vos participantes, grupos y criterios. Presentar variantes sin etiquetas, alternar el orden e incluir controles. Registrar peso, emoción, objetivo de la mirada y cuándo se percibe la reacción. Sin respuestas: no evaluado.»
 S10 · «M2: comprobar bocas y sincronización del diálogo». «Restituir la pista de diálogo en la copia sin reproducir audio. Comparar formas y cierres de boca con las marcas de voz; señalar sílabas perdidas y separar sincronización de reconocimiento fonético.»
 S11 · «M3: trabajar movimiento secundario por capas». «Activar de a una trenza, manga, accesorio, polvo o impacto. Revisar reposo, arranque, pico y asentamiento. Corregir distracciones, cruces y contactos tapados.»
@@ -22,9 +22,9 @@ S14 · «Comparar resultados y decidir el cierre de A5». «Entregar clips silen
 T1 S1 · worker · done · controls, cc7cf5f
 T2 S2–S4 · acting pilot and owner review · done · 1d76498
 T3 S5–S7 · movement studies · done · 738a899
-T4 S8–S10 · gaze, blind trial and dialogue · tested, surprise failed · 5e70d72
-T5 S11–S12 · secondary and combined motion · active · commit pending
-T6 S13–S14 · editor and owner review · pending · commit pending
+T4 S8–S10 · gaze, blind trial and dialogue · S8 expressive revision ready for review, original surprise failed · 5e70d72
+T5 S11–S12 · secondary and combined motion · done · f538374
+T6 S13–S14 · editor and owner review · active · commit pending
 
 ## Log
 L1 · «haz me el plan para la sigueinte fase»
@@ -39,3 +39,6 @@ L9 · «esas son las repuestas». «Las 12 se completaron sin incidencias». All
 L10 · «Los anoté por separado para cada persona». Moderator confirms individual responses despite matching text. Weight 12/12, surprise 0/6 both, target 2/6 control and 4/6 early. Neither gaze variant passes both criteria.
 L11 · S10: six sample-exact mixes, 73 envelope keys per graph, three tests passed. No playback; phoneme recognition not evaluated. M2 surprise failed.
 L12 · S11–12: 8 isolated and 9 combined tests passed. Vela cartoon left 206 frames, five layers, max 0.143409 px. Three silent 24 fps comparisons. No new audience test.
+L13 · E2: 206 Vela + 8 fixture frames matched reopened edits. Removed landmark preserved correction, not stale undo history. S14: 280 manifest entries verified. Await owner decision.
+L14 · «Corregir la sorpresa y revisar el video». «Preparar una comparación antes/después de Pip sin cambiar los tiempos. No repetir el piloto ni cerrar A5 todavía.»
+L15 · surprise-02/ reviewed f34 and f47. 5 tests passed. Only f29–46 differ; no new perception test. Await artistic review.

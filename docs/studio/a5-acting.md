@@ -25,3 +25,7 @@ At 24 fps the 206-frame movement score and film shot05 are separate clocks. Brak
 ## M3: isolated layers and combined take
 
 `secondary/` isolates braid, sleeve, pendant, dust and impact on Vela cartoon left. `combined/clips/vela-before-combined-24fps.mp4` compares the same 206 frames with all five layers. All 37 windows remained registered (2,187 samples at 96 Hz, maximum 0.143409 px). Protected wrist and sole regions remained clear at picture frames, not a continuous collision guarantee. Decoded frames and timestamps were checked, not a new audience screening. The weight and gaze comparisons are separate; the surprise result remains negative.
+
+## Pip reaction revision 02 (pending artistic review)
+
+`surprise-02/Plano-05-Pip-Antes-Despues-24fps.mp4` compares the cartoon early gaze against a raised brow, widened eye, silent gasp and recoil. Only frames 29–46 differ, peaking at 34. The remaining 222 frame pairs match. The earlier pilot did not test this version.
