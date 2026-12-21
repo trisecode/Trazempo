@@ -7,7 +7,7 @@ S1 · «Fijar los controles de A3 y de la entrega del paquete». «Verificar los
 S2 · «Definir qué distingue a Pip y a Oro». «Comparar sus siluetas con Vela a la misma escala. Marcar proporciones, rasgos asimétricos, hombros, codos, muñecas, cadera y apoyos antes de dibujar la ropa.»
 S3 · «Dibujar a Pip y a Oro en los tres estilos». «Preparar seis estudios originales en cartoon, anime y minimalista. Comparar silueta, línea, gris y color con v0.13. La forma debe distinguirse incluso sin pintura.» «Diferenciar más a Oro minimalista».
 S4 · «Revisar con vos los seis diseños antes de animar». «Mostrar a los tres personajes juntos y un detalle de cada agarre. Esperar tu aprobación o corregir solo las variantes que no funcionen.»
-S5 · «V1: comprobar identidad, estilo y acción por separado». «Preparar láminas sin etiquetas y comparar con el control repintado. Resolver con vos la prueba con observadores. La omisión de A1 no se hereda: sin respuestas, V1 queda sin evaluar.»
+S5 · «V1: comprobar identidad, estilo y acción por separado». «Preparar láminas sin etiquetas y comparar con el control repintado. Resolver con vos la prueba con observadores. La omisión de A1 no se hereda: sin respuestas, V1 queda sin evaluar.» «Hacer el piloto con 12 personas».
 S6 · «Preparar vistas, manos y mangas intercambiables». «Construir ambos perfiles, frente, tres cuartos y espalda de Pip y Oro. Dibujar manos para sostener, recibir y soltar. Verificar pivotes, puños y asimetrías; registrar vistas faltantes.»
 S7 · «Adaptar el paquete, sus agarres y la puerta». «Dibujar los objetos en los tres estilos. Conservar identificadores y puntos de contacto. Separar las superficies que quedan por delante y por detrás de los dedos.»
 S8 · «Adaptar los escenarios sin cambiar a los actores». «Probar la entrada, el pasillo y el taller. Comparar fondos en gris y color a tamaño chico. Comprobar que manos, caras y paquete se lean sin retocar la actuación.»
@@ -20,8 +20,8 @@ S14 · «Comparar resultados y decidir el cierre de A4». «Entregar láminas an
 
 ## Tasks
 T1 S1 · inline · done · freeze and audit, 3c729a6 (+44)
-T2 S2–S4 · art and review · active · identity and six studies, commit pending
-T3 S5–S6 · art and review · pending · recognition and library, commit pending
+T2 S2–S4 · art and review · done · revision 02, 5ea839f (+19/−3)
+T3 S5–S6 · art and review · active · recognition and library, commit pending
 T4 S7–S8 · art · pending · props and sets, commit pending
 T5 S9–S12 · integration · pending · retarget and verify, commit pending
 T6 S13–S14 · editor and review · pending · mixed scene and acceptance, commit pending
@@ -32,3 +32,9 @@ L2 · trazempo-a4 v2: {"op":"run","mode":"all","item":"controls"}. Review at S4 
 L3 · S1: 177 frozen files, 15 projects, six matching audits. Handoff [82,108), worktop at 157, release at 162. S2–S3: 6 original static SVGs (401 paths), 12 foot contacts, 6 visible grips, 4 v0.13 comparison modes. Visual checks instead of behavioral RED. Studies-01.sha256: dcd5fa61e73c7f9e428aa240091bd8fcfbe736344fee322e13d8546e43020a8e. Pending S4 review of plates/Lineup.png and plates/Grip.png.
 L4 · «Diferenciar más a Oro minimalista». «Revisar solo su silueta, mantener los apoyos y el agarre, y volver a comparar.»
 L5 · revision-02/plates/Oro.png: only vest paths changed. Oro anime vs minimal silhouette XOR / union 0.06085 → 0.09981. Same feet and grip measurements. 45 files verified. S4 pending.
+L6 · «Aprobar la nueva y pasar a V1». Use revision-02/studies/ for all six approved drawings. No observer responses.
+L7 · «Hacer el piloto con 12 personas». V1/pilot-12: 6 art and 6 non-art sessions, 5 images each, prefilled anonymous assignment, separate key. Criteria proposed, zero observations.
+L8 · «Usar los criterios propuestos». Before collection: ≥5/6 on action and each identity, at most one fewer than control on each; ≥4/6 style. Review any A4 cell with two misses on one measure. Await anonymous V1/pilot-12/respuestas.csv. No recruitment or sharing performed.
+L9 · «ya estan las repeustas». V1/results/Informe.md: 12 assignments matched in pilot-12/respuestas.csv; action 6/6 for both treatments. Await actual presentation order, style column mapping and portrait selections. Missing data are not misses.
+L10 · «Las respuestas sobre el estilo» in left_reference; «No hice esa pregunta» for portraits; «Una por vez, del 01 al 05». Identity not assessed. A4 style 3/6 (anime 2, cartoon 1, minimal 0), below 4/6. Both minimal observers mentioned SVG, a format rather than a unique family. Review minimal line art before expansion.
+L11 · «Seguir con los dibujos aprobados». After line review keep revision-02 for S6, no redraw of approved studies. V1 style below threshold, identity not assessed.

@@ -24,3 +24,9 @@ Frames are local, 24 fps, end excluded. Add 192, 432 or 672 for film frames in s
 - **04:** Pip holds the left grip [0,108); Oro holds the right [82,162). Both support the box for **26 frames**. At frame 157 the base reaches the worktop at (1250,600) and stays there through 287. Oro releases five frames after landing, then holds the lid [197,227). The linked near hands match their sources and their visible fists draw over both handles. This is the old layer order, not proof of convincing fingers.
 
 Inspect `controls/Transfer.png` at 81, 96, 108 and 162. In all three styles the shot 02 and 04 audit logs match A3, including the 0.031196 px door and 0.166026 px right box grip maxima. These are observations, not new tolerances or approval of A4 art.
+
+## V1 and modular drawings
+
+The static pilot used 12 individual sessions, one artist and one non-artist per variant. See `V1/results/Informe.md` and `metrics.json` in the local A4 bundle. Shared support or transfer was recognized in 6/6 per treatment. Style recognition was 3/6 for A4 (cartoon 1/2, anime 2/2, minimal 0/2) versus 1/6 for the paint control, whose line images are identical. SVG alone names a format, not a style. A4 missed the 4/6 target; after reviewing minimal line art the owner retained revision 02. Portrait matching was not asked; identity is unassessed.
+
+`library/{pip,oro}/` contains `Views.png`, `Hands.png`, `Catalog.json` and `Checks.json` per actor. Each style has six neutral views named by screen direction and six `hands/` drawings named by anatomical side and action (hold, receive, release). Wrist pivot: (128,128). Keep the handle between the palm and fingers. The pouch stays on Pip’s anatomical right; Oro’s pocket stays on his left. No requested static views are missing. The 216 cuff fits and 72 sole contacts are static checks, not evidence of animated continuity. Verify the 80 local files from `library/` with `shasum -a 256 -c Library.sha256`.
