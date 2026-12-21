@@ -21,7 +21,7 @@ S13 · «Decidir el cierre de A7 y la puerta a v0.14». «Cerrar solo con tu apr
 T1 S1–S2 · inventory and independent T7 · done · commit pending
 T2 S3–S5 · compatibility, editor and export · E1/E2/E3 passed · commit pending
 T3 S6–S8 · performance, artist workflow and cost · active E4 · commit pending
-T4 S9–S10 · signed art review and limits · pending · commit pending
+T4 S9–S10 · signed art review and limits · confirmed 2026-12-21 · commit pending
 T5 S11–S12 · integral report and owner review · pending · commit pending
 T6 S13 · closure decision · pending · commit pending
 
@@ -29,4 +29,8 @@ T6 S13 · closure decision · pending · commit pending
 L1 · «hazme el plan para la sigueinte fase»
 L2 · trazempo-a7 v2: {"op":"run","mode":"all","item":"inventory"}
 L3 · S1: 12 manifests 3707 entries, FROZEN 433 (root-relative paths). S2 T7 approved 8/8 cases both commits; parent supplemented v013 271/271 incl 177 WAV. t7/README.md + logs archived.
+L7 · S8 partial documented in cost/README.md: no human timings or cross-style authoring comparison. S9/S10 prepared in review/Art-Limits.md, not signed. Await owner decisions.
+L6 · Independent P1 completed partially: six steps by native buttons, no lost work; 13m10s agent execution, not artist time. Parent reran Adenda.md: 131 outside pixels in two regions (30/101), only hand geometry changed, cuff/sleeve intact. Original raster assertion remains failed; ruler/shortcuts unverified. Owner chose «Continuar con P1 parcial documentado». S8 consolidation proceeds without human timing; A7 remains open.
+L5 · E4 partial: 34 evidence hashes verified; 34560 evaluations and 2016 sampled renders. Full minimal pilot hit 240 s limit. No approved budget; spikes not causally isolated. No performance pass. Owner requested independent execution of Tarea.md; agent times do not represent human authoring.
 L4 · E1 approved (legacy 1008 frames, limits exact). E2 approved backend (114 IDs, 8/8 export, landmark conflict). E3 revalidated 2030 frames + 3 failure checks.
+L8 · Form trazempo-a7-decisions: «Sí, confirmo el alcance artístico documentado»; «Aceptar todos como deuda explícita, manteniendo E4/P1/S8 parciales»; date «2026-12-21». No historical dates supplied. Closure not authorized.
