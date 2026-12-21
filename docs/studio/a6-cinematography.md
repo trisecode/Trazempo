@@ -34,3 +34,9 @@ The 15 original cut pairs preserve screen sides. The parcel drops 66 screen pixe
 ## Cartoon motion selection
 
 The owner selected `motion/resultados/clips/05-margen/05-margen.mp4`: matched workshop lamps, fixed camera and 8 px less backing above Oro’s line. All five variants were checked at 118 frames each. The selected take keeps the 20 px bottom margin. In the 57 decoded crops (`motion/hand.png`, f1008–1064) the hand still intersects the backing later in the line. The accent on PEDÍ extends above it (`motion/text.png`). Not a full clearance pass.
+
+## Audience pilot C1 and export E3
+
+C1 (12 distinct individual sessions, owner-attested): duck first 6/6 in both arms; surprise control 4/6, candidate 6/6. Candidate meets the agreed ≥4/6 per criterion and ≥control−1. Scores frozen before key (`pilot-12/{resultados.csv,evaluar.py,Informe.md}`). Single cartoon fragment; not a whole-film claim.
+
+E3: 590/590 frames identical across native preview, lossless PNG and decoded MP4 in five clips; exact 24 fps PTS, intact first/last frames and cut f959→960; Oro caption [1008,1065) preserved; zero audio tracks. Isolated failure checks: SIGKILL leaves no destination, occupied destination refuses without touching the previous file, corrupt graph rejected before FFmpeg. GUI cancel button and real-time playback not tested (`export/README.md`).

@@ -22,8 +22,8 @@ S14 · «Entregar comparativas y decidir el cierre de A6». «Reunir láminas, c
 T1 S1–S3 · controls and map · done · 1e68d62
 T2 S4–S5 · stills and owner review · S4 verified (5 tests, 6 graphs), S5 approved · fe91eb3
 T3 S6–S8 · continuity, light and captions · audited, S8 hand overlap flagged · b5ccb17
-T4 S9–S10 · clips and owner review · selected with limits · commit pending
-T5 S11–S12 · audience and export checks · pending · commit pending
+T4 S9–S10 · clips and owner review · selected with limits · 439544b
+T5 S11–S12 · audience and export checks · C1 passed: duck 6/6 both, surprise 4/6 control vs 6/6 candidate · commit pending
 T6 S13–S14 · separate film decision and closure · pending · commit pending
 
 ## Log
@@ -36,3 +36,6 @@ L6 · S7 verified locally after worker timeouts: 185 hashes, 5 tests, 14 plates.
 L7 · S8: 21 windows, 63 samples. f1020 lower hand edge occluded in cartoon. Earlier impression superseded. «continua»
 L8 · S9 verified 5 silent clips × 118 frames. Camera hold f980–988, gesture f989, peak f994. 05 Margen recovers an 8 px strip, not 8 px of clearance. S10 pending owner review.
 L9 · «Igualar las lámparas» / «Cámara fija» / «Usar el recorte y verificarlo con la cámara elegida». 05-margen checked over 57 caption frames: residual hand overlap and accent above plate.
+L10 · «Preparar el piloto de 12 personas». Cartoon 01-escalon vs 05-margen stripped of captions, same acting and fixed camera, 6 per arm, 3 artists and 3 inexperienced each. One anonymous silent excerpt per viewer. Free responses. Candidate ≥4/6 duck first and ≥4/6 surprise, each no worse than control minus one. Pause descriptive only. Owner administers locally.
+L11 · Owner attested 12 distinct individual sessions. resultados.csv frozen before key; evaluar.py joined by codigo. C1 pass per L10. E3 active.
+L12 · E3: 590/590 identical frames, 3 isolated failure checks. S13 awaits owner film decision.
