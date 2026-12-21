@@ -22,8 +22,8 @@ S14 · «Comparar resultados y decidir el cierre de A4». «Entregar láminas an
 T1 S1 · inline · done · freeze and audit, 3c729a6 (+44)
 T2 S2–S4 · art and review · done · revision 02, 5ea839f (+19/−3)
 T3 S5–S6 · art and review · done by owner disposition · V1 below target, identity unassessed; 80 library files checked, c86d9fb
-T4 S7–S8 · art · active · props and sets, commit pending
-T5 S9–S12 · integration · pending · retarget and verify, commit pending
+T4 S7–S8 · art · done · props and sets, 7b39bf8
+T5 S9–S12 · integration · active · retarget and verify, commit pending
 T6 S13–S14 · editor and review · pending · mixed scene and acceptance, commit pending
 
 ## Log
@@ -39,3 +39,4 @@ L9 · «ya estan las repeustas». V1/results/Informe.md: 12 assignments matched 
 L10 · «Las respuestas sobre el estilo» in left_reference; «No hice esa pregunta» for portraits; «Una por vez, del 01 al 05». Identity not assessed. A4 style 3/6 (anime 2, cartoon 1, minimal 0), below 4/6. Both minimal observers mentioned SVG, a format rather than a unique family. Review minimal line art before expansion.
 L11 · «Seguir con los dibujos aprobados». After line review keep revision-02 for S6, no redraw of approved studies. V1 style below threshold, identity not assessed.
 L12 · S7–S8: 6 prop and 9 set copies, 67 files verified, 17 plates reviewed. Native audits matched frozen controls; shot04 animated hands not yet replaced.
+L13 · S9–S12: 18 profile studies, 36 turn studies, 18 final door studies, 12 handoffs. V2 rear cuts remain (99.27 px wrist jump). V3 max 0.035167 px, V4 max 0.169101 px; no unsupported samples. See docs/studio/a4-cast.md.
