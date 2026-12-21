@@ -12,7 +12,7 @@ S6 · «Preparar vistas, manos y mangas intercambiables». «Construir ambos per
 S7 · «Adaptar el paquete, sus agarres y la puerta». «Dibujar los objetos en los tres estilos. Conservar identificadores y puntos de contacto. Separar las superficies que quedan por delante y por detrás de los dedos.»
 S8 · «Adaptar los escenarios sin cambiar a los actores». «Probar la entrada, el pasillo y el taller. Comparar fondos en gris y color a tamaño chico. Comprobar que manos, caras y paquete se lean sin retocar la actuación.»
 S9 · «Probar las nueve combinaciones en ambos perfiles». «Aplicar una misma secuencia de acciones a tres personajes × tres estilos × dos perfiles. Ajustar el alcance a cada anatomía, no copiar coordenadas de muñeca. Mantener los eventos y señalar poses imposibles.»
-S10 · «V2: revisar giros, apoyos y profundidad». «Inspeccionar ambos sentidos cuadro a cuadro, descontando la cámara. Seguir el pie físico, la cadera, los brazos y los rasgos asimétricos. Revisar la espalda por separado.»
+S10 · «V2: revisar giros, apoyos y profundidad». «Inspeccionar ambos sentidos cuadro a cuadro, descontando la cámara. Seguir el pie físico, la cadera, los brazos y los rasgos asimétricos. Revisar la espalda por separado.» «Corregir primero los giros de espalda». «Preparar las vistas intermedias, medir de nuevo los saltos y comparar los clips antes de cerrar.»
 S11 · «V3: comprobar el agarre, la liberación y el saludo». «Comparar con Vela en A3. Medir cada contacto por separado sin relajar la tolerancia. Revisar ambos brazos y la continuidad de la manga; dejar libre la muñeca después de soltar.»
 S12 · «V4: animar la entrega de Pip a Oro en el plano 04». «Comparar paquete liviano y pesado en el mismo instante de entrega y repetir en sentido inverso de pantalla. Confirmar que siempre haya sostén, que no salte la caja y que los dedos rodeen el lado correcto.»
 S13 · «Probar una escena con estilos mezclados». «Cambiar el estilo de un actor y después el del escenario por separado. Deshacer, rehacer, guardar copia, reabrir y exportar sin audio. Comprobar que no cambien el otro actor, sus ajustes ni los contactos.»
@@ -23,8 +23,8 @@ T1 S1 · inline · done · freeze and audit, 3c729a6 (+44)
 T2 S2–S4 · art and review · done · revision 02, 5ea839f (+19/−3)
 T3 S5–S6 · art and review · done by owner disposition · V1 below target, identity unassessed; 80 library files checked, c86d9fb
 T4 S7–S8 · art · done · props and sets, 7b39bf8
-T5 S9–S12 · integration · active · retarget and verify, commit pending
-T6 S13–S14 · editor and review · pending · mixed scene and acceptance, commit pending
+T5 S9–S12 · integration · reopened S10 only · motion studies, 8e09ad7
+T6 S13–S14 · editor and review · active · mixed scene and acceptance, commit pending
 
 ## Log
 L1 · «haz me el plan para la sigueinte fase»
@@ -40,3 +40,6 @@ L10 · «Las respuestas sobre el estilo» in left_reference; «No hice esa pregu
 L11 · «Seguir con los dibujos aprobados». After line review keep revision-02 for S6, no redraw of approved studies. V1 style below threshold, identity not assessed.
 L12 · S7–S8: 6 prop and 9 set copies, 67 files verified, 17 plates reviewed. Native audits matched frozen controls; shot04 animated hands not yet replaced.
 L13 · S9–S12: 18 profile studies, 36 turn studies, 18 final door studies, 12 handoffs. V2 rear cuts remain (99.27 px wrist jump). V3 max 0.035167 px, V4 max 0.169101 px; no unsupported samples. See docs/studio/a4-cast.md.
+L14 · S13 partial: native Pip undo/redo; workshop reversible snapshots only. 288 frames matched, 1,396 contact samples, max 0.169025 px. S14 review/Revision.sha256: 353 entries checked. Await owner decision.
+L15 · «Corregir primero los giros de espalda». «Preparar las vistas intermedias, medir de nuevo los saltos y comparar los clips antes de cerrar.»
+L16 · S10 turn-02/ verified: 8 tests, 18 drawings, common visible maximum 83.295 → 25.020 px, median 3 → 7.071 px. Preserved control and frame 08 transfer.

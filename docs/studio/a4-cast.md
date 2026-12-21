@@ -45,3 +45,7 @@ All clips below are silent, 24 fps. Each local study folder has a README, editab
 - **V2** `turn/Turns-24fps.mp4`: 36 studies, 540 camera-free frames. The loaded pivot holds, not the entire sole. Heel, ankle or toe guides move up to 15.79 px. Missing rear three-quarter drawings leave cuts at 04→05 and 11→12 and up to 99.27 px of wrist travel in one frame. Not a smooth rear turn.
 - **V3** `door/Door-V3-24fps.mp4`: 18 profiles × 164 grip samples at 96 Hz, worst 0.035167 px. Protected local wrist probes at 100/116/136 (0/−3/0) preserve grip. Pip’s minimum sampled face clearance changed from −44.277 to +2.582 px. Oro retains an inner sleeve crease.
 - **V4** `handoff/clips/{cartoon,anime,minimal}-{LR,RL}.mp4`: 12 takes, two weights per clip. At frame 108 the heavy parcel is 33 px lower and Oro leans another 9°. Maximum registration errors in px: Pip 0.169101, Oro side 0.153727, lid 0.131788, table 0. No unsupported samples; largest event step 0.122 px. These checks do not prove continuous finger clearance or perceived weight.
+
+### Rear turn revision 02
+
+Use `turn-02/Rear-turns-before-after-24fps.mp4` and `turn-02/metrics/` for rear turns; `turn/` remains the baseline and front reference. Eighteen rear three-quarter drawings preserve the 15-frame timing and frame 08 transfer. Maximum cuff path step dropped from 99.321 to 24.574 px. Across 296 mutually visible steps the maximum dropped from 83.295 to 25.020 px but the median rose from 3 to 7.071 px. The loaded pivot stayed fixed, not the whole shoe. Silhouette cuts and boot occlusions remain.
