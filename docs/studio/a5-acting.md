@@ -21,3 +21,7 @@ At 24 fps the 206-frame movement score and film shot05 are separate clocks. Brak
 `gaze/` isolates iris arrival (50 → 34); both ramps start at the cut. `pilot-12/resultados/Informe.md` records the moderator’s confirmation of individual responses despite repeated wording. Weight met the target (12/12). Surprise was 0/6 in each version and target recognition 2/6 vs 4/6. Neither version passed both criteria. Median reported onset was 1.5 s in each.
 
 `speech/` restores the original voice placements in six local copies without playback. The six mixes matched sample for sample. The mouth closes at frame 96 for Oro (+10 ms) and 169 for Pip (+11.67 ms). A scaled opening tracks amplitude, not phonemes. Without independent syllable marks, lost syllables and intelligibility remain unassessed.
+
+## M3: isolated layers and combined take
+
+`secondary/` isolates braid, sleeve, pendant, dust and impact on Vela cartoon left. `combined/clips/vela-before-combined-24fps.mp4` compares the same 206 frames with all five layers. All 37 windows remained registered (2,187 samples at 96 Hz, maximum 0.143409 px). Protected wrist and sole regions remained clear at picture frames, not a continuous collision guarantee. Decoded frames and timestamps were checked, not a new audience screening. The weight and gaze comparisons are separate; the surprise result remains negative.
