@@ -21,8 +21,8 @@ S14 · «Comparar resultados y decidir el cierre de A4». «Entregar láminas an
 ## Tasks
 T1 S1 · inline · done · freeze and audit, 3c729a6 (+44)
 T2 S2–S4 · art and review · done · revision 02, 5ea839f (+19/−3)
-T3 S5–S6 · art and review · active · recognition and library, commit pending
-T4 S7–S8 · art · pending · props and sets, commit pending
+T3 S5–S6 · art and review · done by owner disposition · V1 below target, identity unassessed; 80 library files checked, c86d9fb
+T4 S7–S8 · art · active · props and sets, commit pending
 T5 S9–S12 · integration · pending · retarget and verify, commit pending
 T6 S13–S14 · editor and review · pending · mixed scene and acceptance, commit pending
 
@@ -38,3 +38,4 @@ L8 · «Usar los criterios propuestos». Before collection: ≥5/6 on action and
 L9 · «ya estan las repeustas». V1/results/Informe.md: 12 assignments matched in pilot-12/respuestas.csv; action 6/6 for both treatments. Await actual presentation order, style column mapping and portrait selections. Missing data are not misses.
 L10 · «Las respuestas sobre el estilo» in left_reference; «No hice esa pregunta» for portraits; «Una por vez, del 01 al 05». Identity not assessed. A4 style 3/6 (anime 2, cartoon 1, minimal 0), below 4/6. Both minimal observers mentioned SVG, a format rather than a unique family. Review minimal line art before expansion.
 L11 · «Seguir con los dibujos aprobados». After line review keep revision-02 for S6, no redraw of approved studies. V1 style below threshold, identity not assessed.
+L12 · S7–S8: 6 prop and 9 set copies, 67 files verified, 17 plates reviewed. Native audits matched frozen controls; shot04 animated hands not yet replaced.

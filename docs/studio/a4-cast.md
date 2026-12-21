@@ -30,3 +30,10 @@ Inspect `controls/Transfer.png` at 81, 96, 108 and 162. In all three styles the 
 The static pilot used 12 individual sessions, one artist and one non-artist per variant. See `V1/results/Informe.md` and `metrics.json` in the local A4 bundle. Shared support or transfer was recognized in 6/6 per treatment. Style recognition was 3/6 for A4 (cartoon 1/2, anime 2/2, minimal 0/2) versus 1/6 for the paint control, whose line images are identical. SVG alone names a format, not a style. A4 missed the 4/6 target; after reviewing minimal line art the owner retained revision 02. Portrait matching was not asked; identity is unassessed.
 
 `library/{pip,oro}/` contains `Views.png`, `Hands.png`, `Catalog.json` and `Checks.json` per actor. Each style has six neutral views named by screen direction and six `hands/` drawings named by anatomical side and action (hold, receive, release). Wrist pivot: (128,128). Keep the handle between the palm and fingers. The pouch stays on Pip’s anatomical right; Oro’s pocket stays on his left. No requested static views are missing. The 216 cuff fits and 72 sole contacts are static checks, not evidence of animated continuity. Verify the 80 local files from `library/` with `shasum -a 256 -c Library.sha256`.
+
+## Independent props and backgrounds
+
+Use `props/projects/` (six copies) and `sets/projects/` (nine copies) independently. Each has its own `replacements/` in the parent folder. From the local A4 root, verify both with `shasum -a 256 -c Props-Sets.sha256` (67 files).
+
+- `props/plates/Agarre-capasy-dedos.png` shows the approved static palms behind the new handles with fingers in front. The animated shot04 still uses control hands. `props/evidence/checks.json` covers 18 pairs and 8,868 samples: unchanged maxima of 0.031196 px (A3) and 0.166026 px (shot04), not a finger collision test.
+- `sets/plates/` compares the entrance, corridor and workshop at reduced size in grayscale and color. `sets/verification.json` compares nine projects against their controls. Actors, props and timing are unchanged. Selected frames cannot establish continuous readability.
