@@ -20,3 +20,7 @@ Compare one variable per pair. Hold the 1920×1080 raster, 24 fps clock, action,
 Use the cartoon transfer at local f112 as a negative control. In `criteria/`, compare decoded upper 80% RGB pixels (exclude subtitles) against the reference and its horizontal reflection. Require exact original only for the intact control and exact reflection only for the deliberately reversed copy. This catches a whole-frame side swap, not arbitrary eye-line errors.
 
 Owner reviews gray then color stills and subsequently silent 1× excerpts; half speed is diagnostic only. Check global f959/960 and f994 for the handoff to Pip's reaction. Test the same acting with framing, contrast and lighting separately. Do not infer audience attention from image brightness. C1 needs agreed thresholds, anonymous independent first responses and balanced presentation before collection; absent evidence stays unevaluated. E3 checks export fidelity separately.
+
+## Cartoon still decision
+
+The owner selected **05 · Luz** from `pilot/revision/{Gris,Color}.png`: approved Pip acting with lamps at 42% in shot 05. Shot 04 stays unchanged in the study. Check the lighting step at the cut in motion. Two sampled captions were clear; this is not clearance of all seven captions or evidence of audience attention.

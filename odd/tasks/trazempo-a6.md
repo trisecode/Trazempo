@@ -19,8 +19,8 @@ S13 · «Decidir si renderizamos el minuto completo». «Pedir autorización esp
 S14 · «Entregar comparativas y decidir el cierre de A6». «Reunir láminas, clips, copias editables y resultados C1 y E3 por estilo. Separar aprobación artística, percepción del público y fidelidad técnica. Esperar tu decisión sin iniciar A7.»
 
 ## Tasks
-T1 S1–S3 · controls and map · active · commit pending
-T2 S4–S5 · stills and owner review · pending · commit pending
+T1 S1–S3 · controls and map · done · 1e68d62
+T2 S4–S5 · stills and owner review · S4 verified (5 tests, 6 graphs), S5 approved · commit pending
 T3 S6–S8 · continuity, light and captions · pending · commit pending
 T4 S9–S10 · clips and owner review · pending · commit pending
 T5 S11–S12 · audience and export checks · pending · commit pending
@@ -30,3 +30,4 @@ T6 S13–S14 · separate film decision and closure · pending · commit pending
 L1 · «hazme el plan para las sigueinte fase»
 L2 · trazempo-a6 v2: {"op":"run","mode":"all","item":"controls"}
 L3 · S1 verified 448 A4 and 298 A5 entries, 46 picture copies, 20 native graphs and 50 control hashes. v0.13 sequences are authoritative. A5 surprise-02 is separate; its before is not film shot05.
+L4 · «05 · Luz (recomendada)». Cartoon stills only. Check light continuity at f959/960.
