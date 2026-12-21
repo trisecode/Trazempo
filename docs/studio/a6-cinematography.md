@@ -40,3 +40,7 @@ The owner selected `motion/resultados/clips/05-margen/05-margen.mp4`: matched wo
 C1 (12 distinct individual sessions, owner-attested): duck first 6/6 in both arms; surprise control 4/6, candidate 6/6. Candidate meets the agreed ≥4/6 per criterion and ≥control−1. Scores frozen before key (`pilot-12/{resultados.csv,evaluar.py,Informe.md}`). Single cartoon fragment; not a whole-film claim.
 
 E3: 590/590 frames identical across native preview, lossless PNG and decoded MP4 in five clips; exact 24 fps PTS, intact first/last frames and cut f959→960; Oro caption [1008,1065) preserved; zero audio tracks. Isolated failure checks: SIGKILL leaves no destination, occupied destination refuses without touching the previous file, corrupt graph rejected before FFmpeg. GUI cancel button and real-time playback not tested (`export/README.md`).
+
+## Full cartoon minute (S13)
+
+Owner authorized cartoon only. `film/resultado/Trazempo-A6-cartoon.mp4`: 1440 frames, 24 fps, silent, SHA-256 `44bdf1edfa67c2d1d19cf0133c6795458073a62411ad3ca3994990bf70b6fb87`. Shots 01/02/03/06 untouched; 04 matched lamps; 05 equals 05-margen (118/118 RGB match). All PNGs equal native RGB; MP4 equals its yuv420p conversion frame by frame (codec limit documented). Cuts, seven captions and four contact files preserved. Anime/minimal full renders not authorized.

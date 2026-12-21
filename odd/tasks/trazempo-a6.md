@@ -39,3 +39,4 @@ L9 · «Igualar las lámparas» / «Cámara fija» / «Usar el recorte y verific
 L10 · «Preparar el piloto de 12 personas». Cartoon 01-escalon vs 05-margen stripped of captions, same acting and fixed camera, 6 per arm, 3 artists and 3 inexperienced each. One anonymous silent excerpt per viewer. Free responses. Candidate ≥4/6 duck first and ≥4/6 surprise, each no worse than control minus one. Pause descriptive only. Owner administers locally.
 L11 · Owner attested 12 distinct individual sessions. resultados.csv frozen before key; evaluar.py joined by codigo. C1 pass per L10. E3 active.
 L12 · E3: 590/590 identical frames, 3 isolated failure checks. S13 awaits owner film decision.
+L13 · «Solo cartoon con los cambios aprobados». Commands approved; 1440/1440 verified. S14 index pending.
