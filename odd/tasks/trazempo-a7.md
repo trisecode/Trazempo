@@ -19,8 +19,8 @@ S13 · «Decidir el cierre de A7 y la puerta a v0.14». «Cerrar solo con tu apr
 
 ## Tasks
 T1 S1–S2 · inventory and independent T7 · done · commit pending
-T2 S3–S5 · compatibility, editor and export · active E1 · commit pending
-T3 S6–S8 · performance, artist workflow and cost · pending · commit pending
+T2 S3–S5 · compatibility, editor and export · E1/E2/E3 passed · commit pending
+T3 S6–S8 · performance, artist workflow and cost · active E4 · commit pending
 T4 S9–S10 · signed art review and limits · pending · commit pending
 T5 S11–S12 · integral report and owner review · pending · commit pending
 T6 S13 · closure decision · pending · commit pending
@@ -29,3 +29,4 @@ T6 S13 · closure decision · pending · commit pending
 L1 · «hazme el plan para la sigueinte fase»
 L2 · trazempo-a7 v2: {"op":"run","mode":"all","item":"inventory"}
 L3 · S1: 12 manifests 3707 entries, FROZEN 433 (root-relative paths). S2 T7 approved 8/8 cases both commits; parent supplemented v013 271/271 incl 177 WAV. t7/README.md + logs archived.
+L4 · E1 approved (legacy 1008 frames, limits exact). E2 approved backend (114 IDs, 8/8 export, landmark conflict). E3 revalidated 2030 frames + 3 failure checks.
