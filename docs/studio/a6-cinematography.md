@@ -23,4 +23,10 @@ Owner reviews gray then color stills and subsequently silent 1× excerpts; half 
 
 ## Cartoon still decision
 
-The owner selected **05 · Luz** from `pilot/revision/{Gris,Color}.png`: approved Pip acting with lamps at 42% in shot 05. Shot 04 stays unchanged in the study. Check the lighting step at the cut in motion. Two sampled captions were clear; this is not clearance of all seven captions or evidence of audience attention.
+The owner selected **05 · Luz** from `pilot/revision/{Gris,Color}.png`: approved Pip acting with lamps at 42% in shot 05. Shot 04 stays unchanged in the study. Check the lighting step at the cut in motion. Two sampled captions were initially judged clear; the S8 crop below supersedes that assessment; this is not clearance of all seven captions or evidence of audience attention.
+
+## Continuity, lighting and subtitle audit
+
+The 15 original cut pairs preserve screen sides. The parcel drops 66 screen pixels at f671→672. In cartoon the approved shot 05 light introduces a local right lamp jump of −30.037 Y′ at f959→960. The separate matched shot 04 candidate reduces it to −0.001; Pip’s adjacent halo goes from −14.992 to +0.011. This is a regional measurement, not a motion approval. See `continuity/` and `lighting/` (18 pairs, 14 plates).
+
+`captions/check.py` verified the seven caption groups in each style against the frozen graphs, including timing, text and plate bounds. The groups switch via hold keys rather than gradual fades. Plates have 20 px bottom clearance. The 63 first/middle/last samples show light text on dark backing without obvious face or duck overlap. These samples do not certify continuous clearance. `captions/Mano-1020.png` shows the backing covering the bottom edge of Pip’s hand in the approved cartoon shot. Preserve the cue; compare a clearance adjustment in a separate copy before accepting motion.
