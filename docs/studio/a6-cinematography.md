@@ -1,5 +1,7 @@
 # A6 · Cinematography review
 
+**Closed with documented limits.** Owner approved the cartoon minute and chose closure. Residual Oro caption overlap and accent outside the backing remain; MP4 is yuv420p (lossless PNGs preserve RGB); anime/minimal full renders and whole-film audience evaluation were not performed. A7 has not started. Index: `review/README.md`, 343 entries, manifest `c30605c653d01de2a336bc04a0ac448e235590d1aefd87cf89e75668665f617d`.
+
 Local evidence: `exports/trazempo-a6.pP67tDe3/controls/` (50 verified entries), `map/Mapa.png` and `map/mapa.json`. The three v0.13 sequences are the reference. The approved A5 cartoon reaction is separate: its comparison starts with advanced gaze, not the film take.
 
 ## Review criteria before changing the staging
