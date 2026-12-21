@@ -22,9 +22,9 @@ S14 · «Comparar resultados y decidir el cierre de A5». «Entregar clips silen
 T1 S1 · worker · done · controls, cc7cf5f
 T2 S2–S4 · acting pilot and owner review · done · 1d76498
 T3 S5–S7 · movement studies · done · 738a899
-T4 S8–S10 · gaze, blind trial and dialogue · S8 expressive revision ready for review, original surprise failed · 5e70d72
+T4 S8–S10 · gaze, blind trial and dialogue · S8 expressive revision approved d1eb61e, original surprise failed · 5e70d72
 T5 S11–S12 · secondary and combined motion · done · f538374
-T6 S13–S14 · editor and owner review · active · commit pending
+T6 S13–S14 · editor and owner review · accepted with limits · closing commit
 
 ## Log
 L1 · «haz me el plan para la sigueinte fase»
@@ -42,3 +42,4 @@ L12 · S11–12: 8 isolated and 9 combined tests passed. Vela cartoon left 206 f
 L13 · E2: 206 Vela + 8 fixture frames matched reopened edits. Removed landmark preserved correction, not stale undo history. S14: 280 manifest entries verified. Await owner decision.
 L14 · «Corregir la sorpresa y revisar el video». «Preparar una comparación antes/después de Pip sin cambiar los tiempos. No repetir el piloto ni cerrar A5 todavía.»
 L15 · surprise-02/ reviewed f34 and f47. 5 tests passed. Only f29–46 differ; no new perception test. Await artistic review.
+L16 · «esta muy bien». «Sí, cerrar A5 con los límites documentados». Pip revision 02 approved artistically. No repeat pilot or A6.

@@ -1,5 +1,7 @@
 # A5 · Movement and acting
 
+**Closed with documented limits.** The owner approved Pip’s cartoon reaction revision 02 without repeating the pilot. Surprise recognition for the revision and phonetic intelligibility remain untested. A6 has not started. See `review/README.md` and `review/SHA256SUMS` in the local bundle.
+
 ## Frozen controls
 
 Use `exports/trazempo-a5.f7ZxURde/controls/` read-only. Run `shasum -a 256 -c SHA256SUMS` in that folder. Its README and `evidence.json` record the 193 sources, 58 native graph validations and contact windows. A4 revision 02 rear turns, final door and handoff studies are controls, not new acting.
@@ -26,6 +28,10 @@ At 24 fps the 206-frame movement score and film shot05 are separate clocks. Brak
 
 `secondary/` isolates braid, sleeve, pendant, dust and impact on Vela cartoon left. `combined/clips/vela-before-combined-24fps.mp4` compares the same 206 frames with all five layers. All 37 windows remained registered (2,187 samples at 96 Hz, maximum 0.143409 px). Protected wrist and sole regions remained clear at picture frames, not a continuous collision guarantee. Decoded frames and timestamps were checked, not a new audience screening. The weight and gaze comparisons are separate; the surprise result remains negative.
 
-## Pip reaction revision 02 (pending artistic review)
+## Pip reaction revision 02 (artistically approved)
 
 `surprise-02/Plano-05-Pip-Antes-Despues-24fps.mp4` compares the cartoon early gaze against a raised brow, widened eye, silent gasp and recoil. Only frames 29–46 differ, peaking at 34. The remaining 222 frame pairs match. The earlier pilot did not test this version.
+
+## Editor acceptance
+
+With Original active, the native lossless export matched the reopened edit in all 206 Vela frames and eight auxiliary frames. Facing, dialogue bake and linked sleeve were tested together in the auxiliary scene, not a single film take. Removing a landmark preserved the correction but not the old undo history. See `editor/README.md`.
