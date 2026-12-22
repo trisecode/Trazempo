@@ -23,6 +23,8 @@ pub(crate) struct Playback {
     frames: Option<Frames>,
     fps: u32,
     end: u64,
+    // Start of each uninterrupted source/composition span; empty for audible mixes.
+    fallback_starts: Vec<u64>,
     displayed: u64,
     cursor: u64,
     finished: bool,
@@ -47,13 +49,25 @@ impl Playback {
         })
     }
 
+    #[cfg(test)]
+    #[allow(dead_code)] // The headless integration target scripts queue arrivals.
+    pub(crate) fn control_pictures(
+        &mut self,
+        limit: usize,
+    ) -> std::sync::mpsc::SyncSender<(u64, Result<Vec<u8>, String>)> {
+        let (frames, ready, _) = Frames::controlled_queue(limit);
+        self.frames = Some(frames);
+        ready
+    }
+
     fn open(
         root: &Path,
         sequence: &Sequence,
         global: u64,
         create: impl FnOnce(&SequenceMix) -> Result<AudioTransport, AudioError>,
     ) -> RenderResult<Self> {
-        let end = sequence.clock().frame_count();
+        let clock = sequence.clock();
+        let end = clock.frame_count();
         if global >= end {
             return Err("frame outside sequence".into());
         }
@@ -61,6 +75,18 @@ impl Playback {
         let cursor = sample_boundary(global, fps);
         super::preview::preflight(sequence, false, || Ok(()))?;
         let mix = sequence.audio_mix(root)?;
+        let mut fallback_starts = Vec::new();
+        // Match the transport's whole-mix silence policy, not the current shot.
+        if mix.stats().peak == 0.0 {
+            for (index, shot) in sequence.shots().iter().enumerate() {
+                let start = clock.shot_start(index).expect("indexed shot");
+                fallback_starts.push(start);
+                if let Some(transition) = shot.transition() {
+                    // Overlaps cannot intersect, so these boundaries stay sorted.
+                    fallback_starts.push(start + u64::from(transition.frames));
+                }
+            }
+        }
         let mut frames = if global + 1 < end {
             Some(Frames::spawn(sequence, global + 1, end)?)
         } else {
@@ -77,6 +103,7 @@ impl Playback {
             frames,
             fps,
             end,
+            fallback_starts,
             displayed: global,
             cursor,
             finished: false,
@@ -103,7 +130,11 @@ impl Playback {
             let Some(frames) = &mut self.frames else {
                 return self.stop("sequence render worker unavailable".into());
             };
-            match frames.take(target) {
+            let spans = self.fallback_starts.partition_point(|&start| start <= target);
+            let earliest = self.fallback_starts[..spans]
+                .last()
+                .map_or(target, |&start| start.max(self.displayed + 1));
+            match frames.take(target, earliest) {
                 Ok(Some(picture)) => {
                     self.displayed = picture.0;
                     result = Some(picture);
@@ -113,6 +144,9 @@ impl Playback {
             }
         }
         self.finished = position.state == State::Completed && self.displayed == self.end - 1;
+        if self.finished {
+            self.frames = None;
+        }
         Ok(result)
     }
 

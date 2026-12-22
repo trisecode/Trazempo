@@ -240,6 +240,51 @@ fn silent_mix_advances_without_opening_audio_output() {
 }
 
 #[test]
+fn silent_lag_advances_only_within_the_due_source_span_and_closes_at_eof() {
+    let project = Fixture::new(24);
+    let sequence = Sequence::open(&project.0).unwrap();
+    let epoch = Instant::now();
+    let clock = Rc::new(Cell::new(epoch));
+    let tick = Rc::clone(&clock);
+    let mut play = Playback::start_with_output(&project.0, &sequence, 0, move || tick.get(), |_| {
+        panic!("silent sequence opened an audio output")
+    }).unwrap();
+    let ready = play.control_pictures(2);
+    let picture = |frame| (frame, preview::render(&sequence, frame).unwrap());
+    let complete = |frame| ready.send((frame, Ok(picture(frame).1))).unwrap();
+    let advance = |frame: u64| {
+        clock.set(epoch + Duration::from_nanos((frame * 1_000_000_000).div_ceil(24)));
+    };
+
+    complete(1);
+    advance(3); // The cut at 2 has passed; 1 belongs to the outgoing shot.
+    assert_eq!(play.poll().unwrap(), None);
+    complete(2);
+    assert_eq!(play.poll().unwrap(), Some(picture(2)));
+    assert_eq!(play.cursor(), 6000); // Clock is at 3; picture and index are both 2.
+    assert_eq!(play.poll().unwrap(), None);
+
+    complete(3);
+    advance(4); // Don't advance using a single-source frame during the blend.
+    assert_eq!(play.poll().unwrap(), None);
+    complete(4);
+    complete(5);
+    advance(6);
+    assert_eq!(play.poll().unwrap(), Some(picture(5)));
+
+    complete(6);
+    advance(8); // EOF is exclusive. Never substitute the last blend for 7.
+    assert_eq!(play.poll().unwrap(), None);
+    assert!(!play.finished());
+    complete(7);
+    assert_eq!(play.poll().unwrap(), Some(picture(7)));
+    assert_eq!(play.cursor(), 16_000);
+    assert!(play.finished());
+    assert_eq!(play.poll().unwrap(), None);
+    assert!(ready.send((8, Ok(Vec::new()))).is_err());
+}
+
+#[test]
 fn fractional_start_and_drop_preserve_the_device_sample_grid() {
     let project = Fixture::new(29);
     project.write_cut_audio();

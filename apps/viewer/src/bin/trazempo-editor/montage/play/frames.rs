@@ -114,16 +114,17 @@ impl Frames {
         Ok(())
     }
 
-    /// Never block or return a stale picture on a miss. A late UI turn may
-    /// jump ahead; discard expired work and tell the worker where to catch up.
-    pub(super) fn take(&mut self, target: u64) -> RenderResult<Option<Picture>> {
+    /// Never block. Request the exact target, but allow the newest completed
+    /// picture in `earliest..=target` if the worker has not reached it yet.
+    pub(super) fn take(&mut self, target: u64, earliest: u64) -> RenderResult<Option<Picture>> {
         self.wanted.store(target, Relaxed);
+        let mut latest = None;
         loop {
             let (frame, pixels) = match self.pending.take() {
                 Some(ready) => ready,
                 None => match self.queues().ready.try_recv() {
                     Ok(ready) => ready,
-                    Err(TryRecvError::Empty) => return Ok(None),
+                    Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => {
                         return Err("sequence render worker stopped".into());
                     }
@@ -131,16 +132,48 @@ impl Frames {
             };
             if frame > target {
                 self.pending = Some((frame, pixels));
-                return Ok(None);
+                break;
             }
             let pixels = pixels?;
-            if frame == target {
-                let _ = self.queues().credit.try_send(());
-                return Ok(Some((frame, pixels)));
+            if frame < earliest {
+                self.discard(pixels);
+            } else {
+                // A fallback still owns its credit while we look for a newer
+                // picture, just like a future picture held in `pending`.
+                if let Some((_, older)) = latest.replace((frame, pixels)) {
+                    self.discard(older);
+                }
+                if frame == target {
+                    break;
+                }
             }
-            drop(pixels);
-            let _ = self.queues().credit.try_send(());
         }
+        if latest.is_some() {
+            self.return_credit();
+        }
+        Ok(latest)
+    }
+
+    fn discard(&self, pixels: Vec<u8>) {
+        drop(pixels);
+        self.return_credit();
+    }
+
+    fn return_credit(&self) {
+        let _ = self.queues().credit.try_send(());
+    }
+
+    #[cfg(test)]
+    pub(super) fn controlled_queue(limit: usize) -> (Self, SyncSender<Ready>, Receiver<()>) {
+        let (send, ready) = mpsc::sync_channel(limit);
+        let (credit, returned) = mpsc::sync_channel(limit);
+        let frames = Self {
+            queues: Some(Queues { ready, credit }),
+            worker: None,
+            wanted: Arc::new(AtomicU64::new(0)),
+            pending: None,
+        };
+        (frames, send, returned)
     }
 
     fn queues(&self) -> &Queues {
@@ -165,6 +198,69 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    fn newest_due_picture_advances_on_a_miss_without_consuming_future_work() {
+        let (mut frames, ready, returned) = Frames::controlled_queue(3);
+        for frame in [5, 7, 9] {
+            ready.send((frame, Ok(vec![frame as u8]))).unwrap();
+        }
+        assert_eq!(frames.take(8, 4).unwrap(), Some((7, vec![7])));
+        assert_eq!(returned.try_iter().count(), 2);
+        assert_eq!(frames.take(8, 8).unwrap(), None);
+        assert_eq!(returned.try_iter().count(), 0);
+        assert_eq!(frames.take(9, 8).unwrap(), Some((9, vec![9])));
+        assert_eq!(returned.try_iter().count(), 1);
+        ready.send((10, Ok(vec![10]))).unwrap();
+        assert_eq!(frames.take(12, 10).unwrap(), Some((10, vec![10])));
+        assert_eq!(returned.try_iter().count(), 1);
+        assert_eq!(frames.take(12, 11).unwrap(), None);
+    }
+
+    #[test]
+    fn fallback_stops_at_a_source_boundary_and_exact_only_stays_exact() {
+        let (mut frames, ready, returned) = Frames::controlled_queue(3);
+        ready.send((7, Ok(vec![7]))).unwrap();
+        assert_eq!(frames.take(9, 8).unwrap(), None);
+        assert_eq!(returned.try_iter().count(), 1);
+        ready.send((8, Ok(vec![8]))).unwrap();
+        assert_eq!(frames.take(9, 9).unwrap(), None);
+        ready.send((9, Ok(vec![9]))).unwrap();
+        ready.send((10, Ok(vec![10]))).unwrap();
+        assert_eq!(frames.take(10, 8).unwrap(), Some((10, vec![10])));
+        assert_eq!(returned.try_iter().count(), 3);
+    }
+
+    #[test]
+    fn due_failure_is_not_hidden_and_future_failure_stays_pending() {
+        let (mut frames, ready, _returned) = Frames::controlled_queue(2);
+        ready.send((4, Ok(vec![4]))).unwrap();
+        ready.send((6, Err("cannot render sequence frame 6".into()))).unwrap();
+        drop(ready);
+        assert_eq!(frames.take(4, 4).unwrap(), Some((4, vec![4])));
+        assert_eq!(frames.take(5, 5).unwrap(), None);
+        assert_eq!(
+            frames.take(7, 7).unwrap_err().to_string(),
+            "cannot render sequence frame 6"
+        );
+
+        let (mut frames, ready, _returned) = Frames::controlled_queue(2);
+        ready.send((4, Ok(vec![4]))).unwrap();
+        ready.send((5, Err("cannot render sequence frame 5".into()))).unwrap();
+        drop(ready);
+        assert_eq!(
+            frames.take(5, 4).unwrap_err().to_string(),
+            "cannot render sequence frame 5"
+        );
+
+        let (mut frames, ready, _returned) = Frames::controlled_queue(1);
+        ready.send((4, Ok(vec![4]))).unwrap();
+        drop(ready);
+        assert_eq!(
+            frames.take(5, 4).unwrap_err().to_string(),
+            "sequence render worker stopped"
+        );
+    }
+
+    #[test]
     fn cuts_have_half_a_second_of_runway_at_1080p24() {
         let limit = cut_limit(1920, 1080);
         assert_eq!(limit, 12);
@@ -179,7 +275,7 @@ mod tests {
         })
         .unwrap();
         queue.prime().unwrap();
-        assert_eq!(queue.take(660).unwrap(), Some((660, vec![])));
+        assert_eq!(queue.take(660, 660).unwrap(), Some((660, vec![])));
         for frame in 660..=672 {
             assert_eq!(
                 received.recv_timeout(Duration::from_secs(3)).unwrap(),
@@ -209,7 +305,7 @@ mod tests {
                 index
             );
         }
-        assert_eq!(frames.take(1).unwrap(), Some((1, vec![1])));
+        assert_eq!(frames.take(1, 1).unwrap(), Some((1, vec![1])));
         assert_eq!(observed.recv_timeout(Duration::from_secs(3)).unwrap(), 7);
         drop(frames);
         assert_eq!(observed.try_recv(), Err(TryRecvError::Disconnected));
