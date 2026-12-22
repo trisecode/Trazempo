@@ -11,8 +11,8 @@ S5 «Validar el flujo con un artista y decidir el cierre» — «Sin scripts ni 
 
 ## Tasks
 T1 S1 · worker · done · commit abea24a
-T2 S2 · editor · running · commit —
-T3 S3 · editor · pending · commit —
+T2 S2 · editor · done · commits e323750 + b37468f (native swap verified; independent help byte comparison and parent tests passed)
+T3 S3 · editor · running · commit —
 T4 S4 · integration · pending · commit —
 T5 S5 · artist · pending · commit —
 
