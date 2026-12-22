@@ -34,3 +34,4 @@ L6 · Independent P1 completed partially: six steps by native buttons, no lost w
 L5 · E4 partial: 34 evidence hashes verified; 34560 evaluations and 2016 sampled renders. Full minimal pilot hit 240 s limit. No approved budget; spikes not causally isolated. No performance pass. Owner requested independent execution of Tarea.md; agent times do not represent human authoring.
 L4 · E1 approved (legacy 1008 frames, limits exact). E2 approved backend (114 IDs, 8/8 export, landmark conflict). E3 revalidated 2030 frames + 3 failure checks.
 L8 · Form trazempo-a7-decisions: «Sí, confirmo el alcance artístico documentado»; «Aceptar todos como deuda explícita, manteniendo E4/P1/S8 parciales»; date «2026-12-21». No historical dates supplied. Closure not authorized.
+L9 · «Aprobar el informe y cerrar A7 con deuda». T5 accepted; T6 closed. T3 incomplete coverage retained as debt, not a pass. v0.14 not started.
