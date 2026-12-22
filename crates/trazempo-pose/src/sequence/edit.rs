@@ -71,6 +71,34 @@ impl SequenceEditor {
         self.commit(next)
     }
 
+    /// Adopt a project path relative to the sequence root, as in the manifest.
+    /// Keep the shot's ID, order, trim and transition. Run the client's extra
+    /// source checks (if any) only after validating the reference and before
+    /// touching history. Return false for an unchanged reference.
+    pub fn replace_source(
+        &mut self,
+        index: usize,
+        project: &str,
+        check: impl FnOnce(&Path) -> Result<(), SequenceError>,
+    ) -> Result<bool, SequenceError> {
+        let shot = self.shot(index)?;
+        let (project_dir, source_frames) = self.sequence.validate_source(
+            &self.root,
+            shot.id(),
+            project,
+            (shot.in_frame, shot.out_frame),
+        )?;
+        if shot.project_dir == project_dir {
+            return Ok(false);
+        }
+        check(&project_dir)?;
+        let mut next = self.sequence.clone();
+        next.shots[index].project_dir = project_dir;
+        next.shots[index].source_frames = source_frames;
+        self.commit(next)?;
+        Ok(true)
+    }
+
     /// Set the incoming overlap, or use `None` for a hard cut.
     pub fn set_transition(
         &mut self,

@@ -161,9 +161,15 @@ Click **Apply and Preview** to update the paused canvas; **Cancel** leaves it un
 
 ### Swap a hand drawing
 
-Open the shot project identified by the montage. Pause in **Edited** and select the hand’s path layer, not the wrist group. In **Character**, click **Swap Hand Drawing…**. The dialog names the exact layer. Enter the first local frame and the exclusive end frame, then paste a node-local JSON path command array (the `commands` array from a graph path). For Vela’s cartoon fist, the dialog supplies a **Rounded Grip** drawing you can apply as-is.
+In the montage’s **Timeline**, select the shot and click **Shot Inspector → Open Shot**. Pause in **Edited** and select the hand’s path layer, not the wrist group. In **Character**, click **Swap Hand Drawing…**. The dialog names the exact layer. Enter the first local frame and the exclusive end frame, then paste a node-local JSON path command array (the `commands` array from a graph path). For Vela’s cartoon fist, the dialog supplies a **Rounded Grip** drawing you can apply as-is.
 
 Each path layer has one replacement interval. Applying again replaces that interval and drawing. This changes the path geometry, not the wrist motion, opacity, paint, or shared character. Use **Compare** or **Undo / Redo**; **Save Copy** retains the edited drawing and history without redirecting the montage. Shot preview and export use the same drawing at the same local frames. See the [A6 comparison](../../docs/studio/v014-hand-swap.md).
+
+### Use a saved shot in the montage
+
+Open the folder containing `sequence.json` with `trazempo-editor`. Select the shot in **Timeline** and check the active **Source** in **Shot Inspector**. **Open Shot** opens that source in a separate editor while the montage stays open. After saving a shot copy, return to the montage, paste its saved folder path (or type the path relative to the montage folder), and click **Replace Source**. The new source must be inside the montage folder, match its canvas and frame rate, and cover the existing trim. Invalid paths, linked projects, and incompatible sources are refused without changing the reference or history.
+
+Montage **Undo / Redo** switches the reference without moving the playhead or changing the shot’s trim. Montage **Save Copy** keeps whichever source is currently selected for that shot in the new montage; it does not change the opened montage on disk. Reopen the reported montage folder and check **Source**. The new window starts with fresh montage history. See the [verified A6 workflow](../../docs/studio/v014-montage.md).
 
 ### Edit manual keys
 

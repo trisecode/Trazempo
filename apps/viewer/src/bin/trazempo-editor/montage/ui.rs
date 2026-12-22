@@ -10,6 +10,7 @@ mod timeline;
 #[path = "ui/transport.rs"]
 mod transport;
 
+use super::preview;
 use controller::{Controller, Edit};
 use native::*;
 use objc2::{
@@ -45,6 +46,8 @@ const REDO: isize = 10;
 const SAVE: isize = 11;
 const PLAY: isize = 12;
 const MOVIE: isize = 13;
+const OPEN_SHOT: isize = 14;
+const REPLACE_SOURCE: isize = 15;
 const SELECT_SHOT: isize = 100;
 const TRANSITIONS: [&str; 3] = ["Cut", "Fade to Black", "Dissolve"];
 
@@ -76,6 +79,10 @@ struct Controls {
     duration_label: Retained<NSTextField>,
     duration: Retained<NSTextField>,
     apply_transition: Retained<NSControl>,
+    source: Retained<NSTextField>,
+    replacement: Retained<NSTextField>,
+    open_shot: Retained<NSControl>,
+    replace_source: Retained<NSControl>,
     status: Retained<NSTextField>,
     timeline_title: Retained<NSTextField>,
     seek: Retained<NSTextField>,
@@ -214,6 +221,10 @@ impl SequenceView {
         ui.duration_label.setFrame(rect(x + 186., 329., 110., 16.));
         ui.duration.setFrame(rect(x + 186., 344., 106., 23.));
         ui.apply_transition.setFrame(rect(x - 2., 376., 157., 30.));
+        ui.source.setFrame(rect(x, 421., 296., 20.));
+        ui.replacement.setFrame(rect(x, 447., 292., 23.));
+        ui.open_shot.setFrame(rect(x - 2., 478., 108., 30.));
+        ui.replace_source.setFrame(rect(x + 116., 478., 147., 30.));
 
         ui.status.setFrame(rect(18., h - 29., w - 38., 20.));
         ui.timeline_title
@@ -265,6 +276,10 @@ impl SequenceView {
                     shot.id()
                 ),
             );
+            let path = shot.project_dir();
+            let relative = path.strip_prefix(session.root()).unwrap_or(path);
+            text(&ui.source, &format!("Source: {}", relative.display()));
+            text(&ui.replacement, "");
             text(&ui.trim_in, &shot.in_frame().to_string());
             text(&ui.trim_out, &shot.out_frame().to_string());
             let (kind, frames) = shot.transition().map_or((0, 3), |t| {
@@ -371,6 +386,21 @@ impl SequenceView {
             );
             return Ok(());
         }
+        if command == OPEN_SHOT {
+            let source = session.sequence().shots()[session.selected].project_dir();
+            preview::open_source(source)
+                .map_err(|error| format!("Could not open the shot: {error}"))?;
+            let mut child = std::env::current_exe()
+                .and_then(|exe| std::process::Command::new(exe).arg(source).spawn())
+                .map_err(|error| format!("Could not open the shot editor: {error}"))?;
+            // The graph editor owns its own AppKit event loop. Reap it without
+            // blocking the montage or coupling either window's lifetime.
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            ui.feedback("Opened the source in a separate shot editor.", false);
+            return Ok(());
+        }
         let seek = || navigation::frame::<u64>(&field_value(&ui.seek), "Global frame");
         let trim = || -> Result<_, String> {
             Ok(Edit::Trim(
@@ -388,7 +418,7 @@ impl SequenceView {
             Ok::<_, String>(Edit::Transition(Some(Transition { kind, frames })))
         };
         let commit_fields = || {
-            if [&ui.seek, &ui.trim_in, &ui.trim_out, &ui.duration]
+            if [&ui.seek, &ui.trim_in, &ui.trim_out, &ui.duration, &ui.replacement]
                 .iter()
                 .any(|field| field.currentEditor().is_some())
             {
@@ -420,6 +450,10 @@ impl SequenceView {
             }
             TRIM => (trim()?, "Trim applied."),
             TRANSITION => (transition()?, "Transition applied."),
+            REPLACE_SOURCE => (
+                Edit::ReplaceSource(field_value(&ui.replacement)),
+                "Source replaced. Save Copy to keep this montage change.",
+            ),
             LEFT => (Edit::Move(-1), "Shot moved earlier."),
             RIGHT => (Edit::Move(1), "Shot moved later."),
             UNDO => (Edit::Undo, "Edit undone."),
@@ -442,6 +476,7 @@ impl SequenceView {
             let message = match command {
                 UNDO => "Nothing to undo.",
                 REDO => "Nothing to redo.",
+                REPLACE_SOURCE => "The selected shot already uses this source.",
                 _ => "Shot is already at the end of the timeline in that direction.",
             };
             ui.feedback(message, false);
@@ -464,6 +499,12 @@ impl Controls {
             MUTED,
         );
         saved.setSelectable(true);
+        let replacement = field(
+            root,
+            "Replacement source folder inside the montage",
+            REPLACE_SOURCE,
+        );
+        replacement.setPlaceholderString(Some(ns_string!("Paste the saved shot folder path")));
         Ok(Self {
             title: label(root, "Sequence Editor", 17., TEXT),
             project: label(root, &name, 12., MUTED),
@@ -531,6 +572,16 @@ impl Controls {
                 "Apply Transition",
                 "Apply the incoming transition",
                 TRANSITION,
+            ),
+            source: label(root, "", 12., MUTED),
+            replacement,
+            open_shot: button(root, root, "Open Shot", "Open the selected source shot", OPEN_SHOT),
+            replace_source: button(
+                root,
+                root,
+                "Replace Source",
+                "Replace the selected shot source",
+                REPLACE_SOURCE,
             ),
             status: label(
                 root,

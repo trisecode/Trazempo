@@ -163,7 +163,11 @@ impl Sequence {
         }
 
         let mut ids = HashSet::with_capacity(shots.len());
-        let mut validated = Vec::with_capacity(shots.len());
+        let mut sequence = Self {
+            canvas,
+            fps,
+            shots: Vec::with_capacity(shots.len()),
+        };
         for Object(shot) in &shots {
             let id = &shot.id;
             if !(1..=64).contains(&id.len())
@@ -176,23 +180,10 @@ impl Sequence {
             if !ids.insert(id) {
                 return Err(SequenceError::Invalid(format!("duplicate shot ID {id:?}")));
             }
-            validate_transition(id, validated.is_empty(), shot.transition)?;
-            let project_dir = resolve_project(root, shot)?;
-            let graph = Graph::load(&project_dir).map_err(|source| SequenceError::Graph {
-                project: project_dir.clone(),
-                source,
-            })?;
-            if graph.canvas() != canvas {
-                return Err(SequenceError::Invalid(format!(
-                    "shot {id:?}: canvas mismatch"
-                )));
-            }
-            if graph.fps() != fps {
-                return Err(SequenceError::Invalid(format!("shot {id:?}: fps mismatch")));
-            }
-            let source_frames = source_frame_count(&graph);
-            validate_trim(id, shot.in_frame, shot.out_frame, source_frames)?;
-            validated.push(Shot {
+            validate_transition(id, sequence.shots.is_empty(), shot.transition)?;
+            let (project_dir, source_frames) =
+                sequence.validate_source(root, id, &shot.project, (shot.in_frame, shot.out_frame))?;
+            sequence.shots.push(Shot {
                 id: id.clone(),
                 project_dir,
                 source_frames,
@@ -201,13 +192,31 @@ impl Sequence {
                 transition: shot.transition,
             });
         }
-        let sequence = Self {
-            canvas,
-            fps,
-            shots: validated,
-        };
         sequence.validate_overlaps()?;
         Ok(sequence)
+    }
+
+    fn validate_source(
+        &self,
+        root: &Path,
+        id: &str,
+        project: &str,
+        trim: (u32, u32),
+    ) -> Result<(PathBuf, u32), SequenceError> {
+        let project_dir = resolve_project(root, id, project)?;
+        let graph = Graph::load(&project_dir).map_err(|source| SequenceError::Graph {
+            project: project_dir.clone(),
+            source,
+        })?;
+        if graph.canvas() != self.canvas {
+            return Err(SequenceError::Invalid(format!("shot {id:?}: canvas mismatch")));
+        }
+        if graph.fps() != self.fps {
+            return Err(SequenceError::Invalid(format!("shot {id:?}: fps mismatch")));
+        }
+        let source_frames = source_frame_count(&graph);
+        validate_trim(id, trim.0, trim.1, source_frames)?;
+        Ok((project_dir, source_frames))
     }
 
     fn validate_overlaps(&self) -> Result<(), SequenceError> {
@@ -374,15 +383,14 @@ fn resolve_root(root: &Path) -> Result<PathBuf, SequenceError> {
     root.canonicalize().map_err(|err| read_error(&root, err))
 }
 
-fn resolve_project(root: &Path, shot: &ShotRecord) -> Result<PathBuf, SequenceError> {
-    let parts = shot.project.split('/');
-    if shot.project.contains(['\\', ':'])
-        || shot.project.chars().any(char::is_control)
+fn resolve_project(root: &Path, id: &str, project: &str) -> Result<PathBuf, SequenceError> {
+    let parts = project.split('/');
+    if project.contains(['\\', ':'])
+        || project.chars().any(char::is_control)
         || parts.clone().any(|part| matches!(part, "" | "." | ".."))
     {
         return Err(SequenceError::Invalid(format!(
-            "shot {:?}: invalid project path {:?}",
-            shot.id, shot.project
+            "shot {id:?}: invalid project path {project:?}"
         )));
     }
     let mut path = root.to_path_buf();

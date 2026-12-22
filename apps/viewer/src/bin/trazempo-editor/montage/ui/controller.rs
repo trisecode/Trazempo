@@ -1,12 +1,16 @@
 //! Non-AppKit editing state. The model alone validates and persists changes.
-use super::navigation;
+use super::{navigation, preview};
 use std::path::{Path, PathBuf};
-use trazempo_pose::sequence::{Composition, Exposure, Sequence, SequenceEditor, Transition};
+use trazempo_pose::{
+    audio_project::load_mixer,
+    sequence::{Composition, Exposure, Sequence, SequenceEditor, SequenceError, Transition},
+};
 use trazempo_viewer::RenderResult;
 
 #[derive(PartialEq, Eq)]
 struct ShotState {
     id: String,
+    project: PathBuf,
     trim: (u32, u32),
     transition: Option<Transition>,
 }
@@ -17,6 +21,7 @@ fn snapshot(sequence: &Sequence) -> Vec<ShotState> {
         .iter()
         .map(|shot| ShotState {
             id: shot.id().to_owned(),
+            project: shot.project_dir().to_owned(),
             trim: (shot.in_frame(), shot.out_frame()),
             transition: shot.transition(),
         })
@@ -27,6 +32,7 @@ pub(super) enum Edit {
     Move(i32),
     Trim(u32, u32),
     Transition(Option<Transition>),
+    ReplaceSource(String),
     Undo,
     Redo,
 }
@@ -83,6 +89,9 @@ impl Controller {
     }
 
     pub(super) fn edit(&mut self, edit: Edit) -> Result<bool, String> {
+        if let Edit::ReplaceSource(project) = &edit {
+            return self.replace_source(project);
+        }
         let sequence = self.sequence();
         let selected = self.selected;
         let selected_id = sequence.shots()[selected].id().to_owned();
@@ -112,6 +121,7 @@ impl Controller {
             }
             Edit::Trim(start, end) => self.editor.trim(selected, start, end),
             Edit::Transition(value) => self.editor.set_transition(selected, value),
+            Edit::ReplaceSource(_) => unreachable!("handled before anchoring"),
             Edit::Undo if !self.editor.undo() => return Ok(false),
             Edit::Redo if !self.editor.redo() => return Ok(false),
             Edit::Undo | Edit::Redo => Ok(()),
@@ -135,4 +145,35 @@ impl Controller {
             .unwrap_or_else(|| navigation::clamp_global(self.global, clock.frame_count()));
         Ok(true)
     }
+
+    fn replace_source(&mut self, project: &str) -> Result<bool, String> {
+        let project = relative_source(self.root(), project)?;
+        self.editor
+            .replace_source(self.selected, project, |path| {
+                // Reuse the preview's path checks and workspace validation.
+                let invalid = |error: Box<dyn std::error::Error>| {
+                    SequenceError::Invalid(error.to_string())
+                };
+                let opened = preview::open_source(path).map_err(invalid)?;
+                load_mixer(path).map_err(|source| SequenceError::Audio {
+                    project: path.to_owned(),
+                    source,
+                })?;
+                opened.workspace().map_err(invalid)?;
+                Ok(())
+            })
+            .map_err(|error| error.to_string())
+    }
+}
+
+fn relative_source<'a>(root: &Path, project: &'a str) -> Result<&'a str, String> {
+    if !project.starts_with('/') {
+        return Ok(project);
+    }
+    // Keep the raw suffix for the manifest validator; Path components would
+    // normalize away invalid separators or dot components.
+    root.to_str()
+        .and_then(|root| project.strip_prefix(root.trim_end_matches('/')))
+        .and_then(|suffix| suffix.strip_prefix('/'))
+        .ok_or_else(|| "Choose a source directory inside the montage folder.".into())
 }

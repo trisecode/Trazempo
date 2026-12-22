@@ -100,7 +100,7 @@ pub(super) fn render(sequence: &Sequence, global: u64) -> RenderResult<Vec<u8>> 
 
 // Recheck static paths when loading a shot. This does not lock the filesystem;
 // the source tree must remain stable for the duration of playback or export.
-fn open_source(path: &std::path::Path) -> RenderResult<OpenedProject> {
+pub(super) fn open_source(path: &std::path::Path) -> RenderResult<OpenedProject> {
     for dir in path.ancestors() {
         if dir.symlink_metadata()?.is_symlink() {
             return Err(format!("linked project directory: {}", dir.display()).into());
