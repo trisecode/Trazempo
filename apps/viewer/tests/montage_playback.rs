@@ -8,7 +8,7 @@ mod preview;
 mod workspace;
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     fs,
     io::{ErrorKind, Write},
     path::PathBuf,
@@ -119,7 +119,7 @@ impl Output for Fake {
 fn with_device(project: &Fixture, sequence: &Sequence, global: u64) -> (Playback, Rc<RefCell<Device>>) {
     let device = Rc::new(RefCell::new(Device::default()));
     let mix = sequence.audio_mix(&project.0).unwrap();
-    let playback = Playback::start_with_output(&project.0, sequence, global, |wav| {
+    let playback = Playback::start_with_output(&project.0, sequence, global, Instant::now, |wav| {
         let frames = mix.duration_frames() as usize;
         let mut expected = vec![[0i16; 2]; frames];
         mix.render_block(0, &mut expected).unwrap();
@@ -183,8 +183,66 @@ fn matches_synchronous_preview_across_cut_blend_and_eof() {
 }
 
 #[test]
+fn silent_mix_advances_without_opening_audio_output() {
+    let project = Fixture::new(24);
+    let sequence = Sequence::open(&project.0).unwrap();
+    let epoch = Instant::now();
+    let now = Rc::new(Cell::new(epoch));
+    let start = |global| {
+        let now = Rc::clone(&now);
+        Playback::start_with_output(&project.0, &sequence, global, move || now.get(), |_| {
+            panic!("silent sequence opened an audio output")
+        }).unwrap()
+    };
+    let set_sample = |base, samples: u64| {
+        now.set(base + Duration::from_nanos(
+            (samples * 1_000_000_000).div_ceil(u64::from(SAMPLE_RATE)),
+        ));
+    };
+
+    let mut play = start(1);
+    assert_eq!(play.poll().unwrap(), None);
+    assert_eq!(play.cursor(), 2000);
+    assert!(!play.finished());
+    set_sample(epoch, 1999);
+    assert_eq!(play.poll().unwrap(), None);
+    assert_eq!(play.cursor(), 3999);
+    set_sample(epoch, 2000);
+    assert_eq!(next(&mut play), (2, preview::render(&sequence, 2).unwrap()));
+    assert_eq!(play.cursor(), 4000);
+
+    // The GUI pauses by discarding the session. A fresh Play starts at
+    // the held picture; neither an old epoch nor time spent paused counts.
+    drop(play);
+    let mut play = start(2);
+    assert_eq!(play.poll().unwrap(), None);
+    assert_eq!(play.cursor(), 4000);
+    drop(play); // Cancel again before the first new picture.
+    let restarted = epoch + Duration::from_secs(7);
+    now.set(restarted);
+    let mut play = start(2);
+    assert_eq!(play.poll().unwrap(), None);
+    assert_eq!(play.cursor(), 4000);
+    for frame in 3..=7 {
+        set_sample(restarted, (frame - 2) * 2000);
+        assert_eq!(next(&mut play), (frame, preview::render(&sequence, frame).unwrap()));
+        assert_eq!(play.cursor(), frame * 2000);
+        assert!(!play.finished());
+    }
+    set_sample(restarted, 12_000);
+    assert_eq!(play.poll().unwrap(), None);
+    assert_eq!(play.cursor(), 16_000);
+    assert!(play.finished());
+    let mut replay = start(0);
+    assert_eq!(replay.poll().unwrap(), None);
+    assert_eq!(replay.cursor(), 0);
+    assert!(!replay.finished());
+}
+
+#[test]
 fn fractional_start_and_drop_preserve_the_device_sample_grid() {
     let project = Fixture::new(29);
+    project.write_cut_audio();
     let sequence = Sequence::open(&project.0).unwrap();
     let (mut play, device) = with_device(&project, &sequence, 1);
     // Round-to-nearest matches the mix, including boundaries below g/fps.
@@ -220,12 +278,13 @@ fn fractional_start_and_drop_preserve_the_device_sample_grid() {
 #[test]
 fn missing_next_shot_and_device_failure_allow_clean_restart() {
     let project = Fixture::new(24);
+    project.write_cut_audio();
     let sequence = Sequence::open(&project.0).unwrap();
     let manifest = fs::read(project.0.join("sequence.json")).unwrap();
     let graph = project.0.join("b/graph.json");
     let source = fs::read(&graph).unwrap();
     fs::remove_file(&graph).unwrap();
-    let error = Playback::start_with_output(&project.0, &sequence, 1, |_| {
+    let error = Playback::start_with_output(&project.0, &sequence, 1, Instant::now, |_| {
         Ok(Box::new(Fake(Rc::default())))
     }).err().expect("missing next graph must prevent the session from starting");
     assert!(error.to_string().contains("graph.json"), "{error}");
@@ -253,6 +312,7 @@ fn missing_next_shot_and_device_failure_allow_clean_restart() {
 #[test]
 fn late_missing_shot_prevents_start_even_beyond_the_queue() {
     let project = Fixture::new(24);
+    project.write_cut_audio();
     let manifest = project.0.join("sequence.json");
     let mut text = fs::read_to_string(&manifest).unwrap();
     text = text.replace("\"out_frame\":3}", "\"out_frame\":9}");
@@ -260,7 +320,7 @@ fn late_missing_shot_prevents_start_even_beyond_the_queue() {
     let sequence = Sequence::open(&project.0).unwrap();
     assert_eq!(sequence.clock().shot_start(1), Some(8));
     fs::remove_file(project.0.join("b/graph.json")).unwrap();
-    let err = Playback::start_with_output(&project.0, &sequence, 0, |_| {
+    let err = Playback::start_with_output(&project.0, &sequence, 0, Instant::now, |_| {
         panic!("audio created despite missing shot")
     }).err().expect("missing graph past lookahead");
     assert!(err.to_string().contains("frame 8"));

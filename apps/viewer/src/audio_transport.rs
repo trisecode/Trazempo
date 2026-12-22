@@ -1,9 +1,10 @@
-//! Standalone 48 kHz preview transport backed by the macOS audio player.
+//! Standalone 48 kHz preview transport. Audible playback follows the macOS
+//! audio player; a proven-silent sequence needs no audio device.
 
 #[cfg(target_os = "macos")]
 mod macos;
 
-use std::fmt;
+use std::{fmt, time::Instant};
 use trazempo_pose::{
     audio_mix::{Frame, MixError, Mixer, SAMPLE_RATE},
     sequence::SequenceMix,
@@ -71,7 +72,7 @@ pub trait Output {
     fn halt(&mut self) -> Clock;
 }
 
-/// Audio-clock transport for a fixed mix and timeline, owned by one thread.
+/// Single-clock transport for a fixed mix and timeline, owned by one thread.
 /// Keep the macOS run loop serviced on that thread for completion delivery.
 pub struct AudioTransport {
     output: Option<Box<dyn Output>>,
@@ -95,19 +96,36 @@ impl AudioTransport {
         Self::with_output(mixer, frames, macos::Player::for_contact_preview)
     }
 
-    /// Use the same AVAudioPlayer transport for the exported sequence mix.
-    /// Schedule a cold-device lead at any seek point without padding the mix.
+    /// Preview the exported sequence mix. Schedule a cold-device lead at any
+    /// seek point only when the mix can produce nonzero samples.
     #[cfg(target_os = "macos")]
     pub fn for_sequence(mix: &SequenceMix) -> Result<Self, AudioError> {
         Self::with_sequence_output(mix, macos::Player::for_sequence)
     }
 
-    /// Same sequence mix and duration, with a controllable output clock.
+    /// Same sequence policy with a replaceable device for audible mixes.
     pub fn with_sequence_output(
         mix: &SequenceMix,
         output: impl FnOnce(&[u8]) -> Result<Box<dyn Output>, AudioError>,
     ) -> Result<Self, AudioError> {
-        Self::with_mix(mix.duration_frames(), |start, out| mix.render_block(start, out), output)
+        Self::with_sequence_clock(mix, Instant::now, output)
+    }
+
+    /// Same sequence policy with a controllable monotonic clock for silence.
+    pub fn with_sequence_clock(
+        mix: &SequenceMix,
+        now: impl Fn() -> Instant + 'static,
+        output: impl FnOnce(&[u8]) -> Result<Box<dyn Output>, AudioError>,
+    ) -> Result<Self, AudioError> {
+        let duration = mix.duration_frames();
+        // Peak is measured over the fully assembled mix, not inferred from a
+        // sidecar or the starting shot. Never switch clocks in mid-sequence.
+        if mix.stats().peak == 0.0 {
+            return Self::with_source(duration, || Ok(Box::new(Silent {
+                now, duration, start: None,
+            })));
+        }
+        Self::with_mix(duration, |start, out| mix.render_block(start, out), output)
     }
 
     /// Build the same transport with another output, e.g. a deterministic clock.
@@ -125,6 +143,16 @@ impl AudioTransport {
         render: impl FnMut(u64, &mut [Frame]) -> Result<(), MixError>,
         output: impl FnOnce(&[u8]) -> Result<Box<dyn Output>, AudioError>,
     ) -> Result<Self, AudioError> {
+        Self::with_source(duration_frames, || output(&render_wav(duration_frames, render)?))
+    }
+
+    fn with_source(
+        duration_frames: u64,
+        create: impl FnOnce() -> Result<Box<dyn Output>, AudioError>,
+    ) -> Result<Self, AudioError> {
+        if duration_frames > u64::from((u32::MAX - 36) / FRAME_BYTES) {
+            return Err(AudioError::TooLong);
+        }
         let mut transport = Self {
             output: None,
             duration: duration_frames,
@@ -135,7 +163,7 @@ impl AudioTransport {
             },
         };
         if duration_frames > 0 {
-            transport.output = Some(output(&render_wav(duration_frames, render)?)?);
+            transport.output = Some(create()?);
         } else {
             transport.position.state = State::Completed;
         }
@@ -243,14 +271,46 @@ impl Drop for AudioTransport {
     }
 }
 
+/// A silent session has no hardware deadline. Start only when the caller has
+/// primed its first picture, and expose the same absolute sample/EOF contract.
+struct Silent<N> {
+    now: N,
+    duration: u64,
+    start: Option<(Instant, u64)>,
+}
+
+impl<N: Fn() -> Instant> Output for Silent<N> {
+    fn start(&mut self, frame: u64) -> Result<(), AudioError> {
+        assert!(self.start.is_none());
+        self.start = Some(((self.now)(), frame));
+        Ok(())
+    }
+
+    fn clock(&self) -> Clock {
+        let (start, frame) = self.start.expect("playing silent session");
+        let elapsed = (self.now)().saturating_duration_since(start);
+        let samples = elapsed.as_nanos() * u128::from(SAMPLE_RATE) / 1_000_000_000;
+        let absolute = u128::from(frame) + samples;
+        if absolute >= u128::from(self.duration) {
+            Clock::Finished
+        } else {
+            Clock::Time(absolute as f64 / f64::from(SAMPLE_RATE))
+        }
+    }
+
+    fn halt(&mut self) -> Clock {
+        let clock = self.clock();
+        self.start = None;
+        clock
+    }
+}
+
+const FRAME_BYTES: u32 = 4;
+
 fn render_wav(
     frames: u64,
     mut render: impl FnMut(u64, &mut [Frame]) -> Result<(), MixError>,
 ) -> Result<Vec<u8>, AudioError> {
-    const FRAME_BYTES: u32 = 4;
-    if frames > u64::from((u32::MAX - 36) / FRAME_BYTES) {
-        return Err(AudioError::TooLong);
-    }
     let data_bytes = frames as u32 * FRAME_BYTES;
     let mut wav = Vec::new();
     wav.try_reserve_exact(44 + data_bytes as usize)

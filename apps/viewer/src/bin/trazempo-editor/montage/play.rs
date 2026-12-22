@@ -1,4 +1,5 @@
-//! Montage playback follows AVAudioPlayer's absolute 48 kHz media cursor.
+//! Montage playback follows one absolute 48 kHz cursor, driven by audio
+//! output for audible mixes or by a monotonic clock for silence.
 #[path = "play/frames.rs"]
 mod frames;
 
@@ -38,10 +39,11 @@ impl Playback {
         root: &Path,
         sequence: &Sequence,
         global: u64,
+        now: impl Fn() -> std::time::Instant + 'static,
         output: impl FnOnce(&[u8]) -> Result<Box<dyn trazempo_viewer::audio_transport::Output>, AudioError>,
     ) -> RenderResult<Self> {
         Self::open(root, sequence, global, |mix| {
-            AudioTransport::with_sequence_output(mix, output)
+            AudioTransport::with_sequence_clock(mix, now, output)
         })
     }
 
@@ -93,7 +95,7 @@ impl Playback {
         if position.state == State::Failed {
             return self.stop("sequence audio playback failed".into());
         }
-        // Device completion is at the exclusive end; still present the last
+        // Completion is at the exclusive end; still present the last
         // valid frame if no poll caught it yet.
         let target = frame_at_sample(self.cursor, self.fps).min(self.end - 1);
         let mut result = None;

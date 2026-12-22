@@ -10,8 +10,8 @@ S5 «Validar con un artista sin guía» — time, errors, assistance, lost edits
 
 ## Tasks
 T1 S1 · worker · done · 778f667
-T2 S2 · profiling release startup hold · running · commit —
-T3 S3 · conditional correction · pending · commit —
+T2 S2 · done · 2f54637 · 24 causal release runs
+T3 S3 · sequence startup policy · running · commit —
 T4 S4 · verification · pending · commit —
 T5 S5 · human validation · pending · commit —
 
