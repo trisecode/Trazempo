@@ -1,6 +1,6 @@
 use super::{animation::present, font, Object};
 use crate::Point;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 
 const PIXELS: f64 = 10_000.;
 const MIN_SIZE: f64 = 0.001;
@@ -105,7 +105,7 @@ pub struct Stroke {
     pub width: f64,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PathCommand {
     MoveTo {
@@ -127,6 +127,22 @@ pub enum PathCommand {
 }
 
 impl PathCommand {
+    /// Decode a node-local path command array, using the graph's path validation.
+    pub fn parse_drawing(json: &str) -> Result<Vec<Self>, super::GraphError> {
+        use super::GraphError;
+        #[derive(Deserialize)]
+        #[serde(transparent)]
+        struct Commands(#[serde(deserialize_with = "path_commands")] Vec<PathCommand>);
+
+        if json.len() > super::MAX_FILE_BYTES {
+            return Err(GraphError::Invalid("Hand drawing exceeds 1 MiB".into()));
+        }
+        let Commands(commands) = serde_json::from_str(json)
+            .map_err(|error| GraphError::Invalid(format!("Invalid hand drawing: {error}")))?;
+        validate_path(&commands).map_err(|message| GraphError::Invalid(message.into()))?;
+        Ok(commands)
+    }
+
     // Controls in curve order, then the endpoint; Close adds no point.
     pub(super) fn points_mut(&mut self) -> impl Iterator<Item = &mut Point> {
         match self {

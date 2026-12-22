@@ -23,6 +23,8 @@ pub mod editing;
 pub mod export;
 #[path = "workspace/facing.rs"]
 mod facing;
+#[path = "workspace/hand_swap.rs"]
+mod hand_swap;
 #[path = "history.rs"]
 mod history;
 #[path = "project.rs"]

@@ -5,11 +5,15 @@ use editing_ui::{
     display_number, history_buttons, set_feedback, status_field, sync_history, value_field,
 };
 
+#[path = "character_ui/hand_swap.rs"]
+mod hand_swap;
+
 const TOGGLE: isize = 0;
 const SELECT: isize = 1;
 const POCKET: isize = 2;
 const CAPTURE: isize = 3;
 const APPLY: isize = 4;
+const HAND_SWAP: isize = 5;
 
 pub(super) enum Action {
     Toggle,
@@ -17,6 +21,7 @@ pub(super) enum Action {
     Pocket,
     Capture,
     Apply,
+    HandSwap,
     Scale { head: bool, text: String },
 }
 
@@ -28,6 +33,7 @@ impl Action {
             POCKET => Self::Pocket,
             CAPTURE => Self::Capture,
             APPLY => Self::Apply,
+            HAND_SWAP => Self::HandSwap,
             _ => return None,
         })
     }
@@ -50,6 +56,7 @@ pub(super) struct CharacterUi {
     capture: Retained<NSControl>,
     apply: Retained<NSControl>,
     source: Retained<NSTextField>,
+    hand_swap: Retained<NSControl>,
     history: [Retained<NSControl>; 2],
     status: Retained<NSTextField>,
     captured: std::cell::RefCell<Option<Captured>>,
@@ -63,7 +70,7 @@ impl CharacterUi {
         let mode = button(root, "Character", "Character", sel!(characterCommand:));
         mode.setTag(TOGGLE);
         root.addSubview(&mode);
-        let body = EditorView::new([0., 0., 206., 264.], root.mtm());
+        let body = EditorView::new([0., 0., 206., 292.], root.mtm());
         let scroll = scroll_view(root, &body, false);
         scroll.setHidden(true);
         let command = |title, name, tag, frame| {
@@ -99,8 +106,9 @@ impl CharacterUi {
         let capture = command("Capture", "Capture Pose", CAPTURE, [16., 146., 91., 24.]);
         let apply = command("Apply", "Apply Pose", APPLY, [112., 146., 90., 24.]);
         let source = readout("Captured pose", "No captured pose", 173., MUTED);
-        let history = history_buttons(root, &body, 192.);
-        let status = status_field(&body, 221., 42.);
+        let hand_swap = command("Swap Hand Drawing…", "Swap Hand Drawing", HAND_SWAP, [16., 192., 186., 24.]);
+        let history = history_buttons(root, &body, 220.);
+        let status = status_field(&body, 249., 42.);
         Self {
             heading,
             mode,
@@ -113,6 +121,7 @@ impl CharacterUi {
             capture,
             apply,
             source,
+            hand_swap,
             history,
             status,
             captured: Default::default(),
@@ -173,6 +182,7 @@ impl CharacterUi {
         let captured = self.captured.borrow();
         self.apply.setEnabled(local && selected && captured.is_some());
         panel_context::set_readout(&self.source, captured.as_ref().map_or("No captured pose", |c| &c.source));
+        self.hand_swap.setEnabled(local && ws.hand_drawing_target().is_some());
         sync_history(&self.history, ws, local);
     }
 
@@ -186,6 +196,8 @@ impl CharacterUi {
                 "Pause playback to edit or capture."
             } else if ws.is_original() {
                 "Compare → Edited to make local changes."
+            } else if ws.hand_drawing_target().is_some() {
+                "Swap the selected wrist path over a shot-local frame range."
             } else if ws.character_selection().is_none() {
                 "Select a profile character or one of its layers."
             } else {
@@ -221,6 +233,7 @@ impl CharacterUi {
         }
         // Report backend errors here (without creating a history entry or
         // refreshing the raster when the backend rejects an action).
+        let swap = matches!(&action, Action::HandSwap);
         let result = match action {
             Action::Toggle => unreachable!(),
             Action::Select => {
@@ -251,6 +264,7 @@ impl CharacterUi {
                 Some(visible) => ws.set_character_pocket_visible(!visible),
                 None => Err("Pocket appearance is unavailable for this instance.".into()),
             },
+            Action::HandSwap => hand_swap::edit(root, ws),
             Action::Apply => match self.captured.borrow().as_ref() {
                 Some(captured) => ws.apply_character_pose(&captured.pose),
                 None => Err("Capture a body pose before applying it.".into()),
@@ -260,9 +274,9 @@ impl CharacterUi {
             if changed {
                 refresh_raster(ui, ws)?;
                 refresh_selection(root, ws, false)?;
-                Ok("Local adjustment keyed at the current frame.")
+                Ok(if swap { "Hand drawing swapped." } else { "Local adjustment keyed at the current frame." })
             } else {
-                Ok("No change at the current frame.")
+                Ok(if swap { "No hand drawing change." } else { "No change at the current frame." })
             }
         });
         self.finish(ws, result);

@@ -19,6 +19,7 @@ fn main() -> ExitCode {
              Drag the timeline ruler to seek, or use Back 1, Play / Pause, and Next 1.\n\
              While paused, drag the canvas handles or enter local values in the Inspector.\n\
              Open Manual Keys in the timeline to add, move, delete, or set the outgoing curve of a manual property key.\n\
+             Select a wrist path and open Character → Swap Hand Drawing to replace it over shot-local frames.\n\
              Press Esc to cancel a drag. Use Undo / Redo to step through adjustment history.\n\
              Use Compare to view the generated-only pose, and Save Copy to save edits and recent history in a new sibling."
         ),

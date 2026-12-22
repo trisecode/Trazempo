@@ -10,8 +10,8 @@ S4 «Probar deshacer, guardar y reabrir desde el montaje» — «Verificar qué 
 S5 «Validar el flujo con un artista y decidir el cierre» — «Sin scripts ni intervención del agente: corregir, comparar, deshacer y reabrir. Registrar tiempo, errores, ayuda y ediciones perdidas. Informar E2 y P1 por separado.»
 
 ## Tasks
-T1 S1 · worker · running · commit —
-T2 S2 · editor · pending · commit —
+T1 S1 · worker · done · commit abea24a
+T2 S2 · editor · running · commit —
 T3 S3 · editor · pending · commit —
 T4 S4 · integration · pending · commit —
 T5 S5 · artist · pending · commit —

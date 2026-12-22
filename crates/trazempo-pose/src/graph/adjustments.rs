@@ -1,10 +1,10 @@
 use super::{
-    Graph, GraphError, Object, arm, edits, facing,
+    Geometry, Graph, GraphError, Object, PathCommand, Socket, arm, edits, facing,
     keys::{Change, KeyEdit},
-    node_index, visual_link,
+    node_index, shapes::validate_path, visual_link,
 };
 use crate::timeline::Channel;
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, ops::Range, sync::Arc};
 
 /// A property with an additive manual adjustment track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +33,9 @@ impl Graph {
         let mut style_changed = false;
         let mut snapshot = self.clone();
         for (id, edit) in &edits {
+            if let Some(path) = &edit.wrist_path {
+                self.validate_wrist_path(id, path)?;
+            }
             let Some(index) = node_index(&self.nodes, id) else {
                 continue;
             };
@@ -80,6 +83,56 @@ impl Graph {
         snapshot.adjustment_bytes = bytes.map(Arc::from);
         snapshot.edits = Arc::new(edits);
         Ok(snapshot)
+    }
+
+    /// Whether this node is a replaceable, instance-local wrist path.
+    pub fn is_wrist_path(&self, id: &str) -> bool {
+        let Some(node) = self.node(id) else { return false };
+        node.deform.is_none()
+            && node.visual_link().is_none()
+            && matches!(node.shape().map(|s| s.geometry()), Some(Geometry::Path { .. }))
+            && node.parent().and_then(|id| self.node(id)).is_some_and(|wrist| {
+                wrist.socket() == Some(Socket::Wrist)
+                    && wrist.visual_link().is_none()
+                    && wrist.parent().and_then(|id| self.node(id)).is_some_and(|arm| {
+                        arm.arm().is_some() && !arm.parent_space_target()
+                    })
+            })
+    }
+
+    /// The one local-frame interval currently overriding this drawing.
+    pub fn wrist_path_interval(&self, id: &str) -> Option<Range<u32>> {
+        let path = self.edits.get(id)?.wrist_path.as_ref()?;
+        Some(path.start..path.end)
+    }
+
+    /// Replace the path command array on one wrist drawing for `[start, end)`.
+    /// Paint, rig, transforms, and any other adjustment are preserved.
+    pub fn with_wrist_path(
+        &self,
+        id: &str,
+        frames: Range<u32>,
+        commands: Vec<PathCommand>,
+    ) -> Result<Self, GraphError> {
+        let path = edits::WristPath { start: frames.start, end: frames.end, commands };
+        if self.edits.get(id).and_then(|edit| edit.wrist_path.as_ref()) == Some(&path) {
+            return Ok(self.clone());
+        }
+        self.validate_wrist_path(id, &path)?;
+        let bytes = edits::update_wrist_path(self.adjustment_bytes(), id, path)?;
+        self.with_adjustments(Some(&bytes))
+    }
+
+    fn validate_wrist_path(&self, id: &str, path: &edits::WristPath) -> Result<(), GraphError> {
+        let invalid = |message| GraphError::Invalid(format!("node '{id}' wrist path: {message}"));
+        if !self.is_wrist_path(id) {
+            return Err(invalid("expected a path directly under an arm wrist"));
+        }
+        // Validate the last included exposure, matching the renderers' sample grid.
+        if path.start >= path.end || f64::from(path.end - 1) / f64::from(self.fps()) >= self.duration() {
+            return Err(invalid("expected 0 <= start < end within the shot"));
+        }
+        validate_path(&path.commands).map_err(invalid)
     }
 
     /// Insert or replace one additive delta key on an existing node.

@@ -300,7 +300,16 @@ impl Graph {
                 ))));
             }
         }
-        Ok(node.and_then(Node::shape).map(Cow::Borrowed))
+        let Some(shape) = node.and_then(Node::shape) else {
+            return Ok(None);
+        };
+        if let Some(path) = self.edits.get(id).and_then(|edit| edit.wrist_path.as_ref()) {
+            let fps = f64::from(self.fps());
+            if (f64::from(path.start) / fps..f64::from(path.end) / fps).contains(&seconds) {
+                return Ok(Some(Cow::Owned(shape.with_path_commands(path.commands.clone()))));
+            }
+        }
+        Ok(Some(Cow::Borrowed(shape)))
     }
 
     /// Sample one arm in its parent frame (its inherited socket frame, if any).

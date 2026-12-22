@@ -159,6 +159,12 @@ Click **Apply and Preview** to update the paused canvas; **Cancel** leaves it un
 
 **Save Copy** saves the committed style and history to a new sibling you can reopen. **Export** captures the committed edits when clicked, even in Original comparison. Neither changes the source project.
 
+### Swap a hand drawing
+
+Open the shot project identified by the montage. Pause in **Edited** and select the hand’s path layer, not the wrist group. In **Character**, click **Swap Hand Drawing…**. The dialog names the exact layer. Enter the first local frame and the exclusive end frame, then paste a node-local JSON path command array (the `commands` array from a graph path). For Vela’s cartoon fist, the dialog supplies a **Rounded Grip** drawing you can apply as-is.
+
+Each path layer has one replacement interval. Applying again replaces that interval and drawing. This changes the path geometry, not the wrist motion, opacity, paint, or shared character. Use **Compare** or **Undo / Redo**; **Save Copy** retains the edited drawing and history without redirecting the montage. Shot preview and export use the same drawing at the same local frames. See the [A6 comparison](../../docs/studio/v014-hand-swap.md).
+
 ### Edit manual keys
 
 With playback paused in **Edited**, select an unlocked layer and click **Manual Keys** at the top of the timeline. The panel shows the object ID as selectable text and labels the current **Playhead** frame. Choose the property in the first menu. **Add at Playhead** inserts a linear manual key with the currently sampled local value; it does not affect the pose at that frame. It may change nearby frames because it splits the manual track. If an overshooting curve produces a delta outside the key bounds, Add reports an error and leaves the pose unchanged. The second menu shows the key targeted by Move, Delete, and Apply Curve, by frame or by its off-grid position. The selected manual marker gets an outline, and selecting it does not seek the playhead. The menu includes keys too close together to distinguish on the ruler. Generated keys are not editable.
@@ -175,7 +181,7 @@ Click **Compare: Edited** to show **Original**, the generated motion without any
 
 Click **Save Copy** to save the opened `graph.json` and the current committed adjustments, even while comparing Original. The editor reports the full saved path or an error. It creates a new sibling named `PROJECT-edited`, then `PROJECT-edited-2` and so on when names are taken; it never changes the original or replaces an existing destination. Reopen the reported directory with `trazempo-editor` to see the saved poses and resume undoing or redoing completed actions.
 
-To carry the adjustments onto a regenerated SDK scene, save it to a new path with `scene.save(destination, validator=validator, edits_from=saved_copy)`. Adjustments follow stable IDs and normalized time, so reordering layers or changing duration does not detach or shift them relative to the clip. If an edit target is absent, the editor shows **Warning: Missing IDs** (click for details) and retains the adjustment for a future graph with that ID.
+To carry the adjustments onto a regenerated SDK scene, save it to a new path with `scene.save(destination, validator=validator, edits_from=saved_copy)`. Manual pose keys follow stable IDs and normalized time. If a pose edit target is absent, the editor shows **Warning: Missing IDs** (click for details) and retains the adjustment for a future graph with that ID. Wrist path overrides use shot-local frame numbers instead, and require the target to remain a compatible wrist path with the entire interval inside the shot.
 
 Copies optionally contain `editor-history.bin`, private to the editor. It stores at most the nearest 32 undo and 32 redo actions, and is omitted if that history would exceed 4 MiB. Older projects open without history. The editor ignores history if the exact graph or adjustment bytes (including an absent sidecar) do not match, or if the history is unreadable, unsupported, or corrupt. This never changes the saved pose. The checksum detects accidental damage, not deliberate tampering. History does not follow SDK regeneration; neither engine nor export reads it.
 

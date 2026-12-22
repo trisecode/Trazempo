@@ -1,6 +1,10 @@
 use super::{
     ArtStyle, Facing, Graph, GraphError, MAX_FILE_BYTES, MAX_NODES, NodeMotion, Object, VERSION,
-    keys::Change, valid_id,
+    PathCommand,
+    animation::present,
+    keys::Change,
+    shapes::path_commands,
+    valid_id,
 };
 use crate::timeline::Channel;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -40,6 +44,17 @@ struct EditNode<I, D> {
         deserialize_with = "override_field"
     )]
     style: Option<Option<ArtStyle>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    wrist_path: Option<WristPath>,
+}
+
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct WristPath {
+    pub start: u32,
+    pub end: u32,
+    #[serde(deserialize_with = "path_commands")]
+    pub commands: Vec<PathCommand>,
 }
 
 // Omitted keeps the field from graph.json; JSON null clears it on this node.
@@ -54,6 +69,7 @@ pub(super) struct Edit {
     pub(super) deltas: NodeMotion,
     pub(super) facing: Option<Option<Facing>>,
     pub(super) style: Option<Option<ArtStyle>>,
+    pub(super) wrist_path: Option<WristPath>,
 }
 
 pub(super) fn read(dir: &Path) -> Result<Option<Vec<u8>>, GraphError> {
@@ -99,6 +115,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<BTreeMap<String, Edit>, GraphError> 
         deltas: Object(deltas),
         facing,
         style,
+        wrist_path,
     }) in nodes
     {
         if !valid_id(&id) {
@@ -116,7 +133,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<BTreeMap<String, Edit>, GraphError> 
                 "duplicate graph edit node id '{id}'"
             )));
         }
-        edits.insert(id, Edit { deltas, facing, style });
+        edits.insert(id, Edit { deltas, facing, style, wrist_path });
     }
     Ok(edits)
 }
@@ -134,6 +151,7 @@ pub(super) fn update(
             deltas: BTreeMap::from([(property, channel.ok_or_else(invalid_span)?)]),
             facing: None,
             style: None,
+            wrist_path: None,
         })
     };
     let Some(bytes) = bytes else {
@@ -190,6 +208,7 @@ pub(super) fn update_facing(
         deltas: BTreeMap::new(),
         facing,
         style: None,
+        wrist_path: None,
     };
     update_override(bytes, &row, "facing", row.facing.as_ref())
 }
@@ -204,8 +223,24 @@ pub(super) fn update_style(
         deltas: BTreeMap::new(),
         facing: None,
         style,
+        wrist_path: None,
     };
     update_override(bytes, &row, "style", row.style.as_ref())
+}
+
+pub(super) fn update_wrist_path(
+    bytes: Option<&[u8]>,
+    id: &str,
+    path: WristPath,
+) -> Result<Vec<u8>, GraphError> {
+    let row = EditNode {
+        id,
+        deltas: BTreeMap::new(),
+        facing: None,
+        style: None,
+        wrist_path: Some(path),
+    };
+    update_override(bytes, &row, "wrist_path", row.wrist_path.as_ref())
 }
 
 fn update_override(
