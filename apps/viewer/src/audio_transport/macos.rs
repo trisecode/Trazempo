@@ -52,7 +52,7 @@ enum Timing {
 
 impl Timing {
     fn uses_lead(self, frame: u64) -> bool {
-        self == Self::Sequence || (self == Self::Contact && frame == 0)
+        self == Self::Contact && frame == 0
     }
 }
 
@@ -173,6 +173,10 @@ impl Output for Player {
                 session.scheduled.set(Some(deadline));
                 msg_send![&session.player, playAtTime: deadline]
             } else {
+                if self.timing == Timing::Sequence {
+                    let ready: bool = msg_send![&session.player, prepareToPlay];
+                    if !ready { return Err(AudioError::Play); }
+                }
                 msg_send![&session.player, play]
             };
             if started {
@@ -243,9 +247,9 @@ mod tests {
     }
 
     #[test]
-    fn reserve_sequence_lead_at_zero_and_after_seek() {
-        assert_eq!(start_deadline(Timing::Sequence, 0, 10.), Some(11.5));
-        assert_eq!(start_deadline(Timing::Sequence, 48_000, 10.), Some(11.5));
+    fn sequence_starts_without_fixed_deadline_at_zero_and_after_seek() {
+        assert_eq!(start_deadline(Timing::Sequence, 0, 10.), None);
+        assert_eq!(start_deadline(Timing::Sequence, 48_000, 10.), None);
         assert_eq!(start_deadline(Timing::Sequence, 48_000, f64::NAN), None);
     }
 }
