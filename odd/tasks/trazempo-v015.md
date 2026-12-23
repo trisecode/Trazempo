@@ -14,8 +14,8 @@ T1 S1 · baseline measurements and budget agreement · done · 30ae86d
 T2 S2 · original film frozen · done · fd691f0
 T3 S3 · measurements complete, B not met (startup, warm audio and moving holds) · 12de16f
 T4 S4 · native navigation, cancellation and recovery passed · 7f59fb2
-T5 S5 · export fidelity · running · commit —
-T6 S6 · fix proven issues and report · pending · commit —
+T5 S5 · E3 passed on cold/warm published exports · 3cde3e8
+T6 S6 · isolate failures, correct and remeasure long film and A6 · running · commit —
 
 ## Log
 L1 «hazme le plan para la sigueinte fase»
