@@ -13,8 +13,8 @@ S5 «Validar el flujo con un artista y decidir el cierre» — «Sin scripts ni 
 T1 S1 · worker · done · commit abea24a
 T2 S2 · editor · done · commits e323750 + b37468f (native swap verified; independent help byte comparison and parent tests passed)
 T3 S3 · editor · done · db5d63b
-T4 S4 · integration · running · commit —
-T5 S5 · artist · pending · commit —
+T4 S4 · done · 55e5b4b · native preview/undo/redo/reopen passed; full suites 490 passed, 1 ignored. Initial independent logs vanished; user-requested independent run returned 7 + 27 passed, exit 0 for both. Evidence: /tmp/trazempo-v014-evidence.AR0kEc6f/. Agent proxy: 2:56, pose correction (not drawing substitution), reopened corrected shot; no human P1.
+T5 S5 · complete (human self-report): hand drawing changed and compared without guidance; corrected montage reopened without lost work. «no hubo dudas». Duration not reported; no timing benchmark.
 
 ## Log
 L1 «hazme el plan para la sigueinte fase»

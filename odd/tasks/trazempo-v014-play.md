@@ -15,7 +15,7 @@ T3 S3 · done · 2afece2 · 491 suite tests passed, 1 ignored; independent verif
 T4 S4 · done on dacfadb · docs/studio/v014-play-final.md; six native runs passed on silent A6. Earlier 2afece2 was not cleared: debug stalled 1.45–3.13 s; see v014-play-verify.md.
 T4a S2/S4 · reproduced in paired 10.6s headless trials: exact-only discarded 121 due frames, 52 delivered, max hold 7.955s; latest due delivered 251, max hold 0.173s. target/v014-play-debug/headless-{base,latest}.log. Native recheck still required.
 T4b S3/S4 · done headlessly · dacfadb · independent 36/36 pass (/tmp/trazempo-verifier.il02ofho/probe.log); full suites 498 passed, 1 ignored. T4 final native matrix pending.
-T5 S5 · blocked on unaided human artist trial (time, errors, assistance, lost edits); no human usability verdict.
+T5 S5 · complete by human self-report: «Completé la edición sin guía»; corrected drawing persisted after reopening, no lost work, «no hubo dudas». Duration not reported. v0.14 workflow closed.
 
 ## Log
 L1 «planificame como lo vas a realizar y corregir esos cambios»
