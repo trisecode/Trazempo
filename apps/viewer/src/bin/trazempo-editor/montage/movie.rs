@@ -1,4 +1,6 @@
 //! Export the in-memory montage to a new sibling, using the same renderer as preview.
+#[path = "movie/activity.rs"]
+mod activity;
 #[path = "movie/encoder.rs"]
 mod encoder;
 
@@ -61,6 +63,7 @@ impl Movie {
         let worker = thread::Builder::new()
             .name("trazempo-sequence-export".into())
             .spawn(move || {
+                let _activity = activity::ExportActivity::begin();
                 export(&root, &sequence, command, &shared).map_err(|error| error.to_string())
             })?;
         Ok(Self {

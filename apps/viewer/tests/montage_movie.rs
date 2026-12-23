@@ -301,6 +301,37 @@ fn encoder(marker: &Path, mode: &str) -> Command {
 }
 
 #[test]
+fn native_activity_is_balanced_across_export_outcomes() {
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "native_activity_fixture", "--nocapture"])
+        .env("TRAZEMPO_MOVIE_TEST_ACTIVITY", "1")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{stdout}\n{stderr}");
+    assert!(stdout.contains("test result: ok. 1 passed; 0 failed;"), "{stdout}");
+    let activity = "montage activity begin\nmontage activity end\n";
+    assert_eq!(stderr, format!("{activity}published\n{}preflight\n{activity}encoder error\n{}canceled and dropped\n",
+        activity.repeat(3), activity.repeat(4)));
+}
+
+#[test]
+fn native_activity_fixture() {
+    if std::env::var_os("TRAZEMPO_MOVIE_TEST_ACTIVITY").is_none() {
+        return;
+    }
+    mp4_matches_preview_and_audio_grid_and_keeps_occupied_siblings();
+    eprintln!("published");
+    preflight_rejects_missing_late_graph_and_audio_before_launch_then_recovers();
+    eprintln!("preflight");
+    encoder_failure_keeps_bounded_diagnostic_and_leaves_no_output();
+    eprintln!("encoder error");
+    cancel_and_drop_reap_blocked_encoder_remove_stage_and_allow_retry();
+    eprintln!("canceled and dropped");
+}
+
+#[test]
 fn encoder_fixture() {
     let Some(marker) = std::env::var_os("TRAZEMPO_MOVIE_TEST_READY") else { return; };
     let mode = std::env::var("TRAZEMPO_MOVIE_TEST_MODE").unwrap();
