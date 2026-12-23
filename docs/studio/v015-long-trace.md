@@ -46,3 +46,7 @@ Segunda tabla alineada por cursor. Por la alineación histórica AX, `quay` cali
 ## Recibos
 
 `target/v015-long-trace/` (ignorado): `build.py`, `trace.rs`, `run.py`, `analyze.py`, `build.log`, `setup.log`, `pair.log`, `analysis.log`, `verify.log` y `status.tsv` (cinco etapas con salida 0). Release marcado SHA-256 `f4821d700b6bd71b22a2d65c960915ff370de8bb67d9773d5d1e93e5f23d3016`. `pair/` conserva los buffers `native-{main,worker}.tsv`, `first/` y `repeat/` con acciones AX, PTS/llegada, deltas de píxeles, geometría, RSS y stills, más el cierre y los sondeos de apertura. `check-0.log` salió 1 antes de que existiera la ventana; `check-1.log` salió 0 antes de Play. No fue un intento de reproducción. Ambos probes y el editor salieron 0. No se repitió A6, no se modificó producción ni se publicó nada.
+
+## Decisión de cierre
+
+El responsable eligió «Cerrar v0.15 con excepción documentada». E3 y el recorrido P2 probado quedan aprobados; E4 queda como excepción aceptada, no como cumplimiento de B. Las dos últimas pasadas completas cumplieron las 14 ventanas cada una, pero no explican el arranque histórico de 2,95 s, los 15,83 cambios/s en `quay` ni la pausa de 173 ms en `load`. Conservar las trazas para investigar si reaparece. Este cierre no publica una versión.

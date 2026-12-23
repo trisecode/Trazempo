@@ -15,9 +15,10 @@ T2 S2 · original film frozen · done · fd691f0
 T3 S3 · measurements complete, B not met (startup, warm audio and moving holds) · 12de16f
 T4 S4 · native navigation, cancellation and recovery passed · 7f59fb2
 T5 S5 · E3 passed on cold/warm published exports · 3cde3e8
-T6 S6 · not cleared on 8099f53 · E3 and tested P2 pass; E4 fails frozen B (cold start outlier, warm visible cadence/hold and repeated warm A6 export timeout). See docs/studio/v015-final.md. Continue bounded A6 stage diagnosis; no release exception granted.
+T6 S6 · closed by explicit owner exception, not an E4 pass · E3 and tested P2 passed; see docs/studio/v015-long-trace.md.
 
 ## Log
 L1 «hazme le plan para la sigueinte fase»
 L2 User ran all steps in v015-rendimiento-corto. Prior v0.14 validation applies to silent A6 only. No numeric v0.15 budgets agreed yet.
 L3 «B · Margen para composición y audio (recomendado)» approved before measuring the long film.
+L4 «Cerrar v0.15 con excepción documentada». Option B unchanged; intermittent startup/cadence debt accepted, not resolved. No release published.
