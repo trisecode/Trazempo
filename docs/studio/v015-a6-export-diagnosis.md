@@ -1,0 +1,26 @@
+# Trazempo v0.15 · T6/S6 — diagnóstico de la exportación A6
+
+**El timeout caliente se reprodujo. El mayor retraso medido está en el render de cuadros, antes del cierre del encoder y de la publicación.** La escritura al encoder también se alargó; no se encontró un bloqueo por `stderr` sin consumir. Falta explicar por qué el mismo trabajo de render tarda más en la segunda exportación. Este diagnóstico no corrige la causa ni modifica la [disposición de T6](v015-final.md): E3 y P2 conservan sus pases previos, E4 sigue sin pasar y B no se dispensa.
+
+## Un par nativo, con marcas en una copia
+
+Release de `8099f53` recompilado en `target/v015-a6-diagnose/`, sin tocar fuentes de producción. El editor 66948 abrió una copia verificada de los 11 archivos A6 (1080p/24, 1.440 cuadros) y exportó dos veces, sin Play ni reapertura. FFmpeg 9.0.2, un hijo distinto por corrida, con los argumentos de codificación originales y progreso a archivo. Las marcas usan `CLOCK_UPTIME_RAW`: totales acumulados cada 60 cuadros para render y escritura, llamadas al socket y observación del hijo/`stderr`, lecturas del extremo `pipe:0` (su descriptor duplicado, verificado con un canario `socketpair`), sondeo de progreso y `JoinHandle` en AppKit, EOF/exit y publicación exclusiva. Las lecturas y escrituras se solapan; sus tiempos no se suman. No hubo otro ensayo temporizado ni una comparación de variantes.
+
+| A igual trabajo: 1.380 cuadros entregados | Frío | Caliente | Exceso caliente |
+|---|---:|---:|---:|
+| Desde solicitud AX | 26,849 s | 122,828 s | 95,979 s |
+| Dentro de `Renderer::render` | 19,816 s | 94,497 s | **74,681 s (78 %)** |
+| Dentro de `Encoder::write_frame` | 6,967 s | 28,179 s | **21,213 s (22 %)** |
+| Dentro de los syscalls de escritura (incluidos arriba) | 6,961 s | 28,162 s | 21,200 s |
+| Demultiplexor: tiempo dentro de `read`, a ~11,45 GB leídos | 26,544 s | 122,676 s | 96,131 s |
+
+- **Render:** hasta el cuadro 60, 0,631/0,632 s acumulados; entre 60 y 120, 0,670/3,978 s. La divergencia ya existía antes de tomar pilas. Al sondeo del cuadro 1.380, el CPU acumulado del editor, descontado el sondeo inicial de cada pasada, subió ~23,51 s en frío frente a ~102,73 s en caliente (totales del proceso, no del hilo). Esto no encaja con atribuir todo el exceso a que el editor simplemente pasó más tiempo fuera de CPU. No distingue trabajo adicional de menor rendimiento por unidad de CPU, ni asigna ese CPU a una llamada concreta.
+- **Socket y FFmpeg:** hasta el cuadro 1.380 se enviaron los mismos 11.446.272.000 bytes; 22/2 reintentos de escritura en frío/caliente y **0 bytes de `stderr`** leídos en ambas. La escritura caliente cuesta más aun con menos reintentos; eso no descarta contrapresión intermitente ni prueba que FFmpeg sature el enlace. En la ventana lenta, `sample` por PID tomó 88 muestras por hilo en ambos procesos: el worker del editor estuvo 64 en render (incluido raster/composición Skia) y 24 en `__sendto`; el hilo de vídeo de FFmpeg estuvo 88 en `read` y la cola de entrada de libx264 88 en espera. Los trabajadores de x264 esperaban en 83–85 de 88 muestras cada uno. Las pilas y el avance continuo de bytes muestran que FFmpeg consumía la entrada, esperando datos en esa ventana; no muestran un encoder detenido en una salida sin drenar. No generalizar esa pila de un segundo a toda la corrida.
+- **Fin y UI:** el frío publicó a 27,687 s desde AX; EOF→exit tardó 37,6 ms, `publish_sibling` 0,12 ms y retorno del worker→sondeo terminal 62,1 ms. `ffprobe` contó 1.440 cuadros; el MP4 es idéntico al frío retenido de T6. En caliente, al corte de 125 s, AX todavía avanzaba (última lectura: 1.413 cuadros), FFmpeg informó 1.402 cuadros y 58,496 s de medios, y no hubo EOF ni publicación. El canal terminal es el `JoinHandle`, no una cola de mensajes que deba drenarse. No hay tiempos calientes de exit normal/renombrado que comparar.
+- **Limpieza:** al corte, el runner señaló sólo a su editor; éste salió con 0 por la ruta instrumentada de cierre (`Drop` canceló, terminó y recolectó a su propio encoder 67267). No quedaron PID de encoder ni stage del nuevo par. El runner salió 1 por timeout, no por un fallo de limpieza. No se tocó el staging previo.
+
+**Siguiente prueba acotada:** instrumentar el worker para separar tiempo de CPU de usuario/sistema y tiempo de pared dentro de render, por bloques de cuadros equivalentes (en particular 61–120); registrar QoS efectiva y residencia de núcleo sólo si existe una sonda limitada a esos PID. Si el exceso se concentra en Skia con CPU adicional, subdividir esa marca en dibujo, composición y lectura/copia de píxeles; si diverge pared sin CPU, comprobar planificación antes de modificar el render. No cambiar FFmpeg, el tamaño del socket, el límite ni el renombrado basándose en este par.
+
+## Recibos locales
+
+`target/v015-a6-diagnose/` (ignorado por Git): `candidate.commit`, `build.log`, `read-canary-socket.log`, `pair.py`, `pair.log`; `pair-01/{editor.log,ax.log,cold/,warm/}`. Los dos `observer.tsv` conservan sondeo y CPU/RSS por PID; `reader.log` y `encoder.progress` separan consumo de entrada de avance de medios; `warm/{editor,encoder}.sample.txt` son las pilas originales. El binario candidato retenido en `apps/viewer/target/release/trazempo-editor` mantuvo su SHA-256 `15ec8692a8649e3e5d91be12c7eb167f2270bdfaa6eb5826fe6d47c98e6bc148`.
