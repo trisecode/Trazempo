@@ -1,0 +1,16 @@
+watch|12|Extreme wide • dusk|A tower at rest; amber moves in a single window.|M8 75H124 M23 76L27 24H41L46 76 M24 24L34 14L44 24 M84 66H108|0:title 6:first-wind
+ratchet|15|Insert • wheel and glass|Wind, slip; wind harder. A flash dies inside the housing.|M28 16H91V76H28Z M49 34L78 60 M49 60L78 34|3:first-slip 9:second-slip 13:glass-flash
+answer|13|Telephoto • across the water|Two remote flashes: not an echo. The answer has a red sail.|M9 49H123 M71 70H112L103 78H77Z M92 68V36L76 66Z|4:far-call 7:far-reply
+teeth|17|Spyglass • tight oval|Wind pushes the sail left, into the black teeth.|M5 76L35 20L48 83L67 48L76 85 M98 61H121L112 71H103Z|5:gale 11:scrape
+break|14|Low angle • lever|One last pull. The handle comes away; weight falls out of frame.|M16 80H111V20H36V80 M56 62L96 33 M65 17L70 8|4:strain 8:lever-snap 10:handle-falls
+mirror|16|Profile • beam against cliff|The keeper raises its lamp; the feeble beam never clears the cliff.|M16 77H49V47H41 M49 47L90 34V62Z M95 80V11L109 37L121 29V80Z|5:lamp-up 10:light-dies
+mooring|13|Look down • the empty skiff|Below the light, the current turns the boat against its rope.|M15 11V82 M20 31L67 49 M65 48L104 33L116 41L90 69Z|3:rope-tugs 9:idea
+stairs|17|Long diagonal • descent|The keeper carries the lamp past three flights into the wind.|M16 8V24H47V42H70V63H95V79H120 M46 27H52V34H46Z|2:step-one 7:step-two 13:step-three
+load|14|Close • over the gunwale|The lamp goes in. A push, but the skiff springs back.|M16 48H111L95 76H40Z M58 40H69V57H58Z M22 24L55 41|5:lamp-seats 9:push 12:rope-catches
+release|16|Overhead • knot and wake|The rope slides free. The light moves beyond reach.|M14 20H48V71H14Z M49 37L70 53L83 35L93 60 M88 58L119 41L114 72Z|5:knot-loose 10:skiff-clears
+path|14|God's eye • shoal channel|Gold threads the S-turn that the ferry could not see.|M8 10H74L54 31L82 47L57 71L80 84H8Z M98 11L86 30L110 48L85 68L100 84|3:eddy 9:gold-through
+tiller|18|Deck level • decision|The pilot sees gold on the left and bends the tiller into the turn.|M9 59L124 69L112 86H20Z M63 62V11L98 54Z M25 62L49 42|4:sees-gold 10:tiller-pulls 15:sail-fills
+narrows|13|Reverse wide • final gap|The red sail follows the same gold curve through black rock.|M4 8L49 42L42 83H4Z M123 8L82 39L91 83H123Z M60 61L80 54L74 72Z|3:almost 8:clear
+dark|15|Medium still • back at tower|The keeper sits by the dead mechanism. A distant light enters the window.|M11 78H117 M23 13H98V54H23Z M38 76V63H53V76 M88 46L91 40L94 46Z|4:sit 10:first-quay
+quay|16|Wide • harbor answers|The skiff passes the posts. Three lamps answer at the far quay.|M11 71H120 M67 71V28H79V71 M91 71V19H103V71 M23 66H61L53 76H32Z|3:port-lamp 7:middle-lamp 11:east-lamp 14:ferry-answer
+home|17|Extreme wide • pale morning|The tower stays dark. The warm trail belongs to the water now.|M5 68H123 M24 68L29 32H42L48 68 M25 32L35 23L45 32 M74 76L91 67L103 74L120 67|3:quay-answer 10:morning
