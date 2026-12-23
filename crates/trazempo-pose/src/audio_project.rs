@@ -1,6 +1,10 @@
 //! Bridge from the Python SDK's v1 audio sidecar to the shared mixer.
 
 mod edit;
+#[cfg(target_os = "macos")]
+mod platform_digest;
+#[cfg(target_os = "macos")]
+use platform_digest::{SHA256_PROVIDER, matches_sha256};
 pub use edit::{
     AudioDocument, AudioEdit, ClipStart, EventMarker, PlacementId, PlacementView, VoiceClip,
     WaveformPeak, load_audio_document,
@@ -16,12 +20,19 @@ use std::{
     error::Error,
     fmt,
     fs::File,
-    io::{self, Read, Write},
+    io::{self, Read},
     marker::PhantomData,
     path::{Component, Path, PathBuf},
-    process::{Command, Stdio},
     sync::Arc,
 };
+#[cfg(not(target_os = "macos"))]
+use std::{
+    io::Write,
+    process::{Command, Stdio},
+};
+
+#[cfg(not(target_os = "macos"))]
+const SHA256_PROVIDER: &str = "/usr/bin/shasum";
 
 const MANIFEST_BYTES: usize = 1024 * 1024;
 const MAX_WAV_BYTES: u64 = 128 * 1024 * 1024;
@@ -559,7 +570,7 @@ fn load_wav(media: &Path, asset: &Asset) -> Result<Arc<[Frame]>> {
     if !matches_sha256(&bytes, &asset.prepared_sha256).map_err(|error| {
         AudioProjectError::caused_by(
             format!(
-                "cannot verify SHA-256 for prepared audio '{}' using /usr/bin/shasum",
+                "cannot verify SHA-256 for prepared audio '{}' using {SHA256_PROVIDER}",
                 asset.id
             ),
             error,
@@ -580,6 +591,7 @@ fn load_wav(media: &Path, asset: &Asset) -> Result<Arc<[Frame]>> {
     Ok(frames.into())
 }
 
+#[cfg(not(target_os = "macos"))]
 fn matches_sha256(bytes: &[u8], digest: &str) -> io::Result<bool> {
     // Pass exactly the bytes to be decoded, not the path (which could now
     // name a different file). The installed tool emits one short line on EOF.
