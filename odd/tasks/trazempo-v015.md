@@ -10,9 +10,9 @@ S5 «Verificar imagen y audio exportados» — «Decodificar el archivo final y 
 S6 «Corregir cuellos de botella demostrados y decidir cierre» — «Repetir los casos afectados y el control A6. Publicar resultados locales separados para fidelidad (E3), rendimiento (E4) y flujo largo (P2), con artefactos y límites.»
 
 ## Tasks
-T1 S1 · baseline measurements and budget agreement · done · commit —
-T2 S2 · freeze original film · running · commit —
-T3 S3 · full measurements · pending · commit —
+T1 S1 · baseline measurements and budget agreement · done · 30ae86d
+T2 S2 · original film frozen · done · fd691f0
+T3 S3 · full measurements · running · commit —
 T4 S4 · workflow recovery · pending · commit —
 T5 S5 · export fidelity · pending · commit —
 T6 S6 · fix proven issues and report · pending · commit —
