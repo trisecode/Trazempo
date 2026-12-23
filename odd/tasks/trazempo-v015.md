@@ -15,7 +15,7 @@ T2 S2 · original film frozen · done · fd691f0
 T3 S3 · measurements complete, B not met (startup, warm audio and moving holds) · 12de16f
 T4 S4 · native navigation, cancellation and recovery passed · 7f59fb2
 T5 S5 · E3 passed on cold/warm published exports · 3cde3e8
-T6 S6 · isolate failures, correct and remeasure long film and A6 · running · commit —
+T6 S6 · not cleared on 8099f53 · E3 and tested P2 pass; E4 fails frozen B (cold start outlier, warm visible cadence/hold and repeated warm A6 export timeout). See docs/studio/v015-final.md. Continue bounded A6 stage diagnosis; no release exception granted.
 
 ## Log
 L1 «hazme le plan para la sigueinte fase»
