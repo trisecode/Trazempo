@@ -24,7 +24,7 @@ status: current
 Baseline: `feat/trazempo-pose` at `83ceb0c` before this documentation. Rust evaluates motion; Python authors scenes; the desktop viewer edits and renders. Target environment used for previous validation: macOS Apple Silicon, local Cargo/Skia caches. Do not assume the same caches or local media exist elsewhere.
 
 - [v0.7 cast](../characters-v07.md), [camera](../camera-v08.md), [footwear](../footwear-v081.md), [audio](../audio-v09.md), [dialogue](../dialogue.md), [objects](../objects-v011.md), [sequence](../sequence.md) and [facing](../facing.md) are existing foundations, not backlog items.
-- v0.12.1 `01e60a5`: whole-body turn, bilateral motion and contacts. Subsequent accepted Vela fixes are **local**: `examples/vela_door.py` and `examples/test_vela_door.py` were untracked. A checkout alone is insufficient to reproduce them. Preserve them; reconcile provenance before any future commit.
+- v0.12.1 `01e60a5`: whole-body turn, bilateral motion and contacts. Subsequent accepted Vela fixes are in `examples/vela_door.py` and `examples/test_vela_door.py`, versioned since 2026-12-24.
 - [v0.13 record, especially L9–L11](../../odd/tasks/trazempo-styles-v013.md): originally 8/9 verified after the T7 selector recheck logs were lost (ENOENT). A0 subsequently archived an independent pass for the linked selector in `exports/trazempo-a0.l5aEgvkK/independent-t7.log`.
 
 ## First five minutes in another session
