@@ -119,3 +119,7 @@ The reusable `trazempo-pose` crate loads the JSON with `Project::load`. `Project
 ### Author in seconds
 
 `scene.set_keyframes('rotation', [(0, 0, 'ease_in_out'), (2, 360, 'hold')])` converts seconds to normalized time at authoring. Changing `scene.duration` afterwards stretches all channels, including legacy `set_rotation` keys and manual edits. Run `PYTHONPATH=sdk/python python3 -B examples/jump.py --pose target/debug/pose target/scout-v02` after rebuilding `pose`. The new folder contains `jump-4s` and `jump-8s` with identical corrections.
+
+## License
+
+Trazempo is licensed under the [Apache License 2.0](LICENSE). Copyright 2026 Trisecode. Third-party audio sources and their licenses are listed in [`audios/manifest.json`](audios/manifest.json); the audio files are not distributed here.
