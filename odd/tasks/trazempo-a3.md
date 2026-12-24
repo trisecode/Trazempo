@@ -12,11 +12,11 @@ S6 · «Probar una corrección local en el editor» · «E1: verificar proyectos
 S7 · «V3: validar el agarre y el saludo en los tres estilos» · «Comparar resultados y decidir el cierre de A3». «Mejorar el contraste en anime» · «Ajustar solo la lectura de la mano en sombra y volver a comparar, sin cambiar los tiempos ni el agarre.»
 
 ## Tasks
-T1 S1–S2 · inline · done · controls and v3 fit, 5f50846
-T2 S3–S4 · inline · done · pilot and review, 0ed9315
-T3 S5 · inline · done · styles and turn, d3d90b1
-T4 S6 · inline · done · editing and compatibility, 8d5c6ed
-T5 S7 · inline · done · accepted anime revision, 0d1e8ae
+T1 S1–S2 · inline · done · controls and v3 fit, ddf68d1
+T2 S3–S4 · inline · done · pilot and review, 4dc7db4
+T3 S5 · inline · done · styles and turn, ab62406
+T4 S6 · inline · done · editing and compatibility, b6a6886
+T5 S7 · inline · done · accepted anime revision, 67df981
 
 ## Log
 L1 · «haz me el plan para la sigueinte fase»
@@ -26,5 +26,5 @@ L4 · «Aprobar el piloto y continuar». pilot/cartoon-01, Compare.mp4, 224 SDK 
 L5 · 15 hand geometries; unchanged shot03 support floor y=980, horizontal heel span 2.46 px. E1: 45 graph tests, 12 boundary/invalid probes, matching legacy pixels. E2: 50 viewer tests including combined fixture; 240 PNG frames match reopened edit, not Original. Contacts reordered but equal by ID.
 L6 · V3: 960 samples/style, 7,680 preserved transforms and 164 grip samples/style, max 0.031196 px. Neighbor frames show attached cuffs; anime fingers have lower contrast at release. 224 SDK + 3 example tests passed. Four silent 132-frame comparison clips in review/, 95 files in Review.sha256, 458 frozen files verified. Awaiting human decision; no A4.
 L7 · «Mejorar el contraste en anime». Reopen V3 for the anime glove only. Preserve review/ as the before control.
-L8 · 0d1e8ae: anime grip/release front paint only, 16.01 → 25.93 mean luma separation (frames 80–89), 0.031196 px grip; 3,248 samples across reopen. Four example and 224 SDK tests passed. contrast/Compare.mp4 and contrast/Detail.png, 30 files verified. Awaiting revised review.
+L8 · 67df981: anime grip/release front paint only, 16.01 → 25.93 mean luma separation (frames 80–89), 0.031196 px grip; 3,248 samples across reopen. Four example and 224 SDK tests passed. contrast/Compare.mp4 and contrast/Detail.png, 30 files verified. Awaiting revised review.
 L9 · «Aprobar el ajuste y cerrar A3». Final comparison: contrast/Styles.mp4. Reopen editor/cartoon-edited, contrast/anime-edited and editor/minimal-edited. A3 closed; A4 not started.

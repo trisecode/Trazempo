@@ -17,7 +17,7 @@ rise, standing again. The output directory must not exist.
   path (`start` descent, hold until `rise`, mirrored return). The **scale**
   track is keyed as a single hold, so the body never resizes.
 - **Leg targets** are instance-local (hip plant space, see
-  [`leg-controls.md`](leg-controls.md)). Because the root moves while the
+  [`leg-controls.md`](../characters/leg-controls.md)). Because the root moves while the
   feet must not, every ankle track is re-keyed against the moving root: the
   world ankle position is constant through the whole take, and the flat heel
   landmark (`reach.SOLE_HEEL`, 24 unscaled px below the ankle) rests exactly

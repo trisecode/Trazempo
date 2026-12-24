@@ -25,7 +25,7 @@ The scripts now produce revised takes. On the authoring Mac, open `exports/traze
 - **Swing:** syncopated footwork leads to a held anticipation. The launch now covers 315 rather than 118 pixels between frames 146 and 151, with a staggered landing and a second bounce.
 - **Rain:** a fixed-length upper arm and forearm change the elbow angle as the cup rises. The sleeve folds along a continuous contour; the wrist and fingers follow the grip. Check the rim against the lips from 2.69 to 3.24 seconds. These are sampled drawings, not a new engine deformer.
 
-## Original takes (commit 87bf8d2)
+## Original takes (commit de00306)
 
 - **Duelo en las salinas** (00:00–00:08): the courier ducks under a wind hammer, then answers with a salt burst. Frame 110 has a single bright impact flash. Parent transforms provide camera motion. Hand-drawn reflections and timed pose swaps stand in for mirror transforms and deforming paths.
 - **El último compás** (00:08–00:18): watch the two hand contacts as the bass escapes. The 120 BPM pulse is visual, not a soundtrack. Per-frame curves allow extreme stretch but take 848,076 bytes, about 81% of the 1 MiB graph limit. Curve interpolation or a limb rig would reduce the number of individually editable drawings.

@@ -27,4 +27,4 @@ The helper is axis-aligned and anchors at the canvas center. Positions and bound
 
 ## Native check
 
-The private `target/v08/follow/prove.py` proof uses the locked [v0.8 Pip plate](camera-v08.md). It samples the hip via Rust, checks forward and reverse equality of all render inputs, verifies stage edges and the anticipation cut at frame 179, then exports all 206 exposures with `graph-frames`. It does not write to the locked projects.
+The private `target/v08/follow/prove.py` proof uses the locked [v0.8 Pip plate](../camera-v08.md). It samples the hip via Rust, checks forward and reverse equality of all render inputs, verifies stage edges and the anticipation cut at frame 179, then exports all 206 exposures with `graph-frames`. It does not write to the locked projects.

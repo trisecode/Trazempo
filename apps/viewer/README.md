@@ -124,7 +124,7 @@ Release a drag to create an adjustment key at the playhead. One drag is one undo
 2. Drag **+**, or enter **X** and **Y** in the Inspector. These values are in the hip parent's coordinates (the scene if the hip is a root). The handle marks the requested target, not the solved ankle. Rotation and scale aren't available on the leg controller.
 3. Select the hip in the layer tree to adjust the body without moving the held target. A hip edit that collapses the sampled pose is rejected. Select the hand and choose **Arm Target** to adjust its wrist on the same rig.
 
-Use **Undo / Redo**, **Compare**, and **Save Copy** as for arm edits. Keep the rig IDs and use `edits_from` when regenerating from Python (see below). See [leg controls](../../docs/leg-controls.md) for plant space and reach.
+Use **Undo / Redo**, **Compare**, and **Save Copy** as for arm edits. Keep the rig IDs and use `edits_from` when regenerating from Python (see below). See [leg controls](../../docs/characters/leg-controls.md) for plant space and reach.
 
 ### Read target limits
 

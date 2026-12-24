@@ -11,7 +11,7 @@ Use the original local exports, Python 3, `ffprobe` on `PATH`, and the prebuilt
 `apps/viewer/target/debug/graph-frames`. The checker runs offline, opens no
 window, and never rewrites the fixture or exports. Byte-exact raster comparison
 was recorded on the macOS arm64 host in `baseline.json` using the binary at
-base `fd37f21036b393da5bb0caf7190f746dd557a375`. The separate historical 816-frame
+base `cae5ac29ff596ec0838ddcbb905bb2adcefaa544`. The separate historical 816-frame
 regression is not part of this command.
 
 ## What is pinned

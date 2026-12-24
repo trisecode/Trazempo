@@ -4,7 +4,7 @@ Pass `leg_lengths=(thigh, shin)` to `body_template()` to add two fixed-length le
 
 ## Try a step at 1080p24
 
-Run this from the repository root with `PYTHONPATH=sdk/python` and a prebuilt [`validate_graph`](graph.md#author-from-python). It writes a new `leg-step` project; change the output path to use another directory.
+Run this from the repository root with `PYTHONPATH=sdk/python` and a prebuilt [`validate_graph`](../graph.md#author-from-python). It writes a new `leg-step` project; change the output path to use another directory.
 
 ```python
 from trazempo.body import body_template
@@ -50,7 +50,7 @@ The left ankle stays at `(925, 645)` on screen. The right ankle leaves `(994, 64
 | Add one custom leg | `scene.leg("leg", parent=hip_id, hip_offset=(x, y), lengths=(thigh, shin), bend="clockwise", order=0)` also works on a `Template`. Place its ankle with `set_leg_targets`; a custom leg starts with both target coordinates at zero. |
 | Key the requested ankle | `scene.set_leg_targets(leg_id, [(seconds, (x, y), outgoing_curve), ...])` replaces both tracks together and uses one curve per key. Use `set_keyframes(leg_id, "x", ...)` or `"y"` for different timing. X/Y are absolute in **plant space**: the hip parent's frame, or the scene if the hip is a root. In a body instance this is the instance wrapper (`lead` above). |
 | Attach art | On direct controller children, `set_socket` uses `upper` for thigh and `forearm` for shin (local +X along each link). `wrist` sits at the **solved ankle**, level in plant space. The built-in `left_ankle` and `right_ankle` groups already use that socket. |
-| Carry a correction | Use `instantiate`'s returned IDs for [manual edits](graph.md#graph-editsjson-manual-corrections). Hip motion and edits move the leg origin at the hip without moving the target. Leg X/Y deltas use plant space, and their sidecar times are normalized. Pass `edits_from=old_project` to keep the sidecar when regenerating. |
+| Carry a correction | Use `instantiate`'s returned IDs for [manual edits](../graph.md#graph-editsjson-manual-corrections). Hip motion and edits move the leg origin at the hip without moving the target. Leg X/Y deltas use plant space, and their sidecar times are normalized. Pass `edits_from=old_project` to keep the sidecar when regenerating. |
 
 Plant space is not necessarily screen space. Move or rotate the instance wrapper and both feet follow it. To plant against the stage, keep that wrapper still during contact or convert stage targets through its inverse world transform. Apply rotation and scale to the hip, not the leg controller. Hip scale affects the offset position but not link lengths; zero hip scale prevents sampling.
 

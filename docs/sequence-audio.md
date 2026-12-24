@@ -1,6 +1,6 @@
 # Add a global soundtrack to a sequence
 
-Save music or ambience at the [sequence root](sequence.md) as a normal [v1 `audio.json`](audio-project.md). Each shot still uses its own local audio. The global soundtrack stays on one clock across cuts and transitions; it is not restarted or trimmed at shot boundaries. No sequence or shot schema changes.
+Save music or ambience at the [sequence root](sequence.md) as a normal [v1 `audio.json`](audio/audio-project.md). Each shot still uses its own local audio. The global soundtrack stays on one clock across cuts and transitions; it is not restarted or trimmed at shot boundaries. No sequence or shot schema changes.
 
 ## Save the optional global bed
 

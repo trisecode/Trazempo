@@ -1,4 +1,4 @@
-# Scout raster reference · e5ac1c3
+# Scout raster reference · d5d930c
 
 macOS Apple Silicon, debug `scout-frames`, 1920×1080 RGBA8, 24 fps. Each fingerprint is SHA-256 of the ordered ASCII list of lowercase per-frame SHA-256 digests, one per line including the final LF. Compare on the same platform and toolchain; raster fingerprints are not portable golden files. Wall time includes pipe backpressure from the digest consumer. Peak RSS is for the renderer, not Python. Single-run timings are context, not thresholds.
 

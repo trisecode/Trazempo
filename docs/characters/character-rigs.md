@@ -1,6 +1,6 @@
 # Pose the same profile at different proportions
 
-`trazempo.rig` builds a bent, +X-facing profile as a regular [character definition](character-instances.md). Change dimensions when you build the definition; place it, resolve a role, and key it with the existing [graph SDK](graph.md). A painter receives the final proportions and attaches art to the solved rig rather than scaling the whole actor.
+`trazempo.rig` builds a bent, +X-facing profile as a regular [character definition](character-instances.md). Change dimensions when you build the definition; place it, resolve a role, and key it with the existing [graph SDK](../graph.md). A painter receives the final proportions and attaches art to the solved rig rather than scaling the whole actor.
 
 ## Try the courier
 
@@ -41,7 +41,7 @@ Treat the elbow, leg root, knee and contact landmarks as read/attach roles. Driv
 
 ### Attach art and expressions
 
-Pass `paint(template, roles, proportions)` to `profile_character`. Use `parent=roles['head']` for the portrait silhouette and `parent=roles['face']` for feature groups. Return extra role bindings such as `{'face.eye': eye_id, 'face.mouth': mouth_id}` to expose them through `node_id`. For limbs, paint one deformable path under each controller, with upper and forearm coordinates cut to its two lengths. Parent glove and boot art to `hand`/`boot` (both positions follow the native solve, even when the request clamps). See [`examples/character_rigs.py`](../examples/character_rigs.py) for a complete painter with eye, gaze, brow and mouth roles.
+Pass `paint(template, roles, proportions)` to `profile_character`. Use `parent=roles['head']` for the portrait silhouette and `parent=roles['face']` for feature groups. Return extra role bindings such as `{'face.eye': eye_id, 'face.mouth': mouth_id}` to expose them through `node_id`. For limbs, paint one deformable path under each controller, with upper and forearm coordinates cut to its two lengths. Parent glove and boot art to `hand`/`boot` (both positions follow the native solve, even when the request clamps). See [`examples/character_rigs.py`](../../examples/character_rigs.py) for a complete painter with eye, gaze, brow and mouth roles.
 
 ### Limits and proof
 

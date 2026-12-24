@@ -1,6 +1,6 @@
 # Trazempo v0.14 · Verificación nativa de Play (T4 / S4)
 
-**Veredicto S4: flujo verificado; candidato no conforme por una regresión de reproducción en debug.** En el montaje silencioso, `2afece2` acorta el arranque frente a `2f54637` en ambos perfiles. Release conserva la cadencia en el mismo tramo con movimiento. Debug pierde cambios visibles y se congela **1,45–3,13 s después del corte en las tres pasadas**: el contador también se queda quieto y luego salta. Ni el mejor arranque ni el mayor global final compensan esas pausas. Se verificaron Pause, paso en ambos sentidos, corte y reapertura de la copia con el agarre corregido. No se cambió producción.
+**Veredicto S4: flujo verificado; candidato no conforme por una regresión de reproducción en debug.** En el montaje silencioso, `cf1451f` acorta el arranque frente a `4806575` en ambos perfiles. Release conserva la cadencia en el mismo tramo con movimiento. Debug pierde cambios visibles y se congela **1,45–3,13 s después del corte en las tres pasadas**: el contador también se queda quieto y luego salta. Ni el mejor arranque ni el mayor global final compensan esas pausas. Se verificaron Pause, paso en ambos sentidos, corte y reapertura de la copia con el agarre corregido. No se cambió producción.
 
 ## Medición comparable con T1
 
@@ -10,18 +10,18 @@ El intervalo común de **10,60 s** empieza con la primera captura donde se ve «
 
 | Revisión / pasada | Play→lienzo (s) | Global (avance) | Cambios contador / lienzo | Lienzo/s tras corte | Mayor meseta (s) | Meseta tras corte (s) | Corte capturado |
 |---|---:|---:|---:|---:|---:|---:|---|
-| `2f54637` debug 1 | 2,541 | 392 (+202) | 100 / 99 | 10,99 | 1,620 | 0,616 | 191→193 |
-| `2f54637` debug 2 | 2,530 | 407 (+217) | 107 / 106 | 11,80 | 1,645 | 0,074 | 191→193 |
-| `2f54637` debug 3 | 2,536 | 413 (+223) | 110 / 109 | 11,77 | 1,372 | 0,071 | 191→194 |
-| `2f54637` release 1 | 1,801 | 409 (+219) | 219 / 217 | 23,91 | 1,510 | 0,038 | 191→192 |
-| `2f54637` release 2 | 1,792 | 409 (+219) | 219 / 217 | 23,93 | 1,475 | 0,038 | 191→192 |
-| `2f54637` release 3 | 1,800 | 410 (+220) | 220 / 218 | 23,90 | 1,457 | 0,036 | 191→192 |
-| `2afece2` debug 1 | 0,768 | 431 (+241) | 53 / 48 | 4,53 | 3,131 | 3,131 | 191→192 |
-| `2afece2` debug 2 | 0,757 | 430 (+240) | 66 / 62 | 5,88 | 1,988 | 1,988 | 191→192 |
-| `2afece2` debug 3 | 0,790 | 441 (+251) | 105 / 99 | 9,46 | 1,448 | 1,448 | 191→193 |
-| `2afece2` release 1 | 0,244 | 444 (+254) | 254 / 242 | 22,90 | 0,413 | 0,413 | 191→192 |
-| `2afece2` release 2 | 0,275 | 444 (+254) | 254 / 242 | 22,99 | 0,444 | 0,444 | 191→192 |
-| `2afece2` release 3 | 0,270 | 444 (+254) | 254 / 242 | 22,96 | 0,414 | 0,414 | 191→192 |
+| `4806575` debug 1 | 2,541 | 392 (+202) | 100 / 99 | 10,99 | 1,620 | 0,616 | 191→193 |
+| `4806575` debug 2 | 2,530 | 407 (+217) | 107 / 106 | 11,80 | 1,645 | 0,074 | 191→193 |
+| `4806575` debug 3 | 2,536 | 413 (+223) | 110 / 109 | 11,77 | 1,372 | 0,071 | 191→194 |
+| `4806575` release 1 | 1,801 | 409 (+219) | 219 / 217 | 23,91 | 1,510 | 0,038 | 191→192 |
+| `4806575` release 2 | 1,792 | 409 (+219) | 219 / 217 | 23,93 | 1,475 | 0,038 | 191→192 |
+| `4806575` release 3 | 1,800 | 410 (+220) | 220 / 218 | 23,90 | 1,457 | 0,036 | 191→192 |
+| `cf1451f` debug 1 | 0,768 | 431 (+241) | 53 / 48 | 4,53 | 3,131 | 3,131 | 191→192 |
+| `cf1451f` debug 2 | 0,757 | 430 (+240) | 66 / 62 | 5,88 | 1,988 | 1,988 | 191→192 |
+| `cf1451f` debug 3 | 0,790 | 441 (+251) | 105 / 99 | 9,46 | 1,448 | 1,448 | 191→193 |
+| `cf1451f` release 1 | 0,244 | 444 (+254) | 254 / 242 | 22,90 | 0,413 | 0,413 | 191→192 |
+| `cf1451f` release 2 | 0,275 | 444 (+254) | 254 / 242 | 22,99 | 0,444 | 0,444 | 191→192 |
+| `cf1451f` release 3 | 0,270 | 444 (+254) | 254 / 242 | 22,96 | 0,414 | 0,414 | 191→192 |
 
 - **Arranque.** En T1, la misma métrica desde la solicitud AX dio 2,531–2,556 s en debug y 1,695–1,791 s en release. En la matriz nueva, la ganancia de mediana del candidato frente al pre-fix fue 1,77 s en debug y 1,53 s en release. «Pause» visible→primer cambio bajó de 1,406–1,678 a 0,202–0,208 s en debug y de 1,492–1,545 a 0,069–0,101 s en release.
 - **Regresión debug.** Los tres peores tramos del candidato, desde «Pause» visible, fueron 1,577–4,708 s (global 225; siguiente muestra 301), 2,843–4,831 s (255→304) y 3,747–5,195 s (277→313). Pre-fix debug 1 no fue perfecto: tuvo una meseta de 0,616 s al final de la ventana en 392; las otras dos fueron ≤0,075 s después del corte. T1 debug tuvo 11,71–11,97 cambios/s poscorte y mesetas poscorte de 0,070 s. Si se limita la comparación a `welcome` desde su primera exposición capturada hasta la última ≤390, los tres pre-fix dan 11,71–11,76/s y los tres candidatos 4,79, 5,80 y 9,69/s: no es un efecto de llegar a material distinto. No se midió la causa interna de esos bloqueos.
@@ -46,14 +46,14 @@ Una pasada adicional de release por revisión con otra copia de A6 y una pista e
 
 | Release | Play→primer bloque con señal / reinicio | Primer tramo: tonos / global pausado | Reinicio: tonos / global pausado |
 |---|---:|---|---|
-| `2f54637` | 1,714 / 1,705 s | 190→218 / 215 | 215→235 / 232 |
-| `2afece2` | 1,678 / 1,697 s | 190→219 / 216 | 216→236 / 232 |
+| `4806575` | 1,714 / 1,705 s | 190→218 / 215 | 215→235 / 232 |
+| `cf1451f` | 1,678 / 1,697 s | 190→219 / 216 | 216→236 / 232 |
 
 En ambas revisiones, Pause antes del arranque dejó el global en 190 sin señal digital hasta volver a pulsar Play; el transporte luego cruzó a 192, pausó sin seguir moviendo el lienzo y retomó desde la exposición retenida. Los buffers completos en pausa no superaron RMS 0,005. El último bloque con señal del candidato cruza la marca AX final en ~4 ms y faltan 30–31 ms al final del muestreo. El último tono identificable supera al global que queda en pausa por **3–4 cuadros** (en pre-fix, 3); al retomar puede repetirse ese fragmento. No se acredita una pausa de audio exacta a nivel de muestra ni se concluye una regresión audible por una única pasada por revisión.
 
 ## Registros
 
-Todo queda en `target/v014-play-t4/` (ignorado por Git). `baseline/` copia scripts, ejecutables, entradas y evidencia de T1 desde `/tmp/trazempo-v014-play.IckWaOy1/` (no se copió su caché de compilación). `*-build-{debug,release}.log`, `bin/`, `binaries.sha256`, `host.txt` y `provenance.txt` identifican las compilaciones y el origen. Para `2f54637` se extrajeron `apps/viewer` y `crates/trazempo-pose` de ese commit a `pre-source/`; para `2afece2` se comprobó que las fuentes de esos directorios coincidían con el commit. Con `CARGO_TARGET_DIR` dentro del scratch, `DEVELOPER_DIR` de Xcode y el archivo local de Skia de T2 en `SKIA_BINARIES_URL`, se ejecutaron en cada árbol:
+Todo queda en `target/v014-play-t4/` (ignorado por Git). `baseline/` copia scripts, ejecutables, entradas y evidencia de T1 desde `/tmp/trazempo-v014-play.IckWaOy1/` (no se copió su caché de compilación). `*-build-{debug,release}.log`, `bin/`, `binaries.sha256`, `host.txt` y `provenance.txt` identifican las compilaciones y el origen. Para `4806575` se extrajeron `apps/viewer` y `crates/trazempo-pose` de ese commit a `pre-source/`; para `cf1451f` se comprobó que las fuentes de esos directorios coincidían con el commit. Con `CARGO_TARGET_DIR` dentro del scratch, `DEVELOPER_DIR` de Xcode y el archivo local de Skia de T2 en `SKIA_BINARIES_URL`, se ejecutaron en cada árbol:
 
 ```sh
 cargo build --locked --offline --manifest-path apps/viewer/Cargo.toml --bin trazempo-editor

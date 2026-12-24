@@ -1,6 +1,6 @@
 # Trazempo v0.4.1 playback measurements
 
-## Before optimization · 840e215
+## Before optimization · 2fee527
 
 Apple M5 arm64, macOS 27.2.1, Rust 1.100.1 debug, FFmpeg 9.0.2. `editor-playback` SHA-256 `2d7c400f8f6b6b5ee08494d2e58a2b095a2f81db8b996e51ec5f92cf05accec1`. See `apps/viewer/README.md` for commands. Private copies of the v0.4 edited projects. Each row: five fresh processes, each immediately replaying once. Offscreen first, then windowed. No OS cache flush. Windowed means ordered on screen, not a presentation guarantee; a spot check showed owl frame 63 with export at 55/96. Both modes count completed editor bitmap updates, not compositor FPS. Frame 0 is mounted on cold starts. Peak RSS excludes encoders and includes prior activity within that process.
 
@@ -21,7 +21,7 @@ Order in paired columns: cold / replay. Coverage lists all five results out of 9
 | Windowed | Chart | No | 95×5 / 96×5 | 187 | 128/58 | 4012/4012 | 7.7/7.6 | 191/191 | — |
 | Windowed | Chart | Yes | 95×5 / 96×5 | 196 | 135/53 | 4009/4009 | 5.6/5.8 | 208/208 | 3969/4006 |
 
-## Final playback change · 3be0e97
+## Final playback change · d20a4a5
 
 The first attempt (mounted layout and one staged path) still skipped frame 1 on two of five cold windowed owl plays without export. The first AppKit wait took a median 81.5 ms despite a 41.67 ms frame period. Submitting initial layer changes once before Play also moves pending Core Animation work out of that wait, without draining events or changing deadlines. This improves coverage, not launch speed.
 
@@ -42,13 +42,13 @@ Same protocol and inputs; executable SHA-256 `c1ae27aa1327d1fe775d8ea206e87fff21
 | Windowed | Chart | No | 304.0 | 49.0/57.1 | 4011.8/4011.0 | 7.2/7.4 | 194.3/194.3 | — |
 | Windowed | Chart | Yes | 295.8 | 49.9/54.6 | 4010.0/4009.8 | 5.6/5.7 | 210.2/210.5 | 3969.4/3967.8 |
 
-## Selection spot check · 83f586c
+## Selection spot check · 3f22c63
 
 Native 1200×760 content, edited owl in a private copy. Window screenshots after Play (221,630), Back (132,630) and Next (301,630) showed frames 1, 94 and 95 and no selection. Explicit row click (77,391) selected `sky-star-3`. Play, Pause, Back and ruler click (625,677) showed frames 1, 69, 68 and 48, retaining `sky-star-3`. Button clicks used background accessibility input, ruler click used foreground input. These were not live drag tests. The earlier unexpected star selection was not reproduced here.
 
 Automated AppKit traces (`editor-selection`, `target/v041/selection/`): hidden windows hit 16/16 buttons but dispatched 0/16 actions. With `--visible`, four focused windows dispatched all 16 synthetic button clicks (Play/Pause/Next/Back), and 12 ruler events paused and moved 24 → 32 → 48 → 72. Both sizes, empty and sky-star-1 selection, unchanged throughout. Explicit canvas clicks selected sky-star-3 then sky-star-2. No production behavior change warranted.
 
-## Final integration · 95e486e
+## Final integration · 5e1a283
 
 **Windowed playback met the target in all 12 groups; the combined check failed (exit 1).** The final windowed run took about 4 min 15 s and covered 96/96 in 60/60 plays (4.000–4.012 s), including all 30 with concurrent export. Before optimization, 0/15 cold windowed plays without export reached 96/96. Cold windowed first advance improved by 76–130 ms. Startup increased by 132–192 ms; median entry-to-first-advance increased by 44–78 ms. Windowed peak RSS medians increased by 1.97–4.92 decimal MB. Cold owl export was about 4.62 s, close to the controlled baseline, not an improvement over the preliminary 4.55 s.
 

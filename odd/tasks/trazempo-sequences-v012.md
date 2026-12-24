@@ -1,5 +1,5 @@
 # Trazempo v0.12 — Escenas y secuencias
-Base: 0ff9297. Local development only. Checklist trazempo-v012 v2.
+Base: 78af528. Local development only. Checklist trazempo-v012 v2.
 
 ## Specs
 S1. «Preparar un montaje de referencia» — «Dos planos de 3 s a 1080p24. Fijar imágenes, poses y audio esperados a ambos lados del corte entre los cuadros 71 y 72.»
@@ -13,15 +13,15 @@ S8. «Reproducir y exportar el montaje completo» — «Preparar el plano siguie
 S9. «Validar “El paquete equivocado”» — «Propuesta: 60 s, 3 escenas, 6 planos, 1.440 cuadros y 2.880.000 muestras por canal. Entregar MP4, proyecto editable e informe de cortes, contactos y sincronización. Prueba visible con autorización.» 1920×1080, 24 fps; 8/10/10/12/10/10 s: Pip arrives carrying a parcel, Vela opens and receives him, both enter and talk, Oro receives and opens the parcel, they discover the mistake, Pip runs out. ≤1 px sampled contacts, no joint violations, no missed pictures, absolute offset <2000 samples at 48 kHz.
 
 ## Tasks
-T1 S1 · reference fixtures and independent cut oracle · Python examples · done · da67ef0
-T2 S2 · sequence v1 manifest and Python authoring · SDK + native loader · done · 4d8264a, 4da5b67
-T3 S3 · global clock and local frame resolution · Rust · done · 00b78e3
-T4 S4 · explicit continuity bindings and samples · SDK + native evaluation · done · ec1978d, 4bae16e
-T5 S5 · transitions and overlap · Rust + SDK · done · d26e938, dec012e
-T6 S6 · local/global sound and marks · Rust + SDK · done · 44509c4, 99ebcac
-T7 S7 · non-destructive sequence editor · viewer · done · 5833de8, eff7b85, 5c31590, ee2b444, 59827ee
-T8 S8 · playback and export · viewer · done · e742e8e, 51d3b20, 1fd766f, cb897fa
-T9 S9 · original short and evidence · examples · done · 228ca75, 24dc0a8, d4b3e73, cc962c7, 5251712
+T1 S1 · reference fixtures and independent cut oracle · Python examples · done · 0637d78
+T2 S2 · sequence v1 manifest and Python authoring · SDK + native loader · done · 4a5eb2f, e55f78b
+T3 S3 · global clock and local frame resolution · Rust · done · ec73d99
+T4 S4 · explicit continuity bindings and samples · SDK + native evaluation · done · 6073117, 23eb1fd
+T5 S5 · transitions and overlap · Rust + SDK · done · 3d3ca8d, 5011b5b
+T6 S6 · local/global sound and marks · Rust + SDK · done · 61d11ea, 503d916
+T7 S7 · non-destructive sequence editor · viewer · done · 67d8058, 794397c, 42649e2, 4c41525, 09f6a36
+T8 S8 · playback and export · viewer · done · 3af9038, e218b0d, eb734e6, 5dbf574
+T9 S9 · original short and evidence · examples · done · 48f8cce, 5e25427, 222700c, a0d732f, d7940f7
 
 ## Log
 L1. «hazme el plan para la sigueinte fase»
@@ -35,4 +35,4 @@ L8. T6: 217 SDK, 165 Rust; corrected fractional 29 fps duplicate/drop and held m
 L9. T7: 172 Rust, 224 viewer, 55 reference hashes. Hidden AppKit sessions moved, trimmed, dissolved, undid/redid and saved; identical f67 after reopening both 123-frame copies. Independent 7/7 including eight concurrent saves and case aliases after fixing EEXIST via opened directory identity. 12 loader and 7 editor CLI comparisons unchanged. Risk: items 3, 4 (shared validation and exclusive concurrent publication).
 L10. T8: 239 viewer tests; 537 preview/reference pictures, exact PCM and queued images with fake clock. 414 MP4 pictures, minimum PSNR 48.46 dB, six stereo-channel checks at zero lag. Hidden cancel and retry verified. Fixed late missing graph, stale FIFO/symlink, opaque export, independently reverified. 55 hashes intact. Risk: items 3 and 4 (transport, queue and export). Device timing remains S9.
 L11. S9: rejected take.H4aog7 (wrong local ankle height and Vela framing). Corrected take.ukvMM6 exported to exports/trazempo-v012, 1440 pictures, PSNR >=36.85 dB, 2880000 sample frames and 30 AAC checks at zero lag. 39168 native limb samples, zero clamps; 7452 contacts <=0.253490 px. 15 short tests, 217 SDK. Visible trial requires fresh authorization.
-L12. «Sí, reproducir ahora» — single authorized visible run target/v012/render/live-228ca75/trial.uXrBiB passed: 1440/1440, no missing pictures, worst submission offset +882 samples (18.375 ms) at f1130, native EOF 2880000. First positive sample after 2848.767 ms, 23.995 fps over credited span. AppKit submissions vs native cursor, not physical display or speaker latency. Desktop released; no publication. Risk: none for S9 production examples.
+L12. «Sí, reproducir ahora» — single authorized visible run target/v012/render/live-48f8cce/trial.uXrBiB passed: 1440/1440, no missing pictures, worst submission offset +882 samples (18.375 ms) at f1130, native EOF 2880000. First positive sample after 2848.767 ms, 23.995 fps over credited span. AppKit submissions vs native cursor, not physical display or speaker latency. Desktop released; no publication. Risk: none for S9 production examples.

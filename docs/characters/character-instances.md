@@ -4,15 +4,15 @@ Keep authored art in a `Template`. Wrap it once in a `CharacterDefinition`, make
 
 ## Try it
 
-From the repository root with a [built graph validator](graph.md#author-from-python), choose an output directory that does not yet exist:
+From the repository root with a [built graph validator](../graph.md#author-from-python), choose an output directory that does not yet exist:
 
 ```sh
 PYTHONPATH=sdk/python:examples python3 -B examples/character_pair.py scout-pair --validator target/debug/examples/validate_graph
 ```
 
-Run again with `--edited` and a new output directory: only the left scout changes garment, badge color, and arm angle. The right scout already uses a variant. The [example](../examples/character_pair.py) shows the reusable art and placements.
+Run again with `--edited` and a new output directory: only the left scout changes garment, badge color, and arm angle. The right scout already uses a variant. The [example](../../examples/character_pair.py) shows the reusable art and placements.
 
-The focused test also needs the [built `graph-frames` executable](../apps/viewer/README.md). It renders both projects headlessly and compares the left and right pixels independently:
+The focused test also needs the [built `graph-frames` executable](../../apps/viewer/README.md). It renders both projects headlessly and compares the left and right pixels independently:
 
 ```sh
 PYTHONPATH=sdk/python:examples python3 -B -m unittest discover -s sdk/python/tests -p test_character.py -v

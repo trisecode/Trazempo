@@ -19,11 +19,11 @@ S13 · «Probar una escena con estilos mezclados». «Cambiar el estilo de un ac
 S14 · «Comparar resultados y decidir el cierre de A4». «Entregar láminas antes/después, clips silenciosos a velocidad normal, copias editables y resultados V1–V4 por combinación. Señalar lo no evaluado. Esperar tu decisión sin iniciar A5.»
 
 ## Tasks
-T1 S1 · inline · done · freeze and audit, 3c729a6 (+44)
-T2 S2–S4 · art and review · done · revision 02, 5ea839f (+19/−3)
-T3 S5–S6 · art and review · done by owner disposition · V1 below target, identity unassessed; 80 library files checked, c86d9fb
-T4 S7–S8 · art · done · props and sets, 7b39bf8
-T5 S9–S12 · integration · done · motion studies, 8e09ad7; rear revision 9baa3f2
+T1 S1 · inline · done · freeze and audit, 0e7418d (+44)
+T2 S2–S4 · art and review · done · revision 02, 6661200 (+19/−3)
+T3 S5–S6 · art and review · done by owner disposition · V1 below target, identity unassessed; 80 library files checked, def3e41
+T4 S7–S8 · art · done · props and sets, 741720a
+T5 S9–S12 · integration · done · motion studies, f32dc6b; rear revision a7afdd2
 T6 S13–S14 · editor and review · done by owner disposition · S13 partial; S14 accepted with limits, see closing commit
 
 ## Log

@@ -1,6 +1,6 @@
 # Trazempo v0.14 · Play silencioso después del corte (T4a/T4b)
 
-La [verificación nativa de T4](v014-play-verify.md) observó pausas de 1,45–3,13 s después del corte en las tres pasadas debug de `2afece2`. Para distinguir la entrega de cuadros de la presentación, T4a comparó dos políticas de la cola en una copia instrumentada del mismo candidato. Ambas usaron el montaje A6 silencioso, desde el global 190, con 10,60 s de sondeo tras el arranque. Las trazas separan preparación, reloj, render y decisión de cola.
+La [verificación nativa de T4](v014-play-verify.md) observó pausas de 1,45–3,13 s después del corte en las tres pasadas debug de `cf1451f`. Para distinguir la entrega de cuadros de la presentación, T4a comparó dos políticas de la cola en una copia instrumentada del mismo candidato. Ambas usaron el montaje A6 silencioso, desde el global 190, con 10,60 s de sondeo tras el arranque. Las trazas separan preparación, reloj, render y decisión de cola.
 
 | Política experimental | Cuadros devueltos por `poll` | Mayor hueco de entrega |
 |---|---:|---:|

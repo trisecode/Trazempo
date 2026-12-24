@@ -1,0 +1,1249 @@
+{
+  "formato": {
+    "contenedor": "WAV RIFF",
+    "codec": "PCM 16 bits little-endian",
+    "canales": 2,
+    "sample_rate": 48000,
+    "cabecera_bytes": 44
+  },
+  "generado_por": "audios/generar_efectos.py",
+  "archivos": [
+    {
+      "ruta": "ambiente/ambiente_exterior_01.wav",
+      "categoria": "ambiente",
+      "descripcion": "Ambiente exterior nocturno (grillos)",
+      "duracion_s": 60.0,
+      "sample_frames": 2880000,
+      "pico_dbfs": -12.0,
+      "onset_ms": 466.52,
+      "sha256": "eb053ef5b4f17b6108161a7c22ed785b3ff89144b83d5284184b50d3fb71a62f",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Ambience/night-crickets-ambience-on-rural-property.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "ambiente/ambiente_exterior_02.wav",
+      "categoria": "ambiente",
+      "descripcion": "Ambiente exterior diurno (aves)",
+      "duracion_s": 30.229,
+      "sample_frames": 1451011,
+      "pico_dbfs": -12.0,
+      "onset_ms": 366.96,
+      "sha256": "7990b7f0b8ce9510e78ab75bdb5737c0dce57a28592b12b2aa191c16ea1e5ee5",
+      "origen": [
+        {
+          "nombre": "Ambient Bird Sounds",
+          "autor": "isaiah658",
+          "url": "https://opengameart.org/content/ambient-bird-sounds",
+          "licencia": "CC0",
+          "archivo_origen": "oga_ambient-bird-sounds.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "ambiente/sonidos_naturales_01.wav",
+      "categoria": "ambiente",
+      "descripcion": "Canto de aves",
+      "duracion_s": 5.106,
+      "sample_frames": 245076,
+      "pico_dbfs": -10.0,
+      "onset_ms": 25.29,
+      "sha256": "c88fa078fc8c6318825a034e57cfbe9be833b63e046b1ac2db559877d8b1c878",
+      "origen": [
+        {
+          "nombre": "Forest bird sounds",
+          "autor": "pauliuw",
+          "url": "https://opengameart.org/content/forest-bird-sounds",
+          "licencia": "CC0",
+          "archivo_origen": "Forest Birds/Forest Birds 2.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "ambiente/sonidos_naturales_02.wav",
+      "categoria": "ambiente",
+      "descripcion": "Canto de aves",
+      "duracion_s": 6.768,
+      "sample_frames": 324846,
+      "pico_dbfs": -10.0,
+      "onset_ms": 28.38,
+      "sha256": "5e651517ba4e5b52afb46d8dcd9ac720ba2908efd12a7ef526c2c94607bbd5db",
+      "origen": [
+        {
+          "nombre": "Forest bird sounds",
+          "autor": "pauliuw",
+          "url": "https://opengameart.org/content/forest-bird-sounds",
+          "licencia": "CC0",
+          "archivo_origen": "Forest Birds/Forest Birds 4.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "ambiente/sonidos_naturales_03.wav",
+      "categoria": "ambiente",
+      "descripcion": "Canto de aves",
+      "duracion_s": 3.481,
+      "sample_frames": 167064,
+      "pico_dbfs": -10.0,
+      "onset_ms": 20.65,
+      "sha256": "3368a4b516cd90708d1bd72f2c30c9125d8466f180d3895444f12d08df33b651",
+      "origen": [
+        {
+          "nombre": "Forest bird sounds",
+          "autor": "pauliuw",
+          "url": "https://opengameart.org/content/forest-bird-sounds",
+          "licencia": "CC0",
+          "archivo_origen": "Forest Birds/Forest Birds 5.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "ambiente/viento_suave_01.wav",
+      "categoria": "ambiente",
+      "descripcion": "Viento suave continuo",
+      "duracion_s": 59.999,
+      "sample_frames": 2879948,
+      "pico_dbfs": -14.0,
+      "onset_ms": 59.83,
+      "sha256": "4d11d36a6584886f61973d310898bfd0484f3f2e175aa1237439890708244c80",
+      "origen": [
+        {
+          "nombre": "wind1",
+          "autor": "Luke.RUSTLTD",
+          "url": "https://opengameart.org/content/wind1",
+          "licencia": "CC0",
+          "archivo_origen": "oga_wind1.wav"
+        },
+        {
+          "nombre": "Síntesis por código",
+          "autor": "audios/generar_efectos.py",
+          "url": null,
+          "licencia": "CC0",
+          "archivo_origen": "aire_sobre_viento()"
+        }
+      ]
+    },
+    {
+      "ruta": "ambiente/viento_suave_02.wav",
+      "categoria": "ambiente",
+      "descripcion": "Viento suave continuo",
+      "duracion_s": 59.999,
+      "sample_frames": 2879948,
+      "pico_dbfs": -14.0,
+      "onset_ms": 52.44,
+      "sha256": "7f0d7fa45ad09570fd1fbec24b32ca73abd9490cf69d9de862b8e86fb0b20902",
+      "origen": [
+        {
+          "nombre": "wind1",
+          "autor": "Luke.RUSTLTD",
+          "url": "https://opengameart.org/content/wind1",
+          "licencia": "CC0",
+          "archivo_origen": "oga_wind4.wav"
+        },
+        {
+          "nombre": "Síntesis por código",
+          "autor": "audios/generar_efectos.py",
+          "url": null,
+          "licencia": "CC0",
+          "archivo_origen": "aire_sobre_viento()"
+        }
+      ]
+    },
+    {
+      "ruta": "golpes/aire_01.wav",
+      "categoria": "golpes",
+      "descripcion": "Desplazamiento del aire (soplido)",
+      "duracion_s": 0.28,
+      "sample_frames": 13440,
+      "pico_dbfs": -6.0,
+      "onset_ms": 53.02,
+      "sha256": "00122d40f08843d15a682a2761da51c6db49a6bb9134885c64051cbfbbd1a7b6",
+      "origen": [
+        {
+          "nombre": "Síntesis por código",
+          "autor": "audios/generar_efectos.py",
+          "url": null,
+          "licencia": "CC0",
+          "archivo_origen": "soplido()"
+        }
+      ]
+    },
+    {
+      "ruta": "golpes/aire_02.wav",
+      "categoria": "golpes",
+      "descripcion": "Desplazamiento del aire (soplido)",
+      "duracion_s": 0.45,
+      "sample_frames": 21600,
+      "pico_dbfs": -6.0,
+      "onset_ms": 87.83,
+      "sha256": "805a8170ec6e257a595cba79397c497cfb79c860032e447aa924272078e58310",
+      "origen": [
+        {
+          "nombre": "Síntesis por código",
+          "autor": "audios/generar_efectos.py",
+          "url": null,
+          "licencia": "CC0",
+          "archivo_origen": "soplido()"
+        }
+      ]
+    },
+    {
+      "ruta": "golpes/aire_03.wav",
+      "categoria": "golpes",
+      "descripcion": "Desplazamiento del aire (soplido)",
+      "duracion_s": 0.8,
+      "sample_frames": 38400,
+      "pico_dbfs": -6.0,
+      "onset_ms": 154.79,
+      "sha256": "8e64a4cf5a4a8a7e90379ffc91bc3189d004d5b39b591a1e5db217087188ed15",
+      "origen": [
+        {
+          "nombre": "Síntesis por código",
+          "autor": "audios/generar_efectos.py",
+          "url": null,
+          "licencia": "CC0",
+          "archivo_origen": "soplido()"
+        }
+      ]
+    },
+    {
+      "ruta": "golpes/impacto_01.wav",
+      "categoria": "golpes",
+      "descripcion": "Impacto sobre el cuerpo",
+      "duracion_s": 0.527,
+      "sample_frames": 25287,
+      "pico_dbfs": -2.0,
+      "onset_ms": 0.33,
+      "sha256": "c535faa56a899591bae62e253afdaa3e7cf16a68f4b9fd2e41670c9f635ae7fd",
+      "origen": [
+        {
+          "nombre": "37 hits/punches",
+          "autor": "qubodup",
+          "url": "https://opengameart.org/content/37-hitspunches",
+          "licencia": "CC0",
+          "archivo_origen": "hits/hit09.mp3.flac"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/impactSoft_heavy_000.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "golpes/impacto_02.wav",
+      "categoria": "golpes",
+      "descripcion": "Impacto sobre el cuerpo",
+      "duracion_s": 0.599,
+      "sample_frames": 28771,
+      "pico_dbfs": -2.0,
+      "onset_ms": 0.31,
+      "sha256": "9e88e600a479ed97dea31cabfe66d82b197eac7bc3a0942d1693b1f1fe1ccce4",
+      "origen": [
+        {
+          "nombre": "37 hits/punches",
+          "autor": "qubodup",
+          "url": "https://opengameart.org/content/37-hitspunches",
+          "licencia": "CC0",
+          "archivo_origen": "hits/hit12.mp3.flac"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/impactSoft_heavy_002.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "golpes/impacto_03.wav",
+      "categoria": "golpes",
+      "descripcion": "Impacto sobre el cuerpo",
+      "duracion_s": 0.661,
+      "sample_frames": 31743,
+      "pico_dbfs": -2.0,
+      "onset_ms": 0.35,
+      "sha256": "efbebb032fdb484fc29861edffb262502d332447a4070c3f6eb990377f781b18",
+      "origen": [
+        {
+          "nombre": "37 hits/punches",
+          "autor": "qubodup",
+          "url": "https://opengameart.org/content/37-hitspunches",
+          "licencia": "CC0",
+          "archivo_origen": "hits/hit19.mp3.flac"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/impactSoft_heavy_004.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "golpes/punal_01.wav",
+      "categoria": "golpes",
+      "descripcion": "Puñetazo: golpe seco con cuerpo grave",
+      "duracion_s": 0.471,
+      "sample_frames": 22625,
+      "pico_dbfs": -2.0,
+      "onset_ms": 0.81,
+      "sha256": "f782972dca1c4b066f0bbc70085cae78ccad46d5188628dca8e7b8bd9a78fefe",
+      "origen": [
+        {
+          "nombre": "Punch",
+          "autor": "Iwan 'qubodup' Gabovitch",
+          "url": "https://opengameart.org/content/punch",
+          "licencia": "CC0",
+          "archivo_origen": "qubodupPunch/qubodupPunch01.flac"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/impactPunch_heavy_000.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "golpes/punal_02.wav",
+      "categoria": "golpes",
+      "descripcion": "Puñetazo: golpe seco con cuerpo grave",
+      "duracion_s": 0.452,
+      "sample_frames": 21685,
+      "pico_dbfs": -2.0,
+      "onset_ms": 1.06,
+      "sha256": "adbe97008dc9ff86b0b7b389ae4c6c6850fe57fa1f8852c9652aea8f4762a5c7",
+      "origen": [
+        {
+          "nombre": "Punch",
+          "autor": "Iwan 'qubodup' Gabovitch",
+          "url": "https://opengameart.org/content/punch",
+          "licencia": "CC0",
+          "archivo_origen": "qubodupPunch/qubodupPunch04.flac"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/impactPunch_medium_001.ogg"
+        },
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Impacts/hit.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "golpes/punal_03.wav",
+      "categoria": "golpes",
+      "descripcion": "Puñetazo: golpe seco con cuerpo grave",
+      "duracion_s": 0.452,
+      "sample_frames": 21705,
+      "pico_dbfs": -2.0,
+      "onset_ms": 0.6,
+      "sha256": "07fac684f7ab7ade38d74b04970cb9a7102d923c5e8af595442c87d8d374156a",
+      "origen": [
+        {
+          "nombre": "Punch",
+          "autor": "Iwan 'qubodup' Gabovitch",
+          "url": "https://opengameart.org/content/punch",
+          "licencia": "CC0",
+          "archivo_origen": "qubodupPunch/qubodupPunch05.flac"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/impactPunch_heavy_002.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "golpes/punal_04.wav",
+      "categoria": "golpes",
+      "descripcion": "Puñetazo: golpe seco con cuerpo grave",
+      "duracion_s": 0.492,
+      "sample_frames": 23599,
+      "pico_dbfs": -2.0,
+      "onset_ms": 1.19,
+      "sha256": "197ef080005d48a54f4fa2dab5c231fe2e194d8a63bb0211d41d0ed817357cf8",
+      "origen": [
+        {
+          "nombre": "Punch",
+          "autor": "Iwan 'qubodup' Gabovitch",
+          "url": "https://opengameart.org/content/punch",
+          "licencia": "CC0",
+          "archivo_origen": "qubodupPunch/qubodupPunch02.flac"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/impactPunch_heavy_004.ogg"
+        },
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Impacts/hit.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "movimiento/carrera_bota_cuero.wav",
+      "categoria": "movimiento",
+      "descripcion": "Carrera de seis pasos (bota cuero) con roce de ropa",
+      "duracion_s": 2.25,
+      "sample_frames": 108000,
+      "pico_dbfs": -6.0,
+      "onset_ms": 0.83,
+      "sha256": "fa6ffe2f0eca3b12bbf9f2f4456c36be545825c934ea93fbc35a173ce0fc55ea",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Cloth, Rustle/320141__owlstorm__blanket-movement-3.wav"
+        }
+      ],
+      "pasos_usados": [
+        "pasos/paso_bota_cuero_01.wav",
+        "pasos/paso_bota_cuero_02.wav",
+        "pasos/paso_bota_cuero_03.wav",
+        "pasos/paso_bota_cuero_04.wav"
+      ]
+    },
+    {
+      "ruta": "movimiento/carrera_bota_pesada.wav",
+      "categoria": "movimiento",
+      "descripcion": "Carrera de seis pasos (bota pesada) con roce de ropa",
+      "duracion_s": 2.416,
+      "sample_frames": 115963,
+      "pico_dbfs": -6.0,
+      "onset_ms": 0.44,
+      "sha256": "4970d122c71afb9f694b9ce01a6daa26bfc67d1d8510a7c864b921f706a2f7e8",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Cloth, Rustle/320141__owlstorm__blanket-movement-3.wav"
+        }
+      ],
+      "pasos_usados": [
+        "pasos/paso_bota_pesada_01.wav",
+        "pasos/paso_bota_pesada_02.wav",
+        "pasos/paso_bota_pesada_03.wav",
+        "pasos/paso_bota_pesada_04.wav"
+      ]
+    },
+    {
+      "ruta": "movimiento/carrera_zapatilla.wav",
+      "categoria": "movimiento",
+      "descripcion": "Carrera de seis pasos (zapatilla) con roce de ropa",
+      "duracion_s": 2.13,
+      "sample_frames": 102240,
+      "pico_dbfs": -6.0,
+      "onset_ms": 1.06,
+      "sha256": "65785dcc2a8509bc472727ff6eff0d1c3a5f652d84f5e0cdd979e2925d323eaf",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Cloth, Rustle/320141__owlstorm__blanket-movement-3.wav"
+        }
+      ],
+      "pasos_usados": [
+        "pasos/paso_zapatilla_01.wav",
+        "pasos/paso_zapatilla_02.wav",
+        "pasos/paso_zapatilla_03.wav",
+        "pasos/paso_zapatilla_04.wav"
+      ]
+    },
+    {
+      "ruta": "movimiento/frenada_01.wav",
+      "categoria": "movimiento",
+      "descripcion": "Frenada corta de zapatilla",
+      "duracion_s": 0.597,
+      "sample_frames": 28643,
+      "pico_dbfs": -6.0,
+      "onset_ms": 1.31,
+      "sha256": "1974d917fff8f97833e1b543d61111d977e947a318313bd2a50818b26612a13e",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Impacts/scrape1.wav"
+        },
+        {
+          "nombre": "Síntesis por código",
+          "autor": "audios/generar_efectos.py",
+          "url": null,
+          "licencia": "CC0",
+          "archivo_origen": "friccion()"
+        },
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Footsteps/running-shoes-2.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "movimiento/frenada_02.wav",
+      "categoria": "movimiento",
+      "descripcion": "Frenada larga de bota",
+      "duracion_s": 0.63,
+      "sample_frames": 30240,
+      "pico_dbfs": -5.0,
+      "onset_ms": 0.42,
+      "sha256": "af725107d168cf111015c806de4dea36883d4149c751ce970794aa25b37955cb",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Impacts/scrape1.wav"
+        },
+        {
+          "nombre": "Síntesis por código",
+          "autor": "audios/generar_efectos.py",
+          "url": null,
+          "licencia": "CC0",
+          "archivo_origen": "friccion()"
+        },
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Footsteps/hard-footstep1.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "movimiento/roce_ropa_01.wav",
+      "categoria": "movimiento",
+      "descripcion": "Roce de ropa",
+      "duracion_s": 1.081,
+      "sample_frames": 51909,
+      "pico_dbfs": -9.0,
+      "onset_ms": 59.02,
+      "sha256": "fc6ef171fe7d39ea75c7c35af7389b6ef13bdb0769d6aaa9779f7e398612ce45",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Cloth, Rustle/320144__owlstorm__blanket-movement-6.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "movimiento/roce_ropa_02.wav",
+      "categoria": "movimiento",
+      "descripcion": "Roce de ropa",
+      "duracion_s": 1.1,
+      "sample_frames": 52800,
+      "pico_dbfs": -9.0,
+      "onset_ms": 3.15,
+      "sha256": "3a448a69aa0e92494c2c6ff59d537012406fb595642bb1e253eda315938c56ab",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Cloth, Rustle/320141__owlstorm__blanket-movement-3.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "movimiento/roce_ropa_03.wav",
+      "categoria": "movimiento",
+      "descripcion": "Roce de ropa",
+      "duracion_s": 1.1,
+      "sample_frames": 52800,
+      "pico_dbfs": -9.0,
+      "onset_ms": 2.17,
+      "sha256": "5562efbe7df39e0c8f5ddca2da9aa9ac23a978b4a9b904ad618a8d1088af288c",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Cloth, Rustle/320141__owlstorm__blanket-movement-3.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "movimiento/roce_ropa_04.wav",
+      "categoria": "movimiento",
+      "descripcion": "Roce de ropa",
+      "duracion_s": 0.453,
+      "sample_frames": 21756,
+      "pico_dbfs": -9.0,
+      "onset_ms": 8.6,
+      "sha256": "b73705099e7e21479ddb2618e4b585ab7323017bdd3ac0c7eb5f45e61b7cb0ec",
+      "origen": [
+        {
+          "nombre": "RPG Audio",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/rpg-audio",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/cloth3.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "movimiento/viento_movimiento_01.wav",
+      "categoria": "movimiento",
+      "descripcion": "Ráfaga de viento al pasar corriendo",
+      "duracion_s": 1.2,
+      "sample_frames": 57600,
+      "pico_dbfs": -9.0,
+      "onset_ms": 141.81,
+      "sha256": "67a98f4d52298ce90acb0f6be91ef2b3098b4f1f8a2dabfc48b510ff7f0dd312",
+      "origen": [
+        {
+          "nombre": "Short wind sound",
+          "autor": "remaxim",
+          "url": "https://opengameart.org/content/short-wind-sound",
+          "licencia": "CC0",
+          "archivo_origen": "oga_short-wind.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "movimiento/viento_movimiento_02.wav",
+      "categoria": "movimiento",
+      "descripcion": "Viento amplio de desplazamiento",
+      "duracion_s": 1.8,
+      "sample_frames": 86400,
+      "pico_dbfs": -8.0,
+      "onset_ms": 293.04,
+      "sha256": "833e03efb59b2ad58a7afb366d15899bd05d099b3d2f70c0ae643ca0ec1017d3",
+      "origen": [
+        {
+          "nombre": "Síntesis por código",
+          "autor": "audios/generar_efectos.py",
+          "url": null,
+          "licencia": "CC0",
+          "archivo_origen": "soplido()"
+        }
+      ]
+    },
+    {
+      "ruta": "musica/musica_accion.wav",
+      "categoria": "musica",
+      "descripcion": "Música instrumental de acción, percusión y ritmo constante",
+      "duracion_s": 48.938,
+      "sample_frames": 2349000,
+      "pico_dbfs": -1.5,
+      "onset_ms": 64.52,
+      "sha256": "e44f68805402f96d35bca753753c92cea322faaaf65a8d06101c3afb61ea373a",
+      "origen": [
+        {
+          "nombre": "Action Theme Song",
+          "autor": "Ogrebane",
+          "url": "https://opengameart.org/content/action-theme-song",
+          "licencia": "CC0",
+          "archivo_origen": "musica_cc0/action_game_theme.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "musica/musica_cinematografica.wav",
+      "categoria": "musica",
+      "descripcion": "Música instrumental cinematográfica, tensa y creciente",
+      "duracion_s": 31.869,
+      "sample_frames": 1529731,
+      "pico_dbfs": -1.5,
+      "onset_ms": 0.04,
+      "sha256": "240ae3380a5936212bb298bf3c497ca2daf8652b3c6d3066bbfed9bd4b83de04",
+      "origen": [
+        {
+          "nombre": "Música instrumental generada con IA (MiniMax)",
+          "autor": "MiniMax",
+          "url": null,
+          "licencia": "Generado para este proyecto",
+          "archivo_origen": "musica_cinematografica.mp3"
+        }
+      ],
+      "node_id": "475532566446415"
+    },
+    {
+      "ruta": "narracion/narracion_prueba_mujer.wav",
+      "categoria": "narracion",
+      "descripcion": "Narración de prueba en español",
+      "duracion_s": 9.942,
+      "sample_frames": 477199,
+      "pico_dbfs": -3.0,
+      "onset_ms": 30.62,
+      "sha256": "ece4d6417eb3cd3245badfcad9a8cc3daa07ddf292ef64f28161d0d47b42bda9",
+      "origen": [
+        {
+          "nombre": "Narración de prueba con TTS (MiniMax)",
+          "autor": "MiniMax",
+          "url": null,
+          "licencia": "Generado para este proyecto"
+        }
+      ],
+      "node_id": "475525301580153",
+      "voice_id": "Spanish_SereneWoman"
+    },
+    {
+      "ruta": "narracion/narracion_prueba_narrador.wav",
+      "categoria": "narracion",
+      "descripcion": "Narración de prueba en español",
+      "duracion_s": 10.247,
+      "sample_frames": 491859,
+      "pico_dbfs": -3.0,
+      "onset_ms": 45.69,
+      "sha256": "2af3e3689dc372dbc1e771bfadf97de5f77abbaa3627a0909829512eb837c129",
+      "origen": [
+        {
+          "nombre": "Narración de prueba con TTS (MiniMax)",
+          "autor": "MiniMax",
+          "url": null,
+          "licencia": "Generado para este proyecto"
+        }
+      ],
+      "node_id": "475527227474294",
+      "voice_id": "Spanish_CaptivatingStoryteller"
+    },
+    {
+      "ruta": "narracion/narracion_prueba_varon_grave.wav",
+      "categoria": "narracion",
+      "descripcion": "Narración de prueba en español",
+      "duracion_s": 11.57,
+      "sample_frames": 555350,
+      "pico_dbfs": -3.0,
+      "onset_ms": 31.92,
+      "sha256": "ac758d2cbfb0540adcb24b0d26fa537dedb72cb4429aeccf90119c7848ebc559",
+      "origen": [
+        {
+          "nombre": "Narración de prueba con TTS (MiniMax)",
+          "autor": "MiniMax",
+          "url": null,
+          "licencia": "Generado para este proyecto"
+        }
+      ],
+      "node_id": "475524221129083",
+      "voice_id": "Spanish_Deep-tonedMan"
+    },
+    {
+      "ruta": "pasos/paso_bota_cuero_01.wav",
+      "categoria": "pasos",
+      "descripcion": "Pisada de bota de cuero con tacón sobre suelo duro",
+      "duracion_s": 0.275,
+      "sample_frames": 13219,
+      "pico_dbfs": -7.0,
+      "onset_ms": 0.23,
+      "sha256": "780a44c6c7650fb9741643483ac13305f346d6116e5532717d658076261f83bc",
+      "origen": [
+        {
+          "nombre": "Footsteps Leather, Cloth, Armor",
+          "autor": "HaelDB",
+          "url": "https://opengameart.org/content/footsteps-leather-cloth-armor",
+          "licencia": "CC0 (también OGA-BY 3.0)",
+          "archivo_origen": "footsteps/step_lth1.ogg"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/footstep_wood_000.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "pasos/paso_bota_cuero_02.wav",
+      "categoria": "pasos",
+      "descripcion": "Pisada de bota de cuero con tacón sobre suelo duro",
+      "duracion_s": 0.253,
+      "sample_frames": 12128,
+      "pico_dbfs": -7.0,
+      "onset_ms": 0.12,
+      "sha256": "b60ed74f3214a7b242e2957f31bf1a30259752353720e057ffd44efc52c9de71",
+      "origen": [
+        {
+          "nombre": "Footsteps Leather, Cloth, Armor",
+          "autor": "HaelDB",
+          "url": "https://opengameart.org/content/footsteps-leather-cloth-armor",
+          "licencia": "CC0 (también OGA-BY 3.0)",
+          "archivo_origen": "footsteps/step_lth2.ogg"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/footstep_wood_001.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "pasos/paso_bota_cuero_03.wav",
+      "categoria": "pasos",
+      "descripcion": "Pisada de bota de cuero con tacón sobre suelo duro",
+      "duracion_s": 0.253,
+      "sample_frames": 12120,
+      "pico_dbfs": -7.0,
+      "onset_ms": 0.27,
+      "sha256": "c24654bdd1110c91d340ace802d5b613fd5a938f9edd28c068be4fbc805591f8",
+      "origen": [
+        {
+          "nombre": "Footsteps Leather, Cloth, Armor",
+          "autor": "HaelDB",
+          "url": "https://opengameart.org/content/footsteps-leather-cloth-armor",
+          "licencia": "CC0 (también OGA-BY 3.0)",
+          "archivo_origen": "footsteps/step_lth33.ogg"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/footstep_wood_002.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "pasos/paso_bota_cuero_04.wav",
+      "categoria": "pasos",
+      "descripcion": "Pisada de bota de cuero con tacón sobre suelo duro",
+      "duracion_s": 0.253,
+      "sample_frames": 12126,
+      "pico_dbfs": -7.0,
+      "onset_ms": 0.46,
+      "sha256": "9de8cf2f6a3e1b0f8ffb102516fa0d96824f001058ac8e7fb5e27934aa3f5325",
+      "origen": [
+        {
+          "nombre": "Footsteps Leather, Cloth, Armor",
+          "autor": "HaelDB",
+          "url": "https://opengameart.org/content/footsteps-leather-cloth-armor",
+          "licencia": "CC0 (también OGA-BY 3.0)",
+          "archivo_origen": "footsteps/step_lth4.ogg"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/footstep_wood_003.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "pasos/paso_bota_pesada_01.wav",
+      "categoria": "pasos",
+      "descripcion": "Pisada de bota pesada con refuerzo metálico",
+      "duracion_s": 0.527,
+      "sample_frames": 25287,
+      "pico_dbfs": -6.0,
+      "onset_ms": 0.31,
+      "sha256": "e3751d24b3b1b6b2e31e1e19b7ad6e32972cedc88f8e6455f2e62f9b9b30ea62",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Footsteps/hard-footstep1.wav"
+        },
+        {
+          "nombre": "Footsteps Leather, Cloth, Armor",
+          "autor": "HaelDB",
+          "url": "https://opengameart.org/content/footsteps-leather-cloth-armor",
+          "licencia": "CC0 (también OGA-BY 3.0)",
+          "archivo_origen": "footsteps/step_metal.ogg"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/impactSoft_heavy_000.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "pasos/paso_bota_pesada_02.wav",
+      "categoria": "pasos",
+      "descripcion": "Pisada de bota pesada con refuerzo metálico",
+      "duracion_s": 0.569,
+      "sample_frames": 27319,
+      "pico_dbfs": -6.0,
+      "onset_ms": 0.46,
+      "sha256": "7616811940c4ec0e4b2e8e6adf1e60d86d03a03e6d9cbc384473b9563782ddfa",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Footsteps/hard-footstep2.wav"
+        },
+        {
+          "nombre": "Footsteps Leather, Cloth, Armor",
+          "autor": "HaelDB",
+          "url": "https://opengameart.org/content/footsteps-leather-cloth-armor",
+          "licencia": "CC0 (también OGA-BY 3.0)",
+          "archivo_origen": "footsteps/step_metal (2).ogg"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/impactSoft_heavy_001.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "pasos/paso_bota_pesada_03.wav",
+      "categoria": "pasos",
+      "descripcion": "Pisada de bota pesada con refuerzo metálico",
+      "duracion_s": 0.569,
+      "sample_frames": 27332,
+      "pico_dbfs": -6.0,
+      "onset_ms": 0.35,
+      "sha256": "0dbcacb4696aec989767cc0799deb4a3863d4890a85180febb4cd7eb9e777f66",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Footsteps/hard-footstep3.wav"
+        },
+        {
+          "nombre": "Footsteps Leather, Cloth, Armor",
+          "autor": "HaelDB",
+          "url": "https://opengameart.org/content/footsteps-leather-cloth-armor",
+          "licencia": "CC0 (también OGA-BY 3.0)",
+          "archivo_origen": "footsteps/step_metal (3).ogg"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/impactSoft_heavy_002.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "pasos/paso_bota_pesada_04.wav",
+      "categoria": "pasos",
+      "descripcion": "Pisada de bota pesada con refuerzo metálico",
+      "duracion_s": 0.541,
+      "sample_frames": 25981,
+      "pico_dbfs": -6.0,
+      "onset_ms": 0.35,
+      "sha256": "e4d07d3f7dde66c5c956096fee20b41617435d5757ae8e3a257c986ccca19171",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Footsteps/hard-footstep4.wav"
+        },
+        {
+          "nombre": "Footsteps Leather, Cloth, Armor",
+          "autor": "HaelDB",
+          "url": "https://opengameart.org/content/footsteps-leather-cloth-armor",
+          "licencia": "CC0 (también OGA-BY 3.0)",
+          "archivo_origen": "footsteps/step_metal (4).ogg"
+        },
+        {
+          "nombre": "Impact Sounds",
+          "autor": "Kenney (kenney.nl)",
+          "url": "https://kenney.nl/assets/impact-sounds",
+          "licencia": "CC0 1.0",
+          "archivo_origen": "Audio/impactSoft_heavy_003.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "pasos/paso_zapatilla_01.wav",
+      "categoria": "pasos",
+      "descripcion": "Pisada de zapatilla sobre suelo duro",
+      "duracion_s": 0.345,
+      "sample_frames": 16537,
+      "pico_dbfs": -8.0,
+      "onset_ms": 1.06,
+      "sha256": "a3a19584fd0931c86ed51095b2d02a3355b76584375693ea52ebc4a1fbd8f098",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Footsteps/running-shoes-2.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "pasos/paso_zapatilla_02.wav",
+      "categoria": "pasos",
+      "descripcion": "Pisada de zapatilla sobre suelo duro",
+      "duracion_s": 0.209,
+      "sample_frames": 10044,
+      "pico_dbfs": -8.0,
+      "onset_ms": 1.12,
+      "sha256": "cbffc7a77cf31d38fc442bc8d2c280668eba5c85661ecdf95cfb18a692844429",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Footsteps/running-shoes-2.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "pasos/paso_zapatilla_03.wav",
+      "categoria": "pasos",
+      "descripcion": "Pisada de zapatilla sobre suelo duro",
+      "duracion_s": 0.382,
+      "sample_frames": 18345,
+      "pico_dbfs": -8.0,
+      "onset_ms": 1.04,
+      "sha256": "655814583b8b136c04f092ff3e77225ffaab50b4a25a360d7c8ca8220dbf35b6",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Footsteps/running-shoes-2.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "pasos/paso_zapatilla_04.wav",
+      "categoria": "pasos",
+      "descripcion": "Pisada de zapatilla sobre suelo duro",
+      "duracion_s": 0.405,
+      "sample_frames": 19426,
+      "pico_dbfs": -8.0,
+      "onset_ms": 0.35,
+      "sha256": "ab14fdab86a19eb424dbda3f5bdc6ce9d2026df391ab2497847be19eaf41a650",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Footsteps/running-shoes-2.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "personajes/esfuerzo_01.wav",
+      "categoria": "personajes",
+      "descripcion": "Gruñido de esfuerzo",
+      "duracion_s": 0.534,
+      "sample_frames": 25617,
+      "pico_dbfs": -4.0,
+      "onset_ms": 4.67,
+      "sha256": "54859cfd2031672f0687e8b0efd8f4d40fad0676088e813e734ae8474a46d90a",
+      "origen": [
+        {
+          "nombre": "Hurt / Death sound effect for character",
+          "autor": "Badre-Eddine",
+          "url": "https://opengameart.org/content/hurt-death-sound-effect-for-character",
+          "licencia": "CC0",
+          "archivo_origen": "4.mp3"
+        }
+      ]
+    },
+    {
+      "ruta": "personajes/esfuerzo_02.wav",
+      "categoria": "personajes",
+      "descripcion": "Gruñido de esfuerzo",
+      "duracion_s": 0.879,
+      "sample_frames": 42195,
+      "pico_dbfs": -4.0,
+      "onset_ms": 2.44,
+      "sha256": "e4c4bb8805d33dd91f29e2abf1c0c3319275fc1a391a088608f084c4ec575204",
+      "origen": [
+        {
+          "nombre": "Hurt / Death sound effect for character",
+          "autor": "Badre-Eddine",
+          "url": "https://opengameart.org/content/hurt-death-sound-effect-for-character",
+          "licencia": "CC0",
+          "archivo_origen": "16.mp3"
+        }
+      ]
+    },
+    {
+      "ruta": "personajes/esfuerzo_03.wav",
+      "categoria": "personajes",
+      "descripcion": "Gruñido de esfuerzo",
+      "duracion_s": 0.776,
+      "sample_frames": 37248,
+      "pico_dbfs": -4.0,
+      "onset_ms": 1.81,
+      "sha256": "83ebf38f5342fbebc06b0f4e4ebb63a464e82008063327ce577fbab7f64a453d",
+      "origen": [
+        {
+          "nombre": "Man hurt sounds",
+          "autor": "Aharabada",
+          "url": "https://opengameart.org/content/man-hurt-sounds",
+          "licencia": "CC0",
+          "archivo_origen": "oga_man-hurt.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "personajes/esfuerzo_04.wav",
+      "categoria": "personajes",
+      "descripcion": "Gruñido de esfuerzo",
+      "duracion_s": 1.146,
+      "sample_frames": 55008,
+      "pico_dbfs": -4.0,
+      "onset_ms": 0.58,
+      "sha256": "59b7580ad64d36cb2bdd557772fc0a9eed6df72aff9097d5e90fe585638ac59d",
+      "origen": [
+        {
+          "nombre": "Man hurt sounds",
+          "autor": "Aharabada",
+          "url": "https://opengameart.org/content/man-hurt-sounds",
+          "licencia": "CC0",
+          "archivo_origen": "oga_man-hurt.ogg"
+        }
+      ]
+    },
+    {
+      "ruta": "personajes/exhalacion_01.wav",
+      "categoria": "personajes",
+      "descripcion": "Exhalación marcada",
+      "duracion_s": 0.872,
+      "sample_frames": 41851,
+      "pico_dbfs": -6.0,
+      "onset_ms": 11.67,
+      "sha256": "9dde5490659a89d4d0ea75d0f40314af90b43f19d60066ae4cbfdca740978f18",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Human/freakedbreath.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "personajes/exhalacion_02.wav",
+      "categoria": "personajes",
+      "descripcion": "Exhalación de jadeo",
+      "duracion_s": 0.304,
+      "sample_frames": 14592,
+      "pico_dbfs": -6.0,
+      "onset_ms": 3.04,
+      "sha256": "d668bd3a7b986073455003a5589dfef11abf4c2ebf1e839ed7f299d46e60ea0c",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Human/breath-female2.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "personajes/respiracion_01.wav",
+      "categoria": "personajes",
+      "descripcion": "Respiración agitada (jadeo continuo, voz masculina)",
+      "duracion_s": 6.0,
+      "sample_frames": 288000,
+      "pico_dbfs": -9.0,
+      "onset_ms": 16.62,
+      "sha256": "f55c3f319f76cbda2c0e423af2fe4c5549f8552b199daad76463f25fc5c407fe",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Human/breath-male.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "personajes/respiracion_02.wav",
+      "categoria": "personajes",
+      "descripcion": "Respiración entrecortada de esfuerzo",
+      "duracion_s": 5.117,
+      "sample_frames": 245593,
+      "pico_dbfs": -9.0,
+      "onset_ms": 43.83,
+      "sha256": "498061cad4adaf64387acef9decd421cf2dd4e644e7b6ed5d0795e3c7e20a860",
+      "origen": [
+        {
+          "nombre": "Sound Effects Pack",
+          "autor": "OwlishMedia",
+          "url": "https://opengameart.org/content/sound-effects-pack",
+          "licencia": "CC0",
+          "archivo_origen": "Human/gasp1.wav"
+        }
+      ]
+    },
+    {
+      "ruta": "personajes/respiracion_03.wav",
+      "categoria": "personajes",
+      "descripcion": "Respiración cansada (tres inhalaciones y tres exhalaciones)",
+      "duracion_s": 3.17,
+      "sample_frames": 152138,
+      "pico_dbfs": -9.0,
+      "onset_ms": 9.21,
+      "sha256": "7cb9c097cfcfb1230943d1f284e63de4251797375165fa2907f68d07adf4dc3c",
+      "origen": [
+        {
+          "nombre": "Breathing Tired",
+          "autor": "mikeask",
+          "url": "https://opengameart.org/content/breathing-tired",
+          "licencia": "CC0",
+          "archivo_origen": "oga_breathing-tired.wav"
+        }
+      ]
+    }
+  ]
+}

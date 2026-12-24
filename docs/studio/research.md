@@ -5,7 +5,7 @@ sources:
   - examples/style_reference.py
   - examples/parcel_film.py
   - odd/tasks/trazempo-styles-v013.md
-verified: a6076c5
+verified: 83ceb0c
 status: current
 ---
 # What the research established
@@ -19,7 +19,7 @@ The 28 tasks covered baseline and references (01–04), construction (05–09), 
 | Evidence from the local study | What it does and does not establish |
 |---|---|
 | Compare `exports/trazempo-v013/{cartoon,anime,minimal}/project/shot01` through `shot06`, `graph.json`, matching `shape` by node ID per shot. Counts: 205 + 286 + 412 + 463 + 465 + 252 = **2,083** per treatment. All authored shape definitions matched. | These are occurrences, not unique designs or identical pixels. Paint changes are real; structural redesign was absent. [Style contract](../styles.md). |
-| In shot02 Vela has 76 shapes including ten hair pieces per treatment. The near hand uses cuff, fist and knuckle elements, without a separate open palm in that shot. | A rotated fist may obscure a greeting. Compare an open palm while preserving the corrected wrist path. Do not revert the accepted arm fix. |
+| In shot02 Vela has 76 shapes including ten hair pieces per treatment. The near hand uses cuff, fist and knuckle elements, without a separate open palm in that shot. | A rotated fist may obscure a greeting. Keep the corrected take and its wrist path as the historical control. Compare an open palm with a free wrist after release, without changing the earlier handle contact. See [V3 arm review](tests.md#v3-arm-review). |
 | `comparison/turn.png` and [turn artwork](../../examples/turn_art.py) show a turn through the front. | A 180° direction change does not prove a back view, stable braid placement or every possible turn path. |
 | The three `target/v013/base.lLziUt/actions/{short,tall,broad}/score.json` studies have 206 frames and the same two 0.21 s flights. | A good controlled reference, not proof of perceived weight. Test distinct compression, launch and recovery. |
 | Across shots 02, 03 and 06, 49 hair pieces inherit motion without local multi-key animation or deformation. | They move with the head; they are not motionless. Test selective follow-through against distracting oscillation. |

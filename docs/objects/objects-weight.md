@@ -1,9 +1,9 @@
 # Weight and two-hand carry · v0.11
 
 `trazempo.weight` shows effort: the same box carried by both hands with a
-light or heavy profile. It pairs with [the reference stage](objects-v011.md)
+light or heavy profile. It pairs with [the reference stage](../objects-v011.md)
 and reuses the shared-path discipline of
-[`pick_and_place`](objects-v011.md): both wrists are keyed to the two box
+[`pick_and_place`](../objects-v011.md): both wrists are keyed to the two box
 grips over one world path, so contact is continuous at every phase boundary
 by construction.
 

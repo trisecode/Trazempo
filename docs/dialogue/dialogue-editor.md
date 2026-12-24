@@ -49,7 +49,7 @@ The score neither edits the audio nor discards hidden marks.
 }
 ```
 
-These are exact fields. The reader also accepts the [SDK v1 format](dialogue.md):
+These are exact fields. The reader also accepts the [SDK v1 format](../dialogue.md):
 a v1 binding has `marks` instead of `generated` and `overrides`. V1 has no
 provenance; every imported mark becomes baseline, even if it was originally
 hand-adjusted. Native v2 reopens both layers unchanged; session undo/redo is

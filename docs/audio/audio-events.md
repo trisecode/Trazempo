@@ -43,7 +43,7 @@ Unbound v1 manifests retain their old shape and round-trip without adding `bindi
 
 ## Verify the cast retime
 
-The [T1 reference](audio-v09.md) has seven touchdowns per body. Its last touchdown lands at f117.5 (235,000 samples), shown on exposure f118. Changing the run from 36 to 48 frames moves the in-run far touchdown from f90 to f96, brake from f108 to f120, and punch contact from f185 to f197. The camera cut moves from f179 to f191; neither is used to place the punch. A clip at 5.5 seconds stays at sample 264,000. The test recompiles and validates the motion for the short, tall, and broad bodies using a synthetic prepared WAV and private temporary projects.
+The [T1 reference](../audio-v09.md) has seven touchdowns per body. Its last touchdown lands at f117.5 (235,000 samples), shown on exposure f118. Changing the run from 36 to 48 frames moves the in-run far touchdown from f90 to f96, brake from f108 to f120, and punch contact from f185 to f197. The camera cut moves from f179 to f191; neither is used to place the punch. A clip at 5.5 seconds stays at sample 264,000. The test recompiles and validates the motion for the short, tall, and broad bodies using a synthetic prepared WAV and private temporary projects.
 
 ```sh
 umask 077; source target/v08/env.sh

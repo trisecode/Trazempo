@@ -21,7 +21,7 @@ PYTHONPATH=sdk/python:examples python3 -B examples/character_poses.py courier-ar
   --validator target/debug/examples/validate_graph --pose arms-only
 ```
 
-Use `--pose rest`, `guard`, or `crouch` for the individual studies. `arms-only` applies crouch first, then guard arms; the hip and soles stay in crouch. The [example](../examples/character_poses.py) captures each study from independently authored controls and round-trips it before applying it to a fresh instance.
+Use `--pose rest`, `guard`, or `crouch` for the individual studies. `arms-only` applies crouch first, then guard arms; the hip and soles stay in crouch. The [example](../../examples/character_poses.py) captures each study from independently authored controls and round-trips it before applying it to a fresh instance.
 
 ## What a pose stores
 
@@ -38,5 +38,5 @@ Use `--pose rest`, `guard`, or `crouch` for the individual studies. `arms-only` 
 
 ## Integrate with motion and editing
 
-- **T5 motion:** Read `Pose.values` as authored values for clips and write timed keys with [`SceneGraph.set_keyframes`](graph.md#node-motion). `apply_pose` is for static replacement, not blending or sequencing. Rust still evaluates curves and IK. Targets are absolute local pixels, not normalized by limb length; re-author or retarget for different proportions and validate contacts in the native solve.
+- **T5 motion:** Read `Pose.values` as authored values for clips and write timed keys with [`SceneGraph.set_keyframes`](../graph.md#node-motion). `apply_pose` is for static replacement, not blending or sequencing. Rust still evaluates curves and IK. Targets are absolute local pixels, not normalized by limb length; re-author or retarget for different proportions and validate contacts in the native solve.
 - **T8 editor:** Save/select a pose by name and apply it to the selected instance as one undoable operation. For undo, save the previous tracks, including whether a track was absent; a static pose cannot restore animation or distinguish an omitted track from an explicit zero. Preview the resulting graph via Rust. Instance changes do not edit the template.

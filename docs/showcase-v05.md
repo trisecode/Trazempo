@@ -1,6 +1,6 @@
 # Trazempo v0.5 · Organic animation trials
 
-The three editable projects use the [arm controls](arm-controls.md). Compare with the [second takes](showcase-v042.md), not the smaller first drafts. Local media is outside Git in `exports/trazempo-v05/`. Each scene directory contains `project/graph.json`, the scene MP4, a preview and `metrics.json`.
+The three editable projects use the [arm controls](characters/arm-controls.md). Compare with the [second takes](showcase-v042.md), not the smaller first drafts. Local media is outside Git in `exports/trazempo-v05/`. Each scene directory contains `project/graph.json`, the scene MP4, a preview and `metrics.json`.
 
 Play `trazempo-showcase.mp4` at normal speed. In `antes-despues.mp4` and `detalle-contactos.mp4`, the second take is on the left and v0.5 on the right. The latter uses native-pixel crops at half speed, retaining all 720 pairs at 12 fps.
 
@@ -20,7 +20,7 @@ Frame numbers are local to each shot. Earlier projects still play with their ori
 | Swing | 1,905 → 477 | 930,909 → 426,340 | 54.20% | 521 → 543 | 1.70 | 27.51 | 1.263 |
 | Rain | 1,641 → 490 | 761,099 → 190,078 | 75.03% | 509 → 505 | 3.90 | 26.72 | 1.902 |
 
-The graphs got smaller, but the scripts grew by 91 lines overall (physical lines, including comments and blanks, `fd37f21` vs `4e800c5`). The examples replace many generated drawings with explicit rig and contour definitions. This is not a reduction in total source code.
+The graphs got smaller, but the scripts grew by 91 lines overall (physical lines, including comments and blanks, `cae5ac2` vs `290ac54`). The examples replace many generated drawings with explicit rig and contour definitions. This is not a reduction in total source code.
 
 Raw seconds and decimal MB: one sequential observation per scene with `/usr/bin/time -l`, debug `graph-frames` writing RGBA to the null device. Encoding was measured separately from raw files, using H.264 CRF 15, fast preset, six threads and yuv420p. These are not editor playback rates. All 720 frames were opaque, with exact 24 Hz timestamps and minimum frame SSIM 0.996637 against the YUV-converted source. Regenerating each scene preserved both graph bytes and an independent target adjustment. All 2,256 earlier reference frames matched.
 

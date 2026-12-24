@@ -28,7 +28,7 @@ broad 1f52f37fe5bd44a0a36c5a13541a7959ab075ef6e27be92c5bc8aed09498dd7d
 
 ## Directed cast
 
-Use the [camera controls](camera-controls.md) for position and lens, [tracking](camera-follow.md) for advance and shot boundaries, [layers](camera-layers.md) for depth, and [accents](camera-effects.md) for timed effects. See [editor controls](camera-editor.md) before changing focus: regenerate the depth offsets to restore the authored ratios after a focus edit.
+Use the [camera controls](camera/camera-controls.md) for position and lens, [tracking](camera/camera-follow.md) for advance and shot boundaries, [layers](camera/camera-layers.md) for depth, and [accents](camera/camera-effects.md) for timed effects. See [editor controls](camera/camera-editor.md) before changing focus: regenerate the depth offsets to restore the authored ratios after a focus edit.
 
 The same cue sheet drives all three builds. Brake dust starts at the heel on frame 108. The cut at 179 precedes punch contact at 185. The camera returns to the opening scale by 202. The tall framing leaves extra court at the edge during shake. Across the effects takes, the minimum silhouette margin was 73.3 px; the camera introduced less than 0.000001 px of extra contact error across 1,614 heel and toe samples.
 

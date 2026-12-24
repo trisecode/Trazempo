@@ -4,7 +4,7 @@
 
 ## E4 · Arranque medido
 
-Corto congelado (5.760 cuadros, 1080p/24, 32 WAV/39 señales), control A6 silencioso; se verificaron 51 y 11 archivos respectivamente antes y después. Mismo equipo y geometría de [T3](v015-measure.md): Mac17,3/M5, 24 GiB, display de 75 Hz, captura de la ventana del PID a 30 Hz solicitados. Release de `e7e93e4` con el candidato local en `audio_transport/macos.rs`: tras `prepareToPlay`, secuencia usa `play` sin plazo artificial. No se modificó producción en esta investigación. Frío = primer Play en proceso nuevo, no disco/dispositivo purgado; caliente = segunda pasada del mismo PID, sin reabrir ni editar. Pares seriales. Se conservaron PTS, llegada, AX y el umbral de T3 (≥371 píxeles con delta ≥4); no se usa «Pause» como primer cuadro.
+Corto congelado (5.760 cuadros, 1080p/24, 32 WAV/39 señales), control A6 silencioso; se verificaron 51 y 11 archivos respectivamente antes y después. Mismo equipo y geometría de [T3](v015-measure.md): Mac17,3/M5, 24 GiB, display de 75 Hz, captura de la ventana del PID a 30 Hz solicitados. Release de `153c08d` con el candidato local en `audio_transport/macos.rs`: tras `prepareToPlay`, secuencia usa `play` sin plazo artificial. No se modificó producción en esta investigación. Frío = primer Play en proceso nuevo, no disco/dispositivo purgado; caliente = segunda pasada del mismo PID, sin reabrir ni editar. Pares seriales. Se conservaron PTS, llegada, AX y el umbral de T3 (≥371 píxeles con delta ≥4); no se usa «Pause» como primer cuadro.
 
 | Corto 0→≥185, orden AX → cambio significativo (ms) | Frío (B ≤750) | Caliente (B ≤550) |
 |---|---:|---:|

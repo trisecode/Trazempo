@@ -1,7 +1,7 @@
 # Door interaction · v0.11
 
 `trazempo.doors.open_door` opens the reference door on its hinge while one
-hand follows the handle. It pairs with [the reference stage](objects-v011.md),
+hand follows the handle. It pairs with [the reference stage](../objects-v011.md),
 which paints `door` hinged at (300, 980) with the handle 130 px from the
 hinge and 420 px up.
 

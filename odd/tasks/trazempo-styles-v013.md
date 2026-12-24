@@ -1,5 +1,5 @@
 # Trazempo v0.13 — Advanced artistic styles
-Base 521a21c · feat/trazempo-pose · local only. Preserve the detached Vela hand corrections.
+Base 01e60a5 · feat/trazempo-pose · local only. Preserve the detached Vela hand corrections.
 
 ## Specs
 S1. «Usar a Pip, Vela y Oro en el ciclo de 206 cuadros, los giros y las dos tomas corregidas de la puerta. Registrar poses, siluetas, contactos, tiempos y costo de render.»
@@ -13,15 +13,15 @@ S8. «Muestrear a 96 Hz. Comparar articulaciones con la referencia, exigir cero 
 S9. «Generar tres copias editables de «El paquete equivocado» a 1080p24, 1.440 cuadros por versión y mezcla PCM idéntica. Verificar render, MP4, sincronización y rendimiento frente a la referencia. Reproducción visible con sonido solo con autorización aparte.»
 
 ## Tasks
-T1 S1 · baseline · inline · done · 83a32f7
-T2 S2 · Python style contract · SDK · done · 967df74
-T3 S3 · Vela pilot · native model, rendering and examples · done · c15594d, 6670b6a
-T4 S4 · rendering · native · done · 97d78bc, 5f08717
-T5 S5 · cast · examples · done · 0b99769
-T6 S6 · world · examples · done · d034093
-T7 S7 · editor · viewer · partial · 0f7ddaf, 4419c71 · independent recheck logs unavailable
+T1 S1 · baseline · inline · done · 292a93f
+T2 S2 · Python style contract · SDK · done · 82d25c7
+T3 S3 · Vela pilot · native model, rendering and examples · done · 256df80, f0c33f7
+T4 S4 · rendering · native · done · 5fa2f90, 6912089
+T5 S5 · cast · examples · done · 2d56573
+T6 S6 · world · examples · done · ffd8cb7
+T7 S7 · editor · viewer · partial · 5452d49, baa8eab · independent recheck logs unavailable
 T8 S8 · anatomy · native checks · done · evidence below
-T9 S9 · delivery · local export · done · ac71f2a
+T9 S9 · delivery · local export · done · 860f480
 
 ## Log
 L1. «generame el plan para la sigueinte fase»
@@ -35,4 +35,4 @@ L8. T6: target/v013/world/sheet.png. Six corrected shots × four treatments incl
 L9. T7: 201 Rust, 281 viewer, 14 CLI comparisons; independent native review passed. target/v013/editor.QIQlFB: 240 frames, 10 decoded checks ≥48.64 dB, 3 contacts equal by ID, 7680 limbs unchanged. Fixed detached/cross-linked selection after independent rejection; recheck logs unavailable (ENOENT), not counted as approved. Parent job 155 passed all eight checks including real Pip sleeve and cuff.
 L10. T8: target/v013/anatomy.e1Pmhz, 42 pairs at 96 Hz, 277056 identical reachable limbs, 12573024 identical transforms/opacity, 27189 contacts ≤0.722863 px. Reviewed frame sheets of 12 fps turn and left door greeting in details.VYpEMt. 361 preserved hashes.
 
-L11. T9: ac71f2a, target/v013/movies.OsOFP5 → exports/trazempo-v013, 271 verified files. Three 1440-frame editable cuts, identical PCM, 90 AAC probes zero lag, minimum PSNR 37.93/38.13/40.82 dB. Median/p95 rendering ms: original 6.837/16.188, cartoon 22.909/30.942, anime 20.824/30.843, minimal 4.217/9.293. Peaks 191–211 ms; not a live playback test. No publication. Only outstanding proof is the independent selector recheck in L9.
+L11. T9: 860f480, target/v013/movies.OsOFP5 → exports/trazempo-v013, 271 verified files. Three 1440-frame editable cuts, identical PCM, 90 AAC probes zero lag, minimum PSNR 37.93/38.13/40.82 dB. Median/p95 rendering ms: original 6.837/16.188, cartoon 22.909/30.942, anime 20.824/30.843, minimal 4.217/9.293. Peaks 191–211 ms; not a live playback test. No publication. Only outstanding proof is the independent selector recheck in L9.

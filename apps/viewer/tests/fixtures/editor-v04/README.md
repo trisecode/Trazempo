@@ -21,4 +21,4 @@ platform and toolchain.
   canvas positions. Positive X goes right, positive Y down; positive rotation
   is clockwise in degrees. Parent transforms compose after the local transform.
 - Scout references: counts and aggregate SHA-256 values from
-  `odd/tasks/scout-raster-baseline.md` (`e5ac1c3`), with the same digest ordering.
+  `odd/tasks/scout-raster-baseline.md` (`d5d930c`), with the same digest ordering.

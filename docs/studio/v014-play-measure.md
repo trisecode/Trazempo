@@ -4,7 +4,7 @@
 
 ## Comparación
 
-A/B de perfiles del mismo candidato `55e5b4ba9c079a3f2b984872dadb5ece46654425`. El anterior `db5d63b6c3506a82ca522ad051e3a3fb6ae32b5a` es referencia de procedencia, no otro binario medido. Mac17,3 (arm64), macOS 27.2.1; mismo monitor 1920×1080 a 75 Hz, ventana AppKit de 1180×782 al mismo origen, montaje 1920×1080 a 24 fps y recorte interior de lienzo de 812×456 píxeles. Copia aislada de `/tmp/trazempo-v014-T4.wrofKR9F/artist-start`: el manifiesto apunta `welcome` a `shot02` y el corte es `arrival` local 191 → `welcome` local 0. `diff -qr` no encontró cambios entre la fuente y la copia antes ni después.
+A/B de perfiles del mismo candidato `f80eae9924eee6f4ef197d9628f6f2b25d542ad5`. El anterior `587f9fd20a8aa477b5c9aa3f333de4c201e04ad8` es referencia de procedencia, no otro binario medido. Mac17,3 (arm64), macOS 27.2.1; mismo monitor 1920×1080 a 75 Hz, ventana AppKit de 1180×782 al mismo origen, montaje 1920×1080 a 24 fps y recorte interior de lienzo de 812×456 píxeles. Copia aislada de `/tmp/trazempo-v014-T4.wrofKR9F/artist-start`: el manifiesto apunta `welcome` a `shot02` y el corte es `arrival` local 191 → `welcome` local 0. `diff -qr` no encontró cambios entre la fuente y la copia antes ni después.
 
 Tres pasadas por perfil, alternadas debug/release, cada una en un proceso nuevo. Se tomaron referencias en pausa en 191, 192 y 190 antes de pulsar «Play» en 190. Solo se reprodujo una instancia de prueba a la vez. Las ventanas se verificaron en pausa antes de cerrar las primeras cinco; release-3 quedó en «Play» (pausado) en global 436, PID 43117.
 

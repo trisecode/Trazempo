@@ -4,7 +4,7 @@ Animate one wrist target instead of keyframing two joint rotations. Both `Templa
 
 ## Build and reuse an arm
 
-Run with `PYTHONPATH=sdk/python` from the repository root and a built [`validate_graph`](graph.md#author-from-python). Save to a directory that does not yet exist.
+Run with `PYTHONPATH=sdk/python` from the repository root and a built [`validate_graph`](../graph.md#author-from-python). Save to a directory that does not yet exist.
 
 ```python
 from trazempo.graph import SceneGraph, Template, ellipse, line, stroke
@@ -31,7 +31,7 @@ scene.save("arms", validator="target/debug/examples/validate_graph")
 
 - `arm(id, *, shoulder, lengths, bend, parent=None, order=0, max_stretch=None)` returns the ID of a shapeless group with an origin pivot. Use `(upper, forearm)` lengths and `"clockwise"` or `"counterclockwise"` bend. **X/Y are absolute target coordinates in the controller's parent frame**, not offsets from the shoulder. Arm tracks support X, Y, and opacity, not rotation or scale.
 - `set_socket(child_id, socket)` accepts `"upper"`, `"forearm"`, or `"wrist"` on a direct child. Draw segments along local +X; the wrist socket stays level in the arm's parent frame. Socketed children follow the solved joints, even if the requested target is out of reach. Regular children follow the requested target instead.
-- `save` validates the geometry, socket relationships, and tracks before publishing. For limits and coordinate details, see the [wire format](graph.md#two-link-arm-controls).
+- `save` validates the geometry, socket relationships, and tracks before publishing. For limits and coordinate details, see the [wire format](../graph.md#two-link-arm-controls).
 
 ## Bend a continuous sleeve
 
@@ -55,7 +55,7 @@ actor.set_deform(sleeve, ("upper", "forearm", "forearm", "wrist"),
 
 - **Anchor each point.** Use `"upper"`, `"forearm"`, or `"wrist"` in command order, with controls before the endpoint. A cubic contributes `control1`, `control2`, then `to`; `close` contributes no points. Coordinates are local to the selected joint frame.
 - **Optionally add a second pose.** Pass both `bend_angles=(start, end)` and `bend_commands`, with `0 <= start < end <= 180` and the same command operations in the same order as the base path. Rust interpolates points between the two poses using the solved bend angle (0° straight, 180° folded) and holds the nearest pose outside that range. Call `set_deform(sleeve, anchors)` without either keyword to follow the joints using only the base path, replacing any previous bend pose.
-- **Save to validate.** As with sockets, Rust checks the arm relationship and [deformation rules](graph.md#arm-driven-paths) on save. Each template instance copies the deformation and can override it independently.
+- **Save to validate.** As with sockets, Rust checks the arm relationship and [deformation rules](../graph.md#arm-driven-paths) on save. Each template instance copies the deformation and can override it independently.
 
 ## Stretch a cartoon limb without scaling the glove
 

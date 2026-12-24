@@ -19,11 +19,11 @@ S13 · «E2: editar, deshacer, guardar, reabrir y exportar». «Combinar muñeca
 S14 · «Comparar resultados y decidir el cierre de A5». «Entregar clips silenciosos, láminas, gráficas, copias editables y resultados M1, M2, M3 y E2. Separar fallos técnicos de decisiones artísticas y pruebas no evaluadas. Esperar tu aprobación sin iniciar A6.»
 
 ## Tasks
-T1 S1 · worker · done · controls, cc7cf5f
-T2 S2–S4 · acting pilot and owner review · done · 1d76498
-T3 S5–S7 · movement studies · done · 738a899
-T4 S8–S10 · gaze, blind trial and dialogue · S8 expressive revision approved d1eb61e, original surprise failed · 5e70d72
-T5 S11–S12 · secondary and combined motion · done · f538374
+T1 S1 · worker · done · controls, e28abf1
+T2 S2–S4 · acting pilot and owner review · done · 0bc91b3
+T3 S5–S7 · movement studies · done · 1a093ee
+T4 S8–S10 · gaze, blind trial and dialogue · S8 expressive revision approved d01f7f1, original surprise failed · 87c2099
+T5 S11–S12 · secondary and combined motion · done · 30c9212
 T6 S13–S14 · editor and owner review · accepted with limits · closing commit
 
 ## Log

@@ -4,7 +4,7 @@
 
 ## Un par nativo, con marcas en una copia
 
-Release de `8099f53` recompilado en `target/v015-a6-diagnose/`, sin tocar fuentes de producción. El editor 66948 abrió una copia verificada de los 11 archivos A6 (1080p/24, 1.440 cuadros) y exportó dos veces, sin Play ni reapertura. FFmpeg 9.0.2, un hijo distinto por corrida, con los argumentos de codificación originales y progreso a archivo. Las marcas usan `CLOCK_UPTIME_RAW`: totales acumulados cada 60 cuadros para render y escritura, llamadas al socket y observación del hijo/`stderr`, lecturas del extremo `pipe:0` (su descriptor duplicado, verificado con un canario `socketpair`), sondeo de progreso y `JoinHandle` en AppKit, EOF/exit y publicación exclusiva. Las lecturas y escrituras se solapan; sus tiempos no se suman. No hubo otro ensayo temporizado ni una comparación de variantes.
+Release de `644337e` recompilado en `target/v015-a6-diagnose/`, sin tocar fuentes de producción. El editor 66948 abrió una copia verificada de los 11 archivos A6 (1080p/24, 1.440 cuadros) y exportó dos veces, sin Play ni reapertura. FFmpeg 9.0.2, un hijo distinto por corrida, con los argumentos de codificación originales y progreso a archivo. Las marcas usan `CLOCK_UPTIME_RAW`: totales acumulados cada 60 cuadros para render y escritura, llamadas al socket y observación del hijo/`stderr`, lecturas del extremo `pipe:0` (su descriptor duplicado, verificado con un canario `socketpair`), sondeo de progreso y `JoinHandle` en AppKit, EOF/exit y publicación exclusiva. Las lecturas y escrituras se solapan; sus tiempos no se suman. No hubo otro ensayo temporizado ni una comparación de variantes.
 
 | A igual trabajo: 1.380 cuadros entregados | Frío | Caliente | Exceso caliente |
 |---|---:|---:|---:|

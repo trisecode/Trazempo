@@ -6,7 +6,7 @@ sources:
   - crates/trazempo-pose/src/graph/**
   - apps/viewer/src/graph_stage/**
   - examples/turn_art.py
-verified: a6076c5
+verified: 83ceb0c
 status: draft
 ---
 # Engine change map — proposal, not an API

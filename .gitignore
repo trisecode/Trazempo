@@ -1,3 +1,18 @@
-/target/
-/exports/scout-jump/
+# macOS
+.DS_Store
+
+# Build output
+target/
 __pycache__/
+
+# Local agent configuration
+/.atl/
+
+# Generated media and review material: stays on this computer
+/exports/
+
+# Third-party books and courses: not ours to redistribute
+/learn_draw/
+
+# Audio files stay local; the manifest and generator are versioned
+/audios/**/*.wav

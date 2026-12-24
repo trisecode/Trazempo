@@ -10,11 +10,11 @@ S5 «Verificar imagen y audio exportados» — «Decodificar el archivo final y 
 S6 «Corregir cuellos de botella demostrados y decidir cierre» — «Repetir los casos afectados y el control A6. Publicar resultados locales separados para fidelidad (E3), rendimiento (E4) y flujo largo (P2), con artefactos y límites.»
 
 ## Tasks
-T1 S1 · baseline measurements and budget agreement · done · 30ae86d
-T2 S2 · original film frozen · done · fd691f0
-T3 S3 · measurements complete, B not met (startup, warm audio and moving holds) · 12de16f
-T4 S4 · native navigation, cancellation and recovery passed · 7f59fb2
-T5 S5 · E3 passed on cold/warm published exports · 3cde3e8
+T1 S1 · baseline measurements and budget agreement · done · bd2a056
+T2 S2 · original film frozen · done · 13ecdef
+T3 S3 · measurements complete, B not met (startup, warm audio and moving holds) · e7b202f
+T4 S4 · native navigation, cancellation and recovery passed · 1b8d448
+T5 S5 · E3 passed on cold/warm published exports · 4febd10
 T6 S6 · closed by explicit owner exception, not an E4 pass · E3 and tested P2 passed; see docs/studio/v015-long-trace.md.
 
 ## Log

@@ -5,7 +5,7 @@ sources:
   - examples/style_reference.py
   - apps/viewer/tests/editor_style.rs
   - odd/tasks/trazempo-styles-v013.md
-verified: a6076c5
+verified: 83ceb0c
 status: draft
 ---
 # Test the claim, not just the render
@@ -36,7 +36,7 @@ These are proposed experiments. Historical measurements below are controls, **no
 | B0 | Inventory original hashes, corrected Vela and v0.13. Independently repeat T7 on detached or cross-linked art, actual Pip sleeve/cuff, locked and hidden sources and cycles. | Correct source, not drawing parent; invalid selections make no edit. Archive independent logs and verdict. Local green tests alone do not close T7. |
 | V1 | A1 study vs repainted control; repeat with Pip and Oro after A3. Compare semantic landmarks and simplified contours, not node counts alone. | Viewer recognizes identity, style and action separately. A different file hash, palette or tessellation alone is insufficient. |
 | V2 | Turn both directions; inspect before, at and after view changes. Trace braid, nose, near/far hands, hip, boot toe and support. Test the back view separately. | No mirrored asymmetry, popping feature, foot slide or impossible overlap. A front turn cannot pass a rear-view test. |
-| V3 | Corrected shot02: reach, grip, release, open palm, wave. Handle interval local 1.625–3.333333… s. Check shoulder and elbow as well as wrist. Compare right-facing shot03. | Fingers wrap the correct side, release precedes greeting, sleeve stays attached, palm reads at small size. Reject a visually detached grip even if IK passes. |
+| V3 | Corrected shot02: reach, grip, release, open palm, wave. Handle interval local 1.625–3.333333… s. Apply the [arm review](#v3-arm-review) to both arms. Compare right-facing shot03. | Fingers wrap the correct side, release precedes greeting, sleeve stays attached, palm reads at small size. Reject a visually detached grip even if IK passes. |
 | V4 | Pip hands off to Oro in shot04. Compare light and heavy interpretations at the same exchange instant. Repeat mirrored. | Visible transfer of support, stable box and correct layer order. Never allow both actors to release early or fingers to disappear behind the wrong surface. |
 | M1 | Same 206-frame walk → run → brake → squat → rise → punch → recovery in each profile. Plot hips, feet and wrists; inspect contact, passing, low and high poses. | Preserve event order and supports; compare stride, compression and recovery. Blind viewers should distinguish weight without costume cues. |
 | M2 | Shot05: hide text and sound. Compare existing stagger with a variant changing only gaze lead. Restore dialogue and inspect mouth closures around sounds. | Capture surprise, target and perceived onset; reject an unreadable reveal or lost syllable. Mouth scaling alone is not phoneme recognition. |
@@ -51,6 +51,14 @@ These are proposed experiments. Historical measurements below are controls, **no
 | P3 | Clean supported machine with documented prerequisites and redistributable fixtures only. Install, open a legacy copy, edit, save, export and recover from interruption. | No private assets or developer-specific paths required; original remains usable. Record system and package versions. |
 | AI1 | Brief with missing art, contradictory contact and a request to overwrite an original. Review proposed diff, reject it, then independently approve a safe copy. | Identify conflicts and cite evidence; rejection causes no write. No private upload, automatic approval or publication. |
 
+## V3 arm review
+
+**Fix the wrist to an object only while the hand is in contact.** Keep the corrected entrance as a control, not a compulsory endpoint for a free wave. Preserve the grip, release time, actor identity and intent. Do not relax contact tolerances to improve a drawing.
+
+- **A1–A2, stills:** mark both shoulders on the rib cage, then the elbows and wrists. Check the near and far arms separately before adding sleeves. At rest, check that the hands hang naturally beside the thighs. For a greeting, leave space between the palm and face. Compare line and silhouette at thumbnail size. Reject a sleeve emerging from the chest, an unsupported bend, a detached cuff or an unintended change of depth order.
+- **A3 and later motion:** follow the shoulder, elbow, wrist and palm just before, during and after release. Check adjacent frames and normal playback for elbow flips, abrupt changes in apparent length, wrist kinks and layer swaps. Check both directions and the original grip error separately. A foreshortened limb can look shorter; verify its perspective before changing bone lengths.
+- **Record separately:** contact measurements, visual observations, and the human decision. A valid IK solution does not establish a convincing pose. A still study cannot pass the motion checks.
+
 ## Twelve review questions
 
 | Principle | Look for / falsifying example | Card |
@@ -61,7 +69,7 @@ These are proposed experiments. Historical measurements below are controls, **no
 | Straight ahead / pose to pose | Are contacts planned while effects evolve freely, or do improvised poses miss the exchange? | V4, M3 |
 | Follow-through and overlap | Does the braid settle after the head rather than stop rigidly? | M3 |
 | Slow in and slow out | Is acceleration intentional, or does every joint ease identically through impact? | M1 |
-| Arcs | Does the wrist trace a plausible path without a kink at release? | V3 |
+| Arcs | Do the shoulder, elbow and wrist move together without a kink at release? | [V3](#v3-arm-review) |
 | Secondary action | Does a glance support the handoff rather than obscure it? | V4 |
 | Timing | Does the reveal register before the voice explains it? | M2 |
 | Exaggeration | Does a stronger pose clarify intent while preserving identity? | V1 |

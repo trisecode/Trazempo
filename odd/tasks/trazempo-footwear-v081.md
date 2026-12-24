@@ -1,5 +1,5 @@
 # Trazempo v0.8.1 · Calzado flexible
-Base 86ecbfabead6ef295947f061b034270ed5368d64 · trazempo-v081 v2 · Run all
+Base c1b67caa3223bd647ac9f103627b5bf40a341d41 · trazempo-v081 v2 · Run all
 
 ## Specs
 S1. “Guardar primeros planos de ambos pies de Pip, Vela y Oro al caminar, correr, frenar y agacharse. Marcar talón, tobillo, base de los dedos y punta.”
@@ -11,12 +11,12 @@ S6. “Medir talón y punta visibles respecto del suelo durante cada apoyo previ
 S7. “Entregar primeros planos sin efectos a velocidad normal y 3× lenta, más las tres tomas completas con cámara. Verificar los 206 cuadros de cada personaje y conservar los originales de v0.8.”
 
 ## Tasks
-T1 S1 · visual baseline · done · e985f81 · 98 closeups; 1236 samples
-T2 S2 · Vela upper · done · 5782436 · 412 cuffs, sole delta 0 px
-T3 S3 · flexible sole · done · a721bfa · 14022 samples; 8221 flat supports; 0.1508 px contact error
-T4 S4 · folds · done · d7216d3 · 7462 samples; 6 px compression; sole unchanged
-T5 S5 · materials · done · 1d42ac4 · six projects; 15060 foot samples, rigid cap
-T6 S6 · contact and editor verification · done · 7163d49 · 223140 samples, 12 edits, 6 reopens, 1854 legacy frames
+T1 S1 · visual baseline · done · 6d52dbc · 98 closeups; 1236 samples
+T2 S2 · Vela upper · done · 3f91ce0 · 412 cuffs, sole delta 0 px
+T3 S3 · flexible sole · done · 1e88c00 · 14022 samples; 8221 flat supports; 0.1508 px contact error
+T4 S4 · folds · done · e428ac5 · 7462 samples; 6 px compression; sole unchanged
+T5 S5 · materials · done · fe872a7 · six projects; 15060 foot samples, rigid cap
+T6 S6 · contact and editor verification · done · ae86f52 · 223140 samples, 12 edits, 6 reopens, 1854 legacy frames
 T7 S7 · comparison and full takes · done · docs(footwear): record final comparisons and editable takes · 3090 frames
 
 ## Log

@@ -1,6 +1,19 @@
 # Trazempo Studio
 
-**Continuing development?** Start with the [studio handoff](docs/studio/README.md) for the v0.13 baseline, proposed roadmap, research and acceptance tests. For current graph editing and export see the [viewer guide](apps/viewer/README.md). The greeting workflow below describes the earlier CLI and Python examples, not the full studio.
+Start with the [documentation index](docs/README.md) to find a guide by topic. For current graph editing and export, see the [viewer guide](apps/viewer/README.md). The greeting workflow below describes the earlier CLI and Python examples, not the full studio.
+
+## Repository map
+
+| Path | Start here for |
+| --- | --- |
+| [`apps/`](apps/) | Native viewer, editor, and rendering tools. |
+| [`crates/`](crates/) | Rust libraries shared by the CLI and tools. |
+| [`sdk/`](sdk/) | Python authoring SDK. |
+| [`examples/`](examples/) | Runnable scripts and reference scenes. |
+| [`tests/`](tests/) | Project-level regression tests. |
+| [`docs/`](docs/README.md) | Topic guides for authoring, editing, and export. |
+| [`docs/studio/`](docs/studio/README.md) | Studio baseline, roadmap, research, and acceptance tests. Start here when continuing studio development. |
+| [`odd/`](odd/) | [Task records](odd/tasks/) for implementation work. |
 
 ## Trazempo greeting wave
 

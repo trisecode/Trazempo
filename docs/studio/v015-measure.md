@@ -1,10 +1,10 @@
 # Trazempo v0.15 · S3 — The Last Lantern performance
 
-Frozen [S2 film](v015-film.md), `fd691f056e0bdda5cbadc572439462b11b245a9f`. The [S1 Option B limits](v015-baseline.md) are unchanged. **Option B is not met:** all six Play startups and all three warm audio preparations miss their budgets; cold #3 also has sampled moving-picture stalls. Stage throughput and successful export do not override those failures. No optimization, recovery test (S4), or exported-cue fidelity decision (S5) was made here.
+Frozen [S2 film](v015-film.md), `13ecdeffcd43f5784c2c5e52d69f1e742eae97be`. The [S1 Option B limits](v015-baseline.md) are unchanged. **Option B is not met:** all six Play startups and all three warm audio preparations miss their budgets; cold #3 also has sampled moving-picture stalls. Stage throughput and successful export do not override those failures. No optimization, recovery test (S4), or exported-cue fidelity decision (S5) was made here.
 
 ## Setup and method
 
-- Mac17,3 / Apple M5 arm64, 10 CPU cores, 24 GiB, macOS 27.2.1; Cargo/rustc 1.100.1, Skia 0.159.0, FFmpeg/ffprobe 9.0.2. Native Play used the T1 release binary (`c63a79ee1138a706c4f5ab981ee52f64bbbb627c99e424691cf6895e2509f6f4`): the editor, pose crate, Cargo manifest and lock are identical between its `7d2406e` source and `fd691f0`. The auxiliary release stage runner was built separately from the archived `fd691f0` source with a local Skia archive; neither executable was instrumented for internal picture presentation. `target/v015-base` and `target/v015-film` are read-only inputs to this measurement.
+- Mac17,3 / Apple M5 arm64, 10 CPU cores, 24 GiB, macOS 27.2.1; Cargo/rustc 1.100.1, Skia 0.159.0, FFmpeg/ffprobe 9.0.2. Native Play used the T1 release binary (`c63a79ee1138a706c4f5ab981ee52f64bbbb627c99e424691cf6895e2509f6f4`): the editor, pose crate, Cargo manifest and lock are identical between its `1e105e1` source and `13ecdef`. The auxiliary release stage runner was built separately from the archived `13ecdef` source with a local Skia archive; neither executable was instrumented for internal picture presentation. `target/v015-base` and `target/v015-film` are read-only inputs to this measurement.
 - Isolated input: `target/v015-measure/project`, copied from `target/v015-film/project`. 1920×1080 / 24 fps, 5,760 exposures, 240 s, 16 shots, 15 hard cuts and 39 synthetic cues. The frozen lock, all 51 files per copy, exact placement of 11,520,000 stereo PCM sample frames in the prior native mix, and unchanged authored inputs are independently checked. The prior mix is fixture evidence, not a capture of sound reaching a speaker in S3.
 - Cold is the first pass in a fresh process, **not** cold disk, OS or audio hardware. Warm is the second pass in the same PID, without editing or reopening; it does not imply cache hits. Timed workloads ran serially. Each stage pass reloads graphs and rebuilds audio; each native Play recreates the transport and frame worker; each native export starts a new FFmpeg. Launch → first paused AX read is separate. Play starts at global 0, with no cut-preseeks (unlike the T1 A6 control); warm seeks back from EOF to 0 and settles before Play. Export PIDs have not played the film. Outside load and audio-device state were not controlled.
 - Offline stages: buffer reserve/zero, `Graph::sample` and editor `render_at` (which also does shape/paint work), in order for **every** frame. Times are monotonic wall time, with individual and combined stats; `p50` is median, `p95` nearest rank. The sum is formed per frame before taking percentiles. `Sequence::audio_mix` and audible `AudioTransport::for_sequence` are measured once per pass; the latter materializes the full WAV but does not start the device. Preflight and individual workspace loads are separate. This is not presentation latency nor a pure Skia benchmark.
@@ -67,7 +67,7 @@ From the repository root with T1/T2 evidence available. Commands below expect a 
 ```sh
 m="$PWD/target/v015-measure"
 mkdir -p "$m/source"
-git archive fd691f0 apps/viewer crates/trazempo-pose Cargo.toml Cargo.lock | tar -xf - -C "$m/source"
+git archive 13ecdef apps/viewer crates/trazempo-pose Cargo.toml Cargo.lock | tar -xf - -C "$m/source"
 cp -R target/v015-film/project "$m/project"
 cp -cR target/v015-film/cargo-home "$m/cargo-home"
 cp -cR target/v015-film/cargo "$m/cargo"
@@ -75,7 +75,7 @@ cp -cR target/v015-film/cargo "$m/cargo"
 # $m/source/apps/viewer/examples/v015-stages.rs; originals in target/v015-base stay intact.
 PYTHONPATH=sdk/python python3 -B -m examples.v015_film.verify target/v015-film/project "$m/project" target/v015-film/proof/mix.s16le > "$m/fixture-verified-before.log"
 shasum -a 256 target/v015-base/cargo/release/trazempo-editor
-git diff --exit-code 7d2406e fd691f0 -- apps/viewer crates/trazempo-pose Cargo.toml Cargo.lock
+git diff --exit-code 1e105e1 13ecdef -- apps/viewer crates/trazempo-pose Cargo.toml Cargo.lock
 nohup /bin/bash "$m/run.sh" > "$m/queue.log" 2>&1 < /dev/null & echo $! > "$m/queue.pid"
 # After queue complete (no timing overlap):
 python3 -B "$m/summarize.py" > "$m/summary.log"

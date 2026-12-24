@@ -9,12 +9,12 @@ S4 «Repetir la medición y verificar el flujo existente» — Pause, stepping, 
 S5 «Validar con un artista sin guía» — time, errors, assistance, lost edits.
 
 ## Tasks
-T1 S1 · worker · done · 778f667
-T2 S2 · done · 2f54637 · 24 causal release runs
-T3 S3 · done · 2afece2 · 491 suite tests passed, 1 ignored; independent verification passed 16/16 (/tmp/trazempo-s3.ogdpDj).
-T4 S4 · done on dacfadb · docs/studio/v014-play-final.md; six native runs passed on silent A6. Earlier 2afece2 was not cleared: debug stalled 1.45–3.13 s; see v014-play-verify.md.
+T1 S1 · worker · done · 946bba1
+T2 S2 · done · 4806575 · 24 causal release runs
+T3 S3 · done · cf1451f · 491 suite tests passed, 1 ignored; independent verification passed 16/16 (/tmp/trazempo-s3.ogdpDj).
+T4 S4 · done on c8fdd12 · docs/studio/v014-play-final.md; six native runs passed on silent A6. Earlier cf1451f was not cleared: debug stalled 1.45–3.13 s; see v014-play-verify.md.
 T4a S2/S4 · reproduced in paired 10.6s headless trials: exact-only discarded 121 due frames, 52 delivered, max hold 7.955s; latest due delivered 251, max hold 0.173s. target/v014-play-debug/headless-{base,latest}.log. Native recheck still required.
-T4b S3/S4 · done headlessly · dacfadb · independent 36/36 pass (/tmp/trazempo-verifier.il02ofho/probe.log); full suites 498 passed, 1 ignored. T4 final native matrix pending.
+T4b S3/S4 · done headlessly · c8fdd12 · independent 36/36 pass (/tmp/trazempo-verifier.il02ofho/probe.log); full suites 498 passed, 1 ignored. T4 final native matrix pending.
 T5 S5 · complete by human self-report: «Completé la edición sin guía»; corrected drawing persisted after reopening, no lost work, «no hubo dudas». Duration not reported. v0.14 workflow closed.
 
 ## Log

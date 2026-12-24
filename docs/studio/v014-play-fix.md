@@ -4,9 +4,9 @@ En el [perfil de T2](v014-play-profile.md), reducir la antelación del dispositi
 
 ## Evidencia
 
-- **Regresión reproducida:** la prueba nueva, adaptada solo a la firma anterior e instalada en la copia de `2f54637` con el código de producción intacto, falló al abrir una salida para el montaje silencioso (`silent sequence opened an audio output`, salida 101, 1 fallo). No es un registro del RED original.
+- **Regresión reproducida:** la prueba nueva, adaptada solo a la firma anterior e instalada en la copia de `4806575` con el código de producción intacto, falló al abrir una salida para el montaje silencioso (`silent sequence opened an audio output`, salida 101, 1 fallo). No es un registro del RED original.
 - **Pruebas enfocadas:** 7 de montaje y 9 de transporte pasaron. El reloj inyectado verifica inicio desde un cuadro distinto de cero, cruce del corte en el sample 4000, Pause/reinicio sin sumar tiempo pausado y fin exclusivo. La mezcla sintética con samples no nulos a ambos lados del corte sigue el cursor del dispositivo simulado, incluida la espera sin avanzar y la cancelación (`Halt`) antes de que termine esa espera.
-- **Diferencial con `2f54637`:** los 9 tests de transporte no secuencial y el test de política `Immediate`/`Contact` dieron el mismo código de salida, stdout (salvo la duración) y stderr.
+- **Diferencial con `4806575`:** los 9 tests de transporte no secuencial y el test de política `Immediate`/`Contact` dieron el mismo código de salida, stdout (salvo la duración) y stderr.
 
 Desde la raíz, con el caché local de Skia y la copia base ya preparados:
 

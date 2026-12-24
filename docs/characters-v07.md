@@ -2,7 +2,7 @@
 
 Can the same sequence drive a short, a tall and a broad character without rewriting the action? Judge it against the approved v0.6.1 posture retakes, the punch and the hammer study. Preserve both earlier lower-body takes and the duel as regression controls.
 
-## Before implementation (aafd43c)
+## Before implementation (55c8768)
 
 `SceneGraph.instantiate` already copies a template into a namespace. It does not transfer movement. Count an adaptation site as a distinct action-specific input or code path, not a line of code or an estimate of developer time. In `examples/anatomy_upper.py` the punch and hammer differ at six sites: frame budget, stance, body guides, arm/tool guides, profile construction and motion dispatch. They share one set of segment proportions. Neither action takes a different body as an input. For the final comparison, report how many action definitions or per-character curve overrides are needed for three bodies. Do not equate the six sites with six required rewrites.
 

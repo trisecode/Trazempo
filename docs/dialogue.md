@@ -24,7 +24,7 @@ assert score.resolve(trimmed, 'vela') == ()
 ```
 
 `VisemeMark(id, source_sample, viseme)` uses the [eight case-sensitive shape
-keys](dialogue-visemes.md). All offsets are integer sample frames on the
+keys](dialogue/dialogue-visemes.md). All offsets are integer sample frames on the
 48,000 Hz audio clock, not video frames or interleaved channel samples. Source
 samples are absolute in the prepared asset, even if the clip already has a
 nonzero `source_start`. All marks must exist in the asset; a clip may have

@@ -1,4 +1,4 @@
-# Trazempo v0.15 · T6/S6 — disposición local del candidato 8099f53
+# Trazempo v0.15 · T6/S6 — disposición local del candidato 644337e
 
 **No cerrar S6 como aprobado.** [La opción B](v015-baseline.md) sigue vigente: **E3 pasa** para las dos publicaciones comprobadas del corto; **P2 pasa** para el flujo largo ensayado; **E4 no pasa**. Siguen abiertos el arranque frío, las retenciones de imagen en movimiento y la fiabilidad de la exportación A6. A6 es un control, no el corto ni una excepción a B. No se cambió producción ni se repitió Play para sustituir fallos por éxitos.
 
@@ -24,8 +24,8 @@ El recorte nativo de Play de A6 ya pasó en [la unidad anterior](v015-cold.md), 
 | A6 | Publicación, B ≤53/45 s | Evidencia de fase y RSS combinado muestreado |
 |---|---|---|
 | T1 frío histórico | **Sin publicar al llegar a 125 s** | Había hijo en la última muestra (~124,91 s); MP4 de 60 s en staging sólo observado después de terminar el editor. No consta cuándo acabó el encoder ni se demostró la causa. |
-| 8099f53 frío | **(28,521; 28,784] s**, AX éxito a 28,843 s | Encoder observado a ~0,38 s; progreso final 1.440 y publicación en la misma banda de sondeo, sin intervalo posterior medible. **379,7 MiB** (B ≤750). MP4 idéntico al control publicado de T1, 1.440 cuadros y 2.880.000 muestras estéreo cero decodificadas. |
-| 8099f53 caliente | **Sin publicar al llegar al corte de 125 s** | Encoder observado a ~0,36 s; 40 s de tiempo multimedia observados a **87,18 s** de pared, vs. **20,55 s** en frío. AX seguía en 1.407 cuadros enviados a 124,64–124,68 s; hijo vivo y staging en la última muestra (124,88–124,91 s). **382,0 MiB**. |
+| 644337e frío | **(28,521; 28,784] s**, AX éxito a 28,843 s | Encoder observado a ~0,38 s; progreso final 1.440 y publicación en la misma banda de sondeo, sin intervalo posterior medible. **379,7 MiB** (B ≤750). MP4 idéntico al control publicado de T1, 1.440 cuadros y 2.880.000 muestras estéreo cero decodificadas. |
+| 644337e caliente | **Sin publicar al llegar al corte de 125 s** | Encoder observado a ~0,36 s; 40 s de tiempo multimedia observados a **87,18 s** de pared, vs. **20,55 s** en frío. AX seguía en 1.407 cuadros enviados a 124,64–124,68 s; hijo vivo y staging en la última muestra (124,88–124,91 s). **382,0 MiB**. |
 
 En el caso nuevo la demora ya estaba acumulada **durante la producción/codificación**, antes de que el editor pudiera esperar el fin de FFmpeg y publicar. No fue sólo un MP4 finalizado pendiente de renombrar. Progreso del encoder y contador de cuadros enviados no aíslan render, escritura bloqueada por contrapresión, codificación, E/S o planificación; tampoco prueban que el timeout histórico (frío) tenga la misma causa. La orden AX de cancelación del sondeo al vencer salió **−5** y el runner terminó el editor (**−15**); no se observó hijo vivo después. Quedó staging no publicado, con `progress=end` en **1.413**, no en 1.440. Es evidencia de una corrida interrumpida, no de recuperación normal ni de finalización a tiempo. No se hizo un segundo par. El sondeo A6 sale **1**, y la comprobación posterior del MP4 frío no cambia ese resultado.
 

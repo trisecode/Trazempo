@@ -28,7 +28,7 @@ PYTHONPATH=sdk/python python3 -B -m examples.dialogue_exchange target/v010/excha
 
 Use a fresh project path each time. It contains `graph.json`, `graph-edits.json`,
 `audio.json`, verified prepared WAVs under `audio-assets/`, and a v1
-[`dialogue.json`](dialogue.md). The actor roots above match the graph; clips
+[`dialogue.json`](../dialogue.md). The actor roots above match the graph; clips
 stay on separate `voice-pip` and `voice-vela` tracks. Mark IDs are stable within
 each clip for these inputs and use absolute source samples. `build_exchange`
 returns the four editable SDK objects. The graph bakes T5's slice-specific

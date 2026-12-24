@@ -8,7 +8,7 @@ The [freeze manifest](../../examples/v015_film/freeze.json) records **1920×1080
 
 ## Reproduce from the repository root
 
-Use Python 3.9+ and the repository's native `validate_graph`. If it hasn't been built, run `cargo build --locked --offline --release --example validate_graph`. Use fresh output names when repeating the commands; both authoring tools reject existing output. Native evidence below used the unmodified editor and pose code from `30ae86dfdf74d487e27dbd312280bdb62063593b`, and FFmpeg/ffprobe 9.0.2.
+Use Python 3.9+ and the repository's native `validate_graph`. If it hasn't been built, run `cargo build --locked --offline --release --example validate_graph`. Use fresh output names when repeating the commands; both authoring tools reject existing output. Native evidence below used the unmodified editor and pose code from `bd2a0561287b0bb70978e6ec7d8247f586d04ac7`, and FFmpeg/ffprobe 9.0.2.
 
 ```sh
 export PYTHONPATH=sdk/python TRAZEMPO_GRAPH="$PWD/target/release/examples/validate_graph"
@@ -24,7 +24,7 @@ The native probe is evidence code, not an engine patch. Build it as a viewer exa
 ```sh
 film="$PWD/target/v015-film"
 mkdir -p "$film/native-source" "$film/cargo-home" "$film/proof"
-git archive 30ae86dfdf74d487e27dbd312280bdb62063593b apps/viewer crates/trazempo-pose Cargo.toml Cargo.lock | tar -xf - -C "$film/native-source"
+git archive bd2a0561287b0bb70978e6ec7d8247f586d04ac7 apps/viewer crates/trazempo-pose Cargo.toml Cargo.lock | tar -xf - -C "$film/native-source"
 cp examples/v015_film/probe.rs "$film/native-source/apps/viewer/examples/v015-film-probe.rs"
 cp -cR "$HOME/.cargo/registry" "$film/cargo-home/registry"  # macOS copy-on-write; once per scratch workspace
 CARGO_HOME="$film/cargo-home" CARGO_TARGET_DIR="$film/cargo" SKIA_BINARIES_URL="file://$SKIA_ARCHIVE" \

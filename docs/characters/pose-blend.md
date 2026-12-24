@@ -18,7 +18,7 @@ for axis, keys in tracks.items():
     scene.set_keyframes(arm_id, axis, keys)
 ```
 
-`scene` here is a `SceneGraph` at least 3 seconds long; `arm_id` is the matching controller. For a runnable scene and its linear comparison, see [`examples/anatomy_swing.py`](../examples/anatomy_swing.py). From the repo root, with a built native validator and a new destination:
+`scene` here is a `SceneGraph` at least 3 seconds long; `arm_id` is the matching controller. For a runnable scene and its linear comparison, see [`examples/anatomy_swing.py`](../../examples/anatomy_swing.py). From the repo root, with a built native validator and a new destination:
 
 ```sh
 PYTHONPATH=sdk/python:examples python3 -B examples/anatomy_swing.py /tmp/my-swing \

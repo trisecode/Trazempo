@@ -16,7 +16,7 @@ Local videos in `exports/trazempo-v06/duel/`: `duel.mp4` is the new 1080p24 cut.
 - Frame 96: the palm meets the bearer's chest.
 - Frames 143–145: the second strike lands after a tighter dodge. All ten skid origins were checked against the landing feet.
 
-The support hand slipped at most 0.333 px in the sampled sequence. Its motion is authored, not constrained to follow arbitrary edits to the other hand. Reflection tracks are also separate: when changing a pose or hiding an actor, check the reflection separately. See [body controls](body-controls.md) and [planted feet](leg-controls.md).
+The support hand slipped at most 0.333 px in the sampled sequence. Its motion is authored, not constrained to follow arbitrary edits to the other hand. Reflection tracks are also separate: when changing a pose or hiding an actor, check the reflection separately. See [body controls](characters/body-controls.md) and [planted feet](characters/leg-controls.md).
 
 ## Cost
 

@@ -8,7 +8,7 @@ Entre los cuadros 61–120, **antes** de tomar pilas, render pasó de 0,670 a 3,
 
 ## Un par de control y una sola intervención
 
-Release de `8099f53` con las marcas del diagnóstico previo, compilado offline dos veces en copias aisladas con el mismo Skia local; Mac17,3/M5, 24 GiB, macOS 27.2.1. Cada par usa una copia verificada de los mismos 11 archivos A6 (1080p/24, 1.440 cuadros), un editor nuevo, primera exportación y repetición en el mismo PID, sin Play ni reapertura. Mismos argumentos de codificación y progreso FFmpeg 9.0.2 a archivo; no hubo `sample`, sondeo de procesos, interposición de lecturas ni consultas AX durante el render. Sólo se sondeó existencia de la salida cada 200 ms. Sin otros ensayos temporizados lanzados. Antes/después: corriente AC, sin aviso térmico o de rendimiento registrado por `pmset`; eso no mide carga, frecuencia ni presión de otros procesos.
+Release de `644337e` con las marcas del diagnóstico previo, compilado offline dos veces en copias aisladas con el mismo Skia local; Mac17,3/M5, 24 GiB, macOS 27.2.1. Cada par usa una copia verificada de los mismos 11 archivos A6 (1080p/24, 1.440 cuadros), un editor nuevo, primera exportación y repetición en el mismo PID, sin Play ni reapertura. Mismos argumentos de codificación y progreso FFmpeg 9.0.2 a archivo; no hubo `sample`, sondeo de procesos, interposición de lecturas ni consultas AX durante el render. Sólo se sondeó existencia de la salida cada 200 ms. Sin otros ensayos temporizados lanzados. Antes/después: corriente AC, sin aviso térmico o de rendimiento registrado por `pmset`; eso no mide carga, frecuencia ni presión de otros procesos.
 
 | Cuadros 61–120 (segundos) | Control frío | Control caliente | Actividad fría | Actividad caliente |
 |---|---:|---:|---:|---:|

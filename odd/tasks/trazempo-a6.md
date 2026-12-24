@@ -19,10 +19,10 @@ S13 · «Decidir si renderizamos el minuto completo». «Pedir autorización esp
 S14 · «Entregar comparativas y decidir el cierre de A6». «Reunir láminas, clips, copias editables y resultados C1 y E3 por estilo. Separar aprobación artística, percepción del público y fidelidad técnica. Esperar tu decisión sin iniciar A7.»
 
 ## Tasks
-T1 S1–S3 · controls and map · done · 1e68d62
-T2 S4–S5 · stills and owner review · S4 verified (5 tests, 6 graphs), S5 approved · fe91eb3
-T3 S6–S8 · continuity, light and captions · audited, S8 hand overlap flagged · b5ccb17
-T4 S9–S10 · clips and owner review · selected with limits · 439544b
+T1 S1–S3 · controls and map · done · 01765e3
+T2 S4–S5 · stills and owner review · S4 verified (5 tests, 6 graphs), S5 approved · 5c2a562
+T3 S6–S8 · continuity, light and captions · audited, S8 hand overlap flagged · d860222
+T4 S9–S10 · clips and owner review · selected with limits · 1f8a00e
 T5 S11–S12 · audience and export checks · C1 passed: duck 6/6 both, surprise 4/6 control vs 6/6 candidate · commit pending
 T6 S13–S14 · separate film decision and closure · pending · commit pending
 
